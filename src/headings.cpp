@@ -275,7 +275,6 @@ void drop_reference_entries(std::vector<Candidate>& numbered, std::span<const Li
     constexpr std::array<std::string_view, 4> kTitles = {"references", "bibliography", "literaturecited",
                                                          "referencesandnotes"};
     const auto last_title = std::ranges::find_last_if(lines.subspan(lines.size() * 3 / 10), [&](const Line& line) {
-        if (line.text.size() > 40) return false;
         std::string title = text::skeleton(line.text);
         title.erase(0, title.find_first_not_of("0123456789"));
         return std::ranges::contains(kTitles, title);
