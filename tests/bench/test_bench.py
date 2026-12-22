@@ -8,6 +8,9 @@ The tests that convert need build/htpd and pdftotext; they are skipped without t
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import io
 import json
 import shutil
 import subprocess
@@ -16,12 +19,14 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 import run_bench as rb  # noqa: E402
+import articles as ar  # noqa: E402
 import layout_score as ls  # noqa: E402
 import table_score as ts  # noqa: E402
 
@@ -417,6 +422,201 @@ class EndToEnd(unittest.TestCase):
             code = subprocess.run([sys.executable, str(HERE / "run_bench.py"), "--compare", str(Path(d) / "t.json"),
                                    str(Path(d) / "t.json")], capture_output=True, text=True).returncode
             self.assertEqual(code, 0)
+
+
+ARTICLE = """<!DOCTYPE article PUBLIC "-//NLM//DTD JATS (Z39.96) Journal Archiving DTD v1.3//EN" "JATS-archivearticle1.dtd">
+<article xmlns:mml="http://www.w3.org/1998/Math/MathML"><front><article-meta>
+<title-group><article-title>Heat in <italic>small</italic> boxes</article-title></title-group>
+<abstract><title>Summary</title><p>This text is not scored, because many PDFs print it in another form.</p></abstract>
+</article-meta></front><body>
+<sec><label>1.</label><title>Introduction</title>
+<p>A small box gets warm <bold>much faster</bold> than a large box, and the lid does not matter <xref>[1]</xref>.</p>
+<p>Too short to judge.</p>
+<sec><title>1.1. Earlier
+  work</title>
+<p>The time <inline-formula><mml:math><mml:mi>t</mml:mi></mml:math></inline-formula> was measured in three places of each
+box by two people on five days in a row.<table-wrap><label>Table 1</label><caption><p>A caption is not part of the text
+that is scored here, however long it may be.</p></caption><table>
+<thead><tr><th rowspan="2">Box</th><th colspan="2">Time in s</th></tr><tr><th>day</th><th>night</th></tr></thead>
+<tbody><tr><td colspan="3">Wood</td></tr><tr><td>small</td><td>4 \u00b1 1</td><td>\u22125</td></tr>
+<tr><td>large</td><td>8</td><td/></tr></tbody></table></table-wrap></p>
+<list><list-item><p>A list belongs to the text as well when it has twelve words or more in it.</p></list-item></list>
+</sec></sec><sec><p>No title here.</p></sec></body>
+<back><ref-list><title>Literature</title><ref><label>1</label></ref></ref-list></back></article>
+""".encode()
+
+
+class ArticleTruth(unittest.TestCase):
+    truth = ar.truth(ARTICLE)
+
+    def test_the_headings_are_the_titles_of_the_sections_of_the_text(self):
+        self.assertEqual(self.truth["headings"], ["Introduction", "1.1. Earlier work"])
+
+    def test_every_title_of_the_article_is_known(self):
+        self.assertEqual(set(self.truth["titles"]),
+                         {"Heat in small boxes", "Summary", "Introduction", "1.1. Earlier work", "Literature"})
+
+    def test_paragraphs_have_no_formula_and_no_table_and_twelve_words(self):
+        self.assertEqual(self.truth["paragraphs"], [
+            "A small box gets warm much faster than a large box, and the lid does not matter [1].",
+            "The time was measured in three places of each box by two people on five days in a row.",
+            "A list belongs to the text as well when it has twelve words or more in it."])
+
+    def test_a_cell_over_rows_or_columns_leaves_the_cells_it_covers_empty(self):
+        self.assertEqual(self.truth["tables"], [[["Box", "Time in s", ""], ["", "day", "night"], ["Wood", "", ""],
+                                                 ["small", "4 \u00b1 1", "\u22125"], ["large", "8", ""]]])
+
+
+class ArticleScore(unittest.TestCase):
+    truth = ar.truth(ARTICLE)
+    heads = ["Heat in small boxes", "Summary", "1 Introduction", "1.1 Earlier work", "Literature"]
+    rows = ["Box | Time in s [>] |", "[=] | day | night", "small | 4\u00b11 | -5", "large | 8 |"]
+
+    def score(self, heads=None, paragraphs=None, rows=None):
+        h = rb.Htpd()
+        h.contents = [(0, title) for title in (self.heads if heads is None else heads)]
+        h.units = [("p", [(1, text)]) for text in (self.truth["paragraphs"] if paragraphs is None else paragraphs)]
+        h.table_blocks = [[(1, row) for row in (self.rows if rows is None else rows)]]
+        numbers, self.found = ar.score(self.truth, h, rb.tokens)
+        return numbers
+
+    def test_a_right_file_scores_full(self):
+        self.assertEqual(self.score(), {
+            "art_heads": 2, "art_heads_ok": 2, "art_heads_false": 0, "art_paras": 3, "art_paras_ok": 3,
+            "art_cells": 9, "art_cells_ok": 9, "art_tables": 1, "art_tables_ok": 1})
+
+    def test_a_missing_heading_and_a_line_of_text_taken_for_one(self):
+        s = self.score(heads=["1 Introduction", "A small box gets warm"])
+        self.assertEqual((s["art_heads_ok"], s["art_heads_false"]), (1, 1))
+        self.assertEqual(self.found["art_heads_missing"], ["1.1. Earlier work"])
+        self.assertEqual(self.found["art_heads_false_titles"], ["A small box gets warm"])
+
+    def test_only_the_letters_of_a_title_count(self):
+        self.assertEqual(self.score(heads=["\u25a0 INTRO-DUCTION", "1.1 Ear- lier work"])["art_heads_ok"], 2)
+
+    def test_a_title_may_start_with_a_single_letter(self):
+        self.assertEqual([ar.letters(t) for t in ("3.2. A new box", "A new box", "IV. A new box", "B. A new box")],
+                         ["anewbox"] * 4)
+
+    def test_a_heading_counts_as_often_as_it_stands_in_the_article(self):
+        self.assertEqual(self.score(heads=["1 Introduction", "Introduction"])["art_heads_ok"], 1)
+
+    def test_parts_of_a_title_and_names_every_article_prints_are_not_false(self):
+        s = self.score(heads=["Heat in small boxes: a study", "References", "Funding"])
+        self.assertEqual(s["art_heads_false"], 0)
+        self.assertEqual(self.score(heads=["Heat", "Fund"])["art_heads_false"], 2)
+
+    def test_titles_the_converter_made_up_are_not_judged(self):
+        s = self.score(heads=["Front matter", "Page 3", "Introduction - pages 2-4", "Introduction - page 5"])
+        self.assertEqual((s["art_heads_ok"], s["art_heads_false"]), (0, 0))
+
+    def test_a_paragraph_cut_in_two_is_not_whole(self):
+        first, second, third = self.truth["paragraphs"]
+        s = self.score(paragraphs=[first, second[:40], second[40:], "Before. " + third + " After."])
+        self.assertEqual(s["art_paras_ok"], 2)
+        self.assertEqual(self.found["art_paras_cut"], [second[:90]])
+
+    def test_a_cell_counts_only_in_its_row(self):
+        s = self.score(rows=["Box | Time in s |", "| day | night", "small | 4\u00b11", "\u22125 | large", "8 | 9"])
+        self.assertEqual((s["art_cells_ok"], s["art_tables_ok"]), (7, 0))
+
+    def test_a_row_of_the_file_is_used_once(self):
+        truth = {**self.truth, "tables": [[["a", "b"], ["a", "b"]]]}
+        h = rb.Htpd()
+        h.table_blocks = [[(1, "a | b")]]
+        self.assertEqual(ar.score(truth, h, rb.tokens)[0]["art_cells_ok"], 2)
+
+
+class ArticleFiles(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.source = Path(self.dir.name) / "source"
+        self.source.mkdir()
+        for kind in ("pdf", "xml"):
+            (self.source / f"A1.{kind}").write_bytes(kind.encode())
+        self.sha = {kind: hashlib.sha256(kind.encode()).hexdigest() for kind in ("pdf", "xml")}
+        self.folder = Path(self.dir.name) / "articles"
+
+    def fetch(self, listed):
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            missing = ar.fetch(listed, self.folder, self.source.as_uri() + "/{name}.{kind}")
+        return missing, said.getvalue()
+
+    def test_the_files_go_into_the_folder_of_their_part(self):
+        self.assertEqual(self.fetch([("A1", "dev", self.sha)]), (0, ""))
+        self.assertEqual(sorted(p.relative_to(self.folder).as_posix() for p in self.folder.rglob("*.*")),
+                         ["dev/A1.pdf", "dev/A1.xml"])
+
+    def test_a_file_that_is_there_is_not_downloaded_again(self):
+        self.fetch([("A1", "dev", self.sha)])
+        (self.source / "A1.pdf").unlink()
+        self.assertEqual(self.fetch([("A1", "dev", self.sha)]), (0, ""))
+
+    def test_a_changed_or_missing_file_is_reported_and_not_kept(self):
+        missing, said = self.fetch([("A1", "dev", {**self.sha, "xml": "0" * 64}), ("B2", "test", self.sha)])
+        self.assertEqual(missing, 3)
+        self.assertIn("A1.xml", said)
+        self.assertEqual([p.name for p in self.folder.rglob("*.*")], ["A1.pdf"])
+
+    def test_the_list_is_sound(self):
+        listed = ar.listed()
+        self.assertEqual(len({name for name, _part, _sha in listed}), len(listed))
+        self.assertEqual({part for _name, part, _sha in listed}, {"dev", "test"})
+        for name, _part, sha in listed:
+            self.assertRegex(name, r"^PMC\d+\.\d+$")
+            self.assertRegex(sha["pdf"] + sha["xml"], r"^[0-9a-f]{128}$")
+
+
+class ArticleInTheBench(unittest.TestCase):
+    def test_a_title_of_two_lines_beside_another_column_is_text_of_the_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, pdf = Path(tmp) / "a.htpd", Path(tmp) / "a.pdf"
+            out.write_text(HTPD.replace("## [S1] Alpha", "## [S1] Alpha of the first page"))
+            pdf.with_suffix(".xml").write_text("<article/>")
+            pages = [["Alpha of the      other text", "first page        goes on here", "First line of page one."], []]
+            with mock.patch.object(rb, "pdf_pages", return_value=pages), \
+                    mock.patch.object(rb, "pdf_outline", return_value=None):
+                m = rb.analyse({"pdf": str(pdf), "htpd": str(out)})["m"]
+                self.assertEqual((m["lost_words"], m["title_labels"]), (5, 1))   # the other column; the title "Beta"
+                pdf.with_suffix(".xml").unlink()   # no article: the title must stand on the page in one piece
+                m = rb.analyse({"pdf": str(pdf), "htpd": str(out)})["m"]
+                self.assertEqual((m["lost_words"], m["title_labels"]), (10, 2))
+
+    @NEEDS_BUILD
+    def test_a_pdf_with_the_text_of_its_publisher_is_scored_against_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / "sample.pdf"
+            shutil.copy(SAMPLE, pdf)
+            pdf.with_suffix(".xml").write_text(
+                "<article><body><sec><title>Introduction</title></sec><sec><title>Nowhere</title></sec></body></article>")
+            out = Path(tmp) / "sample.htpd"
+            self.assertIsNone(rb.convert(CONVERTER, pdf, out, 1, [])["error"])
+            result = rb.analyse({"pdf": str(pdf), "htpd": str(out)})
+            m = result["m"]
+            self.assertEqual((m["art_heads"], m["art_heads_ok"]), (2, 1))
+            self.assertEqual(result["d"]["art_heads_missing"], ["Nowhere"])
+            self.assertIsNone(m["coverage_order"])   # pdftotext reads across columns: no measure for an article
+            self.assertIsNotNone(m["lost_words"])
+            pdf.with_suffix(".xml").unlink()
+            m = rb.analyse({"pdf": str(pdf), "htpd": str(out)})["m"]
+            self.assertIsNone(m["art_heads"])
+            self.assertIsNotNone(m["coverage_order"])
+
+    @NEEDS_BUILD
+    def test_articles_are_converted_without_pictures_and_the_test_part_shows_numbers_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = Path(tmp) / "test" / "figures.pdf"
+            pdf.parent.mkdir()
+            shutil.copy(ROOT / "tests" / "data" / "figures.pdf", pdf)
+            pdf.with_suffix(".xml").write_text("<article><body><sec><title>Nowhere</title></sec></body></article>")
+            with mock.patch.dict(rb.SETS, {"articles-test": lambda: [pdf]}), \
+                    mock.patch.object(sys, "argv", ["run_bench.py", "--set", "articles-test", "--out", tmp]), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(rb.main(), 0)
+            m = json.loads((Path(tmp) / "bench.json").read_text())["docs"]["articles-test/figures"]
+            self.assertEqual((m["art_heads"], m["art_heads_ok"], m["figs_htpd"]), (1, 0, 0))
+            self.assertNotIn("Nowhere", (Path(tmp) / "bench.details.json").read_text())
 
 
 if __name__ == "__main__":

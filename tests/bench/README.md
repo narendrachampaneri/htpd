@@ -49,15 +49,17 @@ headings can add "extra" ones), but each one needs an explanation.
 | `data` | `tests/data/*.pdf` - the small test PDFs (`tagged*.pdf` are tagged by hand; `reading_order.pdf` has a `reading_order.truth.json` and is scored like the `layouts`) | yes |
 | `tables` | `build/tables/*.pdf` - tables whose cells are known (`tests/bench/make_tables.py`; needs reportlab). Each PDF has a `<case>.truth.json` next to it; the bench scores the table cell by cell (see "Tables with known cells") | no (made) |
 | `layouts` | `build/layouts/*.pdf` - pages whose reading order is known (`tests/bench/make_layouts.py`; needs reportlab): columns, a full-width title and figure, side boxes, pull quotes, captions, footnotes, margin notes, a newsletter and a paper - each also with the text stored in another order. Each PDF has a `<case>.truth.json`; the bench scores the words in reading order and the paragraphs (see "Reading order with known paragraphs") | no (made) |
+| `articles` | `build/articles/dev/*.pdf` - 100 scientific articles, each with the text of its publisher next to it as XML (see "Articles with the text of their publisher"). Learn from these | no (downloaded, checked by SHA-256) |
+| `articles-test` | `build/articles/test/*.pdf` - 65 more. Only measure them: whoever looks into one to fix something has no honest number any more | no (downloaded, checked by SHA-256) |
 
 `tests/bench/make_long_tagged.py <folder>` writes two tagged PDFs of 320 pages without bookmarks (headings set
 like body text, and headings set bold and larger) to measure what the tag gate of `--tags auto` costs and gives:
 `run_bench.py <folder>` (see "Tagged PDFs" in [`docs/CONVERTER.md`](../../docs/CONVERTER.md)).
 
 The default (`--set auto`) takes `private` when it holds PDFs, then every
-public set that is present. `--set public` takes only `data,eval,zoo,tables,layouts`;
+public set that is present. `--set public` takes only `data,eval,zoo,tables,layouts,articles`;
 `--set eval,zoo` any list; a folder as argument takes that folder.
-`--fetch` downloads the eval PDFs and makes the zoo when they are missing.
+`--fetch` downloads the eval PDFs and the articles (about 200 MB) and makes the zoo when they are missing.
 `--only REGEX` runs the documents whose `set/name` matches.
 
 `tests/bench/baseline-public.json` and `.md` are the numbers of the public set
@@ -169,6 +171,40 @@ reads across columns, so they would count a right reading order as a loss. Lost,
 | `paragraphs whole` of `paragraphs in truth` | paragraphs of the truth found complete in one block of the file | higher |
 | `paragraphs split` | paragraphs whose words stand in two runs or more (in two blocks, or cut by other text) | lower |
 | `blocks joined` | blocks of the file that hold words of two paragraphs or more | lower |
+
+**Articles with the text of their publisher.** PubMed Central has every article twice: as the PDF of the publisher
+and as XML in which each heading, paragraph and table cell of the same text is marked. `articles.py` reads the truth
+from the XML. The articles of `articles.list` are a random sample of those with a free licence (CC0 or CC-BY) and a PDF
+of at most 3 MB; nobody picked them by hand. They are converted once, without pictures and OCR, because they are
+there for the text: both parts together take about half a minute.
+
+| Number | Meaning | Better |
+|---|---|---|
+| `article headings` of the headings in the truth | titles of the text that are a heading of the file (their numbers, spaces and hyphens do not matter) | higher |
+| `false headings` | headings of the file that are no title of the article | lower |
+| `article paragraphs` of the paragraphs in the truth | paragraphs of twelve words or more that stand whole in one block of the file (at least 85 % of their runs of four words). A page break or a figure between two parts of a paragraph cuts it | higher |
+| `article cells` of the cells in the truth | table cells with text that are found in the right row | higher |
+| `article tables` of the tables in the truth | tables with at least 90 % of their cells found | higher |
+
+`<tag>.details.json` lists the missing and the false headings and the paragraphs that were cut (not for
+`articles-test`). As for the `layouts`, the numbers that depend on the order of `pdftotext` are not given. `pdftotext`
+also reports text that nobody can see on the page (FORMAT.md 7, "Hidden text"): it counts as lost here.
+
+```sh
+python3 tests/bench/run_bench.py --fetch --set articles,articles-test --tag articles
+```
+
+2026-12-22, the converter before and after the corrections of that day (branch `claude/intelligent-euler-v8ycip`):
+
+| | headings found | false headings | paragraphs whole | cells in their row | tables 90 % right |
+|---|---:|---:|---:|---:|---:|
+| `articles`, before | 83.6 % | 216 | 72.6 % | 78.8 % | 61.9 % |
+| `articles`, after | 87.3 % | 195 | 72.5 % | 78.7 % | 61.9 % |
+| `articles-test`, before | 77.9 % | 163 | 67.6 % | 83.8 % | 55.3 % |
+| `articles-test`, after | 86.8 % | 138 | 67.6 % | 83.8 % | 55.3 % |
+
+(Seven paragraphs and nine cells had only been found whole in the hidden copy of an older version, which is left out
+now.)
 
 ## How far to trust the numbers
 

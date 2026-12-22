@@ -608,6 +608,11 @@ as values (`std::expected`); the library does not throw for a bad PDF.
   `--compare before.json after.json` shows what a change did and whether it stays within
   the limits (accuracy never worse, time at most +10 %, size at most +5 %). How to use it and
   what each number means: [`tests/bench/README.md`](../tests/bench/README.md).
+* **Real scientific articles** (`tests/bench/articles.list`). 165 articles of PubMed Central, taken at random, whose text is
+  known from the XML of their publisher. `run_bench.py --fetch --set articles,articles-test` scores the headings, the
+  paragraphs and the table cells in half a minute. This is the hardest test and the one closest to real use: in the 65
+  articles that are only measured, 87 % of the headings are found, 68 % of the paragraphs stand in one piece, 84 % of
+  the table cells are in the right row, and 55 % of the tables are at least 90 % right (`tests/bench/README.md`).
 * **Pages with a known reading order** (`tests/bench/make_layouts.py`). 34 small PDFs (36 pages) whose paragraphs are known in the
   order a person reads them: two and three columns, a paragraph that runs over from one column to the next, a full-width
   title and figure, a framed and a shaded box and a pull quote in the middle of a sentence, a caption beside its figure,
