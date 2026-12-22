@@ -377,7 +377,11 @@ std::vector<std::string> StyleSheet::describe(std::span<const FontFacts> fonts) 
     const auto name_of = [&](const Style& st) {
         std::string name = st.font < fonts.size() && !fonts[st.font].name.empty() ? fonts[st.font].name : "unnamed font";
         std::erase_if(name, [](char c) { return c == '`' || c == '*' || c == '|' || c == '\n'; });
-        if (name.size() > 40) name.resize(40);
+        if (name.size() > 40) {
+            std::size_t cut = 40;
+            while (cut > 0 && (static_cast<unsigned char>(name[cut]) & 0xC0) == 0x80) --cut;   // UTF-8 boundary
+            name.resize(cut);
+        }
         const std::string lower = text::to_lower_ascii(name);
         if (st.bold && !lower.contains("bold") && !lower.contains("black")) name += " bold";
         if (st.italic && !lower.contains("italic") && !lower.contains("oblique")) name += " italic";

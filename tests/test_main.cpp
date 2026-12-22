@@ -3881,6 +3881,20 @@ TEST(links_lead_from_section_to_section) {
     CHECK_EQ(sections[2].links[0].target, std::size_t{0});
 }
 
+TEST(end_to_end_awkward_font_names_give_valid_text) {
+    // font_names.pdf: one font name is Shift-JIS, the other is cut in the notes in the middle of a character.
+    ConvertOptions options;
+    options.input = fs::path(HTPD_TEST_DATA) / "font_names.pdf";
+    options.output_dir = fresh_temp_dir("font_names");
+    REQUIRE(convert(options).has_value());
+    const std::string notes = read_file(options.output_dir / "document.md");
+    CHECK(notes.contains("body: \u660E\u671D\u660E\u671D"));   // a name that is valid text stays as it is
+    CHECK(notes.contains("heading 1: "));
+    std::istringstream in(notes);
+    for (std::string line; std::getline(in, line);) CHECK_EQ(line, text::sanitize_utf8(line));
+    CHECK(!notes.contains("\u671D\uFFFD"));                     // cut between two characters
+}
+
 TEST(end_to_end_figures_are_stored_with_their_caption) {
     ConvertOptions options;
     options.input = fs::path(HTPD_TEST_DATA) / "figures.pdf";

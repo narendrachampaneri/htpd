@@ -358,6 +358,37 @@ def fonts(path):
     ])
 
 
+def font_names(path):
+    """Two fonts whose names are awkward, one page of text (written by hand: the names must be exact bytes).
+
+      F1 body     a Japanese name in UTF-8, 42 bytes: byte 40, where the notes cut a name, is inside a character.
+      F2 heading  the name of a Japanese font as an old program stores it: in Shift-JIS, which is not UTF-8.
+    """
+    def name(raw):
+        return ''.join('#%02X' % b for b in raw).encode('ascii')
+
+    def font(raw):
+        return b'<< /Type /Font /Subtype /Type1 /BaseFont /' + name(raw) + b' /Encoding /WinAnsiEncoding >>'
+
+    content = ''
+    for number, title in enumerate(['Scope', 'Supply', 'Limits']):
+        y = 720 - 90 * number
+        content += 'BT /F2 16 Tf 72 %d Td (%d %s) Tj ET\n' % (y, number + 1, title)
+        for k, words in enumerate(['The controller supervises the power stage and the vehicle interface.',
+                                   'It samples the bus voltage and the output current every ten milliseconds.']):
+            content += 'BT /F1 10 Tf 72 %d Td (%s) Tj ET\n' % (y - 24 - 13 * k, words)
+    stream = content.encode('ascii')
+    raw_pdf(path, [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R '
+        b'/Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> >>',
+        font(('\u660e\u671d' * 7).encode('utf-8')),
+        font('\uff2d\uff33 \u30b4\u30b7\u30c3\u30af'.encode('shift_jis')),
+        b'<< /Length %d >>\nstream\n' % len(stream) + stream + b'endstream',
+    ])
+
+
 def ocr(path):
     """Text that is only in pictures: page 1 has text of its own and a picture
     of two lines of text; page 2 is a scanned page (one picture, no text);
@@ -959,6 +990,7 @@ if __name__ == '__main__':
     Manual(os.path.join(OUT, 'sample_nobookmarks.pdf'), bookmarks=False).build(manual_story())
     lowlevel(os.path.join(OUT, 'lowlevel.pdf'))
     fonts(os.path.join(OUT, 'fonts.pdf'))
+    font_names(os.path.join(OUT, 'font_names.pdf'))
     sideways(os.path.join(OUT, 'sideways.pdf'))
     links(os.path.join(OUT, 'links.pdf'))
     ocr(os.path.join(OUT, 'ocr.pdf'))
@@ -974,4 +1006,4 @@ if __name__ == '__main__':
     ruled_tables(os.path.join(OUT, 'ruled_tables.pdf'))
     multipage_table(os.path.join(OUT, 'multipage_table.pdf'))
     reading_order(os.path.join(OUT, 'reading_order.pdf'))
-    print('wrote sample.pdf, sample_nobookmarks.pdf, lowlevel.pdf, fonts.pdf, sideways.pdf, links.pdf, ocr.pdf, figures.pdf, actualtext.pdf, tagged.pdf, tagged_bookmarks.pdf, tagged_disagree.pdf, styles_weight.pdf, latex_chapters.pdf, chrome_template.pdf, tagged_styled.pdf, ruled_tables.pdf, multipage_table.pdf, reading_order.pdf to', OUT)
+    print('wrote sample.pdf, sample_nobookmarks.pdf, lowlevel.pdf, fonts.pdf, font_names.pdf, sideways.pdf, links.pdf, ocr.pdf, figures.pdf, actualtext.pdf, tagged.pdf, tagged_bookmarks.pdf, tagged_disagree.pdf, styles_weight.pdf, latex_chapters.pdf, chrome_template.pdf, tagged_styled.pdf, ruled_tables.pdf, multipage_table.pdf, reading_order.pdf to', OUT)

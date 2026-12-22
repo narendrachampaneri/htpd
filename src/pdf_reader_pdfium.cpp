@@ -504,7 +504,7 @@ struct PdfDocument::Impl {
             if (fonts.size() >= 0xFFFF) return 0;   // absurd number of fonts: treat as unknown
             it->second = static_cast<std::uint16_t>(fonts.size());
             FontState& font = fonts.emplace_back();
-            font.name = std::string(name);
+            font.name = text::sanitize_utf8(name);   // a PDF may store the name in any encoding
             font.italic = italic_flag || name_says_italic(name);
             font.monospace = fixed_pitch_flag || name_says_monospace(name);
         }

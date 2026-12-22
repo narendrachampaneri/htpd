@@ -1,0 +1,44 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /#E6#98#8E#E6#9C#9D#E6#98#8E#E6#9C#9D#E6#98#8E#E6#9C#9D#E6#98#8E#E6#9C#9D#E6#98#8E#E6#9C#9D#E6#98#8E#E6#9C#9D#E6#98#8E#E6#9C#9D /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /#82#6C#82#72#20#83#53#83#56#83#62#83#4E /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 734 >>
+stream
+BT /F2 16 Tf 72 720 Td (1 Scope) Tj ET
+BT /F1 10 Tf 72 696 Td (The controller supervises the power stage and the vehicle interface.) Tj ET
+BT /F1 10 Tf 72 683 Td (It samples the bus voltage and the output current every ten milliseconds.) Tj ET
+BT /F2 16 Tf 72 630 Td (2 Supply) Tj ET
+BT /F1 10 Tf 72 606 Td (The controller supervises the power stage and the vehicle interface.) Tj ET
+BT /F1 10 Tf 72 593 Td (It samples the bus voltage and the output current every ten milliseconds.) Tj ET
+BT /F2 16 Tf 72 540 Td (3 Limits) Tj ET
+BT /F1 10 Tf 72 516 Td (The controller supervises the power stage and the vehicle interface.) Tj ET
+BT /F1 10 Tf 72 503 Td (It samples the bus voltage and the output current every ten milliseconds.) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000465 00000 n 
+0000000592 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1376
+%%EOF
