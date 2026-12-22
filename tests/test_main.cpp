@@ -6,6 +6,7 @@
 // Unit tests build their input in memory. The end-to-end tests at the bottom
 // convert the synthetic PDFs in tests/data with the real PDF library.
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -13,6 +14,8 @@
 #include <fstream>
 #include <initializer_list>
 #include <optional>
+#include <random>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -2541,6 +2544,70 @@ TEST(figures_are_drawings_with_a_caption_or_many_shapes_and_little_text) {
     // A caption "Table 1" next to it makes it a table.
     lines.push_back(make_line(0, "Table 1. Limits", 270, 9, false, 80));
     CHECK(find_figures(0, 612, 792, {}, paths, {}, lines, false).empty());
+}
+
+// The groups by the rule itself: every box is compared with every other one.
+static std::vector<std::size_t> group_boxes_slowly(const std::vector<Box>& boxes, float gap) {
+    std::vector<std::size_t> group(boxes.size());
+    for (std::size_t i = 0; i < boxes.size(); ++i) group[i] = i;
+    for (std::size_t a = 0; a < boxes.size(); ++a) {
+        for (std::size_t b = 0; b < a; ++b) {
+            const Box &A = boxes[a], &B = boxes[b];
+            if (A.x0 - gap > B.x1 || B.x0 - gap > A.x1 || A.y0 - gap > B.y1 || B.y0 - gap > A.y1) continue;
+            const std::size_t from = std::max(group[a], group[b]), to = std::min(group[a], group[b]);
+            for (std::size_t& g : group) g = g == from ? to : g;
+        }
+    }
+    return group;
+}
+
+TEST(boxes_are_grouped_as_if_each_was_compared_with_every_other_one) {
+    std::mt19937 random(1);
+    const auto between = [&](float low, float high) {
+        return std::uniform_real_distribution<float>(low, high)(random);
+    };
+    int several = 0;   // cases with more than one group, and with a group of many
+    for (int round = 0; round < 3000; ++round) {
+        const std::size_t count = 1 + random() % 60;
+        const float page = between(20, 600), largest = between(1, page);
+        const float beyond = round % 5 == 0 ? page / 4 : 0;   // some shapes lie outside their page
+        std::vector<Box> boxes;
+        for (std::size_t i = 0; i < count; ++i) {
+            Box b;
+            b.x0 = between(-beyond, page + beyond);
+            b.y0 = between(-beyond, page + beyond);
+            b.x1 = b.x0 + (random() % 4 == 0 ? 0 : between(0, random() % 3 == 0 ? largest : 5));
+            b.y1 = b.y0 + (random() % 4 == 0 ? 0 : between(0, random() % 3 == 0 ? largest : 5));
+            if (round % 2 == 0) {   // whole points: many boxes lie exactly `gap` apart, or on the same line
+                b = {std::round(b.x0), std::round(b.y0), std::round(b.x1), std::round(b.y1)};
+            }
+            // Cut at the edges of the page, as the reader does: a shape outside the page is turned inside out.
+            boxes.push_back({std::max(b.x0, 0.0f), std::max(b.y0, 0.0f), std::min(b.x1, page), std::min(b.y1, page)});
+        }
+        const float gap = round % 3 == 0 ? 0.0f : 8.0f;
+        const std::vector<std::size_t> expected = group_boxes_slowly(boxes, gap);
+        REQUIRE(group_boxes(boxes, gap) == expected);
+        const std::size_t groups = std::set<std::size_t>(expected.begin(), expected.end()).size();
+        several += groups > 1 && groups < count;
+    }
+    CHECK(several > 1000);
+    CHECK(group_boxes({}, 8).empty());
+}
+
+TEST(a_plot_with_very_many_points_is_grouped_fast) {
+    // A flat plot in its frame, and one box beside it. (A page of a real article has 343,587 shapes.)
+    std::mt19937 random(2);
+    std::uniform_real_distribution<float> x_of(100, 400), y_of(100, 140);
+    std::vector<Box> boxes = {{100, 100, 401, 141}, {500, 100, 510, 141}};
+    for (int i = 0; i < 200000; ++i) {
+        const float x = x_of(random), y = y_of(random);
+        boxes.push_back({x, y, x + 1, y + 1});
+    }
+    const auto start = std::chrono::steady_clock::now();
+    const std::vector<std::size_t> group = group_boxes(boxes, 8);
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
+    CHECK_EQ(std::ranges::count(group, std::size_t{0}), 200001);
+    CHECK_EQ(group[1], std::size_t{1});
 }
 
 TEST(a_ruled_table_a_listing_a_frame_and_a_logo_are_no_figures) {

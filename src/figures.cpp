@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <map>
 #include <numeric>
 #include <optional>
 
@@ -69,6 +70,25 @@ Box unite(const Box& a, const Box& b) {
 
 // Groups of boxes that touch (closer than `gap`), with the number of boxes in each.
 std::vector<Region> clusters(std::span<const Box> boxes, float gap, bool picture) {
+    const std::vector<std::size_t> group = group_boxes(boxes, gap);
+    std::vector<Region> out;
+    std::vector<std::size_t> slot(boxes.size());
+    for (std::size_t i = 0; i < boxes.size(); ++i) {
+        if (group[i] == i) {
+            slot[i] = out.size();
+            out.push_back(Region{boxes[i], 0, picture, {}, i});
+        }
+        Region& g = out[slot[group[i]]];
+        g.box = unite(g.box, boxes[i]);
+        ++g.shapes;
+        if (!picture) g.members.push_back(boxes[i]);
+    }
+    return out;
+}
+
+}  // namespace
+
+std::vector<std::size_t> group_boxes(std::span<const Box> boxes, float gap) {
     std::vector<std::size_t> parent(boxes.size());
     std::iota(parent.begin(), parent.end(), 0);
     const auto root = [&](std::size_t i) {
@@ -78,29 +98,49 @@ std::vector<Region> clusters(std::span<const Box> boxes, float gap, bool picture
     std::vector<std::size_t> order(boxes.size());
     std::iota(order.begin(), order.end(), 0);
     std::ranges::sort(order, [&](std::size_t a, std::size_t b) { return boxes[a].y0 < boxes[b].y0; });
-    for (std::size_t a = 0; a < order.size(); ++a) {
-        const Box& A = boxes[order[a]];
-        for (std::size_t b = a + 1; b < order.size() && boxes[order[b]].y0 <= A.y1 + gap; ++b) {
-            if (near(A, boxes[order[b]], gap)) parent[root(order[a])] = root(order[b]);
-        }
-    }
-    std::vector<Region> out;
-    std::vector<long> slot(boxes.size(), -1);
-    for (std::size_t i = 0; i < boxes.size(); ++i) {
-        const std::size_t r = root(i);
-        if (slot[r] < 0) {
-            slot[r] = static_cast<long>(out.size());
-            out.push_back(Region{boxes[i], 0, picture, {}, i});
-        }
-        Region& g = out[static_cast<std::size_t>(slot[r])];
-        g.box = unite(g.box, boxes[i]);
-        ++g.shapes;
-        if (!picture) g.members.push_back(boxes[i]);
-    }
-    return out;
-}
 
-}  // namespace
+    // From the top of the page down, box by box. Two boxes are near when they overlap after each has grown by
+    // `gap` to the left and to the top. So all the boxes that stand over one x and still reach the height the
+    // sweep is at are in one group already, and of them only the one that reaches down farthest is kept.
+    struct Stretch {
+        float end = 0;         // of x; the start is the key of the map, and the end is not part of the stretch
+        float bottom = 0;      // how far down its box reaches
+        std::size_t box = 0;
+    };
+    std::map<float, Stretch> open;   // they do not overlap
+    for (const std::size_t i : order) {
+        const float left = boxes[i].x0 - gap, right = std::nextafter(boxes[i].x1, INFINITY);
+        const float top = boxes[i].y0 - gap, bottom = boxes[i].y1;
+        if (bottom < top) continue;   // inside out: it lies above or below its page, near to nothing
+        auto it = open.upper_bound(left);
+        if (it != open.begin() && std::prev(it)->second.end > left) --it;
+        float x = left;   // the stretches up to here are done
+        while (it != open.end() && it->first < right) {
+            const auto [start, old] = *it;
+            if (old.bottom >= top) parent[root(old.box)] = root(i);
+            if (old.bottom > bottom) {   // it reaches farther down than the box: it stays
+                if (x < start) open.emplace_hint(it, x, Stretch{start, bottom, i});
+                x = old.end;
+                ++it;
+                continue;
+            }
+            it = open.erase(it);
+            if (old.bottom < top) continue;   // the sweep has passed it
+            if (start < left) open.emplace_hint(it, start, Stretch{left, old.bottom, old.box});
+            if (old.end > right) it = open.emplace_hint(it, right, old);
+        }
+        if (x < right) open.emplace_hint(it, x, Stretch{right, bottom, i});
+    }
+
+    std::vector<std::size_t> first(boxes.size(), boxes.size());   // of each root: the first box of its group
+    std::vector<std::size_t> group(boxes.size());
+    for (std::size_t i = 0; i < boxes.size(); ++i) {
+        std::size_t& f = first[root(i)];
+        f = std::min(f, i);
+        group[i] = f;
+    }
+    return group;
+}
 
 bool is_figure_caption(std::string_view line) {
     return starts_with_numbered(line, {"Figure", "FIGURE", "Fig.", "FIG.", "Fig"});
