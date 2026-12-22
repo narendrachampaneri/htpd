@@ -15,6 +15,10 @@ namespace {
 constexpr float kSlotTolerance = 2.0f;
 // A slot must be present on this share of the pages that have text.
 constexpr double kMinCoverage = 0.4;
+// A slot found on right pages only (or on left pages only) belongs to those: it must be present on
+// this share of them, and on this many.
+constexpr double kMinCoverageOneSide = 0.6;
+constexpr std::size_t kMinPagesOneSide = 4;
 // Share of a slot's pages that must show a repeating text ...
 constexpr double kMinRepeated = 0.6;
 // ... or share the same first or last two words.
@@ -300,18 +304,19 @@ static FurnitureReport remove_furniture_general(std::vector<std::vector<Line>>& 
     std::vector<BandLine> band;
     // Pages with text in the body: an empty page that shows only its running
     // header (the back of a chapter page in a book) does not count against it.
-    std::size_t text_pages = 0;
+    std::size_t side_pages[2] = {0, 0};   // of the right and of the left pages
     for (std::size_t p = 0; p < pages.size(); ++p) {
         const float height = p < page_heights.size() ? page_heights[p] : 0.0f;
         if (height <= 0) {
-            text_pages += !pages[p].empty();
+            side_pages[p % 2] += !pages[p].empty();
             continue;
         }
-        text_pages += std::ranges::any_of(pages[p], [&](const Line& l) {
+        side_pages[p % 2] += std::ranges::any_of(pages[p], [&](const Line& l) {
             const double centre = (l.y0 + l.y1) / 2.0;
             return l.figure == 0 && centre >= options.band * height && centre <= (1.0 - options.band) * height;
         });
     }
+    const std::size_t text_pages = side_pages[0] + side_pages[1];
     for (std::size_t p = 0; p < pages.size(); ++p) {
         const float height = p < page_heights.size() ? page_heights[p] : 0.0f;
         if (height <= 0) continue;
@@ -435,9 +440,13 @@ static FurnitureReport remove_furniture_general(std::vector<std::vector<Line>>& 
         const bool same_number = numbered_pages >= min_pages &&
                                  static_cast<double>(numbered_pages) >= kMinSameAffix * page_count;
 
+        const std::size_t side = slot_pages.front() % 2;
+        const bool one_side = slot_pages.size() >= kMinPagesOneSide &&
+                              page_count >= kMinCoverageOneSide * static_cast<double>(side_pages[side]) &&
+                              std::ranges::all_of(slot_pages, [&](std::size_t p) { return p % 2 == side; });
         const bool is_furniture =
             slot_pages.size() >= min_pages &&
-            page_count >= kMinCoverage * static_cast<double>(text_pages) &&
+            (page_count >= kMinCoverage * static_cast<double>(text_pages) || one_side) &&
             static_cast<double>(attached_pages) >= kMinAttached * page_count &&
             (static_cast<double>(repeated_pages) >= kMinRepeated * page_count || same_head || same_tail ||
              same_number);

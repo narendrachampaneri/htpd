@@ -674,6 +674,25 @@ TEST(furniture_with_the_page_number_stays_furniture_close_to_the_body) {
     for (const auto& page : pages) CHECK_EQ(page.size(), std::size_t{2});
 }
 
+TEST(furniture_of_the_right_pages_only_is_measured_against_the_right_pages) {
+    // A journal sets the header of the right pages at another height than the one of the left pages.
+    const auto removed = [](std::size_t page_count, auto&& has_header) {
+        std::vector<std::vector<Line>> pages(page_count);
+        for (std::size_t p = 0; p < page_count; ++p) {
+            const int n = static_cast<int>(p);
+            if (has_header(p)) pages[p].push_back(make_line(n, "ZHOU et al. " + std::to_string(859 + p), 29, 7));
+            pages[p].push_back(make_line(n, "Body text of page " + std::to_string(p + 1), 80));
+        }
+        return remove_furniture(pages, std::vector<float>(page_count, 782.0f)).removed_lines;
+    };
+    // The first page has none, nor has the wide table on page 9: 5 of 13 pages, but 5 of the 7 right pages.
+    CHECK_EQ(removed(13, [](std::size_t p) { return p % 2 == 0 && p != 0 && p != 8; }), std::size_t{5});
+    // Not certain enough: 4 of 9 right pages; three pages only; left and right pages.
+    CHECK_EQ(removed(17, [](std::size_t p) { return p % 2 == 0 && p < 8; }), std::size_t{0});
+    CHECK_EQ(removed(8, [](std::size_t p) { return p % 2 == 0 && p != 0; }), std::size_t{0});
+    CHECK_EQ(removed(13, [](std::size_t p) { return p >= 2 && p < 7; }), std::size_t{0});
+}
+
 // ---- columns of tables set tight -----------------------------------------------
 
 namespace {

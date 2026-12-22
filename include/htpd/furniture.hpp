@@ -6,7 +6,8 @@
 // A line is only treated as furniture when ALL of this holds:
 //   - it lies in the top or bottom band of the page,
 //   - lines sit at that same distance from the page edge on a large share
-//     of the pages (a "slot"),
+//     of the pages (a "slot") - or, when they stand on right pages only or on
+//     left pages only, on more than half of those,
 //   - nothing but other furniture lies between the slot and the page edge,
 //   - the lines of the slot repeat: either the same text (digits ignored) on
 //     most pages, or the same first/last two words ("... | Page 12"), or a
