@@ -96,10 +96,14 @@ bool read_dotted_tail(std::string_view& s, std::vector<int>& parts) {
 }
 
 // After the number: an optional dot, then at least one blank, then the title.
+// Some publishers set a bar before it: "1 | INTRODUCTION". A second bar makes it a row of a table.
 bool read_title_after_number(std::string_view s, std::string_view& rest) {
     if (!s.empty() && s[0] == '.') s.remove_prefix(1);
     if (s.empty() || !is_blank(s[0])) return false;
     rest = skip_blanks(s);
+    if (rest.size() > 2 && rest[0] == '|' && is_blank(rest[1]) && !rest.substr(1).contains('|')) {
+        rest = skip_blanks(rest.substr(1));
+    }
     return !rest.empty();
 }
 

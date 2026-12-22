@@ -1037,6 +1037,36 @@ TEST(section_numbers_are_parsed) {
     CHECK(!parse_section_number("5.", rest));
 }
 
+TEST(a_bar_may_stand_between_a_section_number_and_its_title) {
+    std::string_view rest;
+    auto n = parse_section_number("1 | INTRODUCTION", rest);
+    CHECK(n && n->parts == std::vector<int>({1}) && n->text == "1" && rest == "INTRODUCTION");
+    n = parse_section_number("2.3 | Statistical analysis", rest);
+    CHECK(n && n->parts == std::vector<int>({2, 3}) && n->text == "2.3" && rest == "Statistical analysis");
+    // Two bars: a row of a table drawn with characters. A bar with nothing after it: no title.
+    n = parse_section_number("1 | Fuse | 32 A", rest);
+    CHECK(n && rest == "| Fuse | 32 A");
+    n = parse_section_number("1 |", rest);
+    CHECK(n && rest == "|");
+
+    // An article whose headings are set like this, in the size and weight of the text.
+    std::vector<Line> lines;
+    float y = 100;
+    const auto add = [&](std::string text) {
+        lines.push_back(make_line(0, std::move(text), y));
+        y += 13;
+    };
+    for (const char* heading : {"1 | INTRODUCTION", "2 | METHODS", "2.1 | Patients", "3 | RESULTS"}) {
+        add(heading);
+        for (int k = 0; k < 6; ++k) add("Body text line that reaches the right margin of the page, as most lines do here.");
+    }
+    for (const char* row : {"1 | Fuse | 32 A", "2 | Relay | 40 A", "3 | Cable | 50 A"}) add(row);
+    const HeadingResult result = detect_headings(lines, {}, {});
+    const std::vector<std::string> expected = {"1 | INTRODUCTION", "2 | METHODS", "2.1 | Patients", "3 | RESULTS"};
+    REQUIRE(titles(result.headings) == expected);
+    CHECK_EQ(result.headings[2].level, 2);
+}
+
 TEST(numbering_sequence_rules) {
     const auto follows = [](std::vector<int> a, std::vector<int> b) { return is_successor(a, b); };
     CHECK(follows({2, 1}, {2, 2}));
