@@ -167,8 +167,8 @@ The body of `document.md` has two parts:
   their roles (`heading 2: Arial Bold 12 pt, 84 lines`; one line for body
   text, each heading level, captions, table text, code, header/footer,
   footnotes), which header and footer lines were removed, how many rotated
-  characters were skipped, how many pages have no text, which pages were put
-  into reading order (section 7, "Order"). These lines are for
+  and hidden characters were skipped, how many pages have no text, which
+  pages were put into reading order (section 7, "Order"). These lines are for
   a person or an AI to read; no field of the format depends on them.
 
 ### 3.3 Two special sections
@@ -545,6 +545,12 @@ changes:
 * **Rotated text** that runs another way than the main text of its page (turned
   by more than 30 degrees: labels at the side, "DRAFT" across the page) is
   left out. The notes give the number of characters.
+* **Hidden text** is left out: text that was cut away when a picture on the
+  page was cropped. The PDF often still holds it: the whole page of an older
+  version around a figure, with other words and numbers than the document. A
+  line of which anything can be seen is kept as a whole. Text that only runs
+  over the edge of the page is kept, and so is all text of a page that shows
+  no text at all. The notes give the number of characters.
 * **Order**: the text is kept in the order in which the PDF stores it,
   which is the reading order in almost all PDFs. Only a page that is
   stored from bottom to top, or in no order at all, is sorted from top to

@@ -491,6 +491,7 @@ Left out of the text:
       header on 4 pages: "ACME DC Charger Controller Reference Manual Rev 1.2"
       footer on 4 pages: "ACME Confidential Page 2"
   rotated characters      0
+  hidden characters       0
 Start reading at sample.htpd/document.md
 ```
 

@@ -551,6 +551,10 @@ std::string conversion_notes(const BundleInfo& info) {
         md += std::format("* Skipped {} characters of rotated text (vertical labels, watermarks).\n",
                           info.skipped_rotated);
     }
+    if (info.skipped_hidden > 0) {
+        md += std::format("* Skipped {} characters of hidden text (cut away with a cropped picture: nobody can see "
+                          "it on the page).\n", info.skipped_hidden);
+    }
     if (info.unmapped > 0) {
         md += std::format("* {} characters have no Unicode mapping in the PDF; some text may be "
                           "wrong.\n", info.unmapped);

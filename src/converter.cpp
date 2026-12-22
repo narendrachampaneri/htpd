@@ -43,6 +43,7 @@ struct Analysis {
     FurnitureReport furniture;
     std::size_t outline_entries = 0;
     std::size_t skipped_rotated = 0;
+    std::size_t skipped_hidden = 0;
     std::size_t unmapped = 0;
     std::size_t pages_without_text = 0;
     std::size_t table_gaps = 0;           // column gaps found from the strips rows leave free
@@ -233,6 +234,7 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
             }
             a.page_transforms[index] = page->user_to_display;
             a.skipped_rotated += page->skipped_rotated;
+            a.skipped_hidden += page->skipped_hidden;
             a.unmapped += page->unmapped;
             pages[index] = build_tagged_lines(*page, a.tags).lines;
             a.page_links[index] = std::move(page->links);
@@ -575,6 +577,7 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     info.style_notes = std::move(a.style_notes);
     for (const Heading& h : a.headings.headings) info.headings_from_tags += h.source == HeadingSource::Tags;
     info.skipped_rotated = a.skipped_rotated;
+    info.skipped_hidden = a.skipped_hidden;
     info.unmapped = a.unmapped;
     info.pages_without_text = a.pages_without_text;
     info.ocr = a.ocr;
@@ -614,6 +617,7 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     report.order = info.order;
     report.headings_from_tags = info.headings_from_tags;
     report.skipped_rotated = a.skipped_rotated;
+    report.skipped_hidden = a.skipped_hidden;
     report.unmapped = a.unmapped;
     report.pages_without_text = a.pages_without_text;
     report.ocr = std::move(a.ocr);
@@ -641,6 +645,7 @@ Result<InspectReport> inspect(const std::filesystem::path& input, const std::str
     report.furniture = std::move(a.furniture);
     report.pages_without_text = a.pages_without_text;
     report.skipped_rotated = a.skipped_rotated;
+    report.skipped_hidden = a.skipped_hidden;
     return report;
 }
 

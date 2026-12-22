@@ -194,6 +194,7 @@ int run_convert(Args& args) {
     print(std::format("  header/footer lines     {}\n", r.furniture.removed_lines));
     print_furniture(r.furniture);
     print(std::format("  rotated characters      {}\n", r.skipped_rotated));
+    print(std::format("  hidden characters       {}\n", r.skipped_hidden));
     if (r.unmapped > 0) {
         print(std::format("Warning: {} characters have no Unicode mapping; some text may be wrong.\n",
                           r.unmapped));
@@ -242,6 +243,7 @@ int run_info(const Args& args) {
     print(std::format("Bookmarks       {}\n", r.bookmarks));
     print(std::format("Body font size  {:.1f} pt\n", r.body_size));
     print(std::format("Rotated chars   {} (would be skipped)\n", r.skipped_rotated));
+    print(std::format("Hidden chars    {} (would be skipped)\n", r.skipped_hidden));
     print(std::format("Header/footer   {} lines would be removed\n", r.furniture.removed_lines));
     print_furniture(r.furniture);
     print(std::format("Headings        {} (from: {})\n", r.headings.size(), htpd::to_string(r.heading_source)));

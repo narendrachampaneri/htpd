@@ -20,6 +20,7 @@
 #include <fpdf_edit.h>
 #include <fpdf_structtree.h>
 #include <fpdf_text.h>
+#include <fpdf_transformpage.h>
 #include <fpdfview.h>
 
 #include "htpd/text.hpp"
@@ -457,6 +458,10 @@ PageTags read_tags(FPDF_PAGE page) {
     return tags;
 }
 
+Box common_part(const Box& a, const Box& b) {
+    return {std::max(a.x0, b.x0), std::max(a.y0, b.y0), std::min(a.x1, b.x1), std::min(a.y1, b.y1)};
+}
+
 // What the marks of a text object say: its marked-content ID and whether it is
 // an /Artifact (content that is not part of the document: header, footer, page
 // number, watermark). PDFium does not give the value of a name in a mark's
@@ -483,6 +488,107 @@ ObjectMarks object_marks(FPDF_PAGEOBJECT object) {
         marks.artifact = true;
     }
     return marks;
+}
+
+// The crops of a form (a picture placed on the page), in display space: for each text object in it what is
+// left of `area` inside the clip paths around it (their bounding boxes: a path is never larger than its box).
+void find_crops(FPDF_PAGEOBJECT object, const Affine& to_display, Box area,
+                std::unordered_map<FPDF_PAGEOBJECT, Box>& crops) {
+    const int type = FPDFPageObj_GetType(object);
+    if (type != FPDF_PAGEOBJ_TEXT && type != FPDF_PAGEOBJ_FORM) return;
+    const FPDF_CLIPPATH clip = FPDFPageObj_GetClipPath(object);
+    const int paths = FPDFClipPath_CountPaths(clip);
+    for (int p = 0; p < paths; ++p) {
+        Box box{INFINITY, INFINITY, -INFINITY, -INFINITY};
+        const int segments = FPDFClipPath_CountPathSegments(clip, p);
+        for (int s = 0; s < segments; ++s) {
+            float x = 0, y = 0, dx = 0, dy = 0;
+            if (!FPDFPathSegment_GetPoint(FPDFClipPath_GetPathSegment(clip, p, s), &x, &y)) continue;
+            to_display.apply(x, y, dx, dy);
+            box = {std::min(box.x0, dx), std::min(box.y0, dy), std::max(box.x1, dx), std::max(box.y1, dy)};
+        }
+        if (box.x0 <= box.x1) area = common_part(area, box);
+    }
+    if (type == FPDF_PAGEOBJ_TEXT) {
+        crops.emplace(object, area);
+        return;
+    }
+    FS_MATRIX m{1, 0, 0, 1, 0, 0};
+    FPDFPageObj_GetMatrix(object, &m);
+    const Affine inside = then(Affine{m.a, m.b, m.c, m.d, m.e, m.f}, to_display);
+    const int objects = FPDFFormObj_CountObjects(object);
+    for (int i = 0; i < objects; ++i) {
+        find_crops(FPDFFormObj_GetObject(object, static_cast<unsigned long>(i)), inside, area, crops);
+    }
+}
+
+// Which characters nobody can see because a picture was cropped: it often still holds the whole page of an
+// older version of the document. They are judged in pieces - a line, or the part of it that has one crop: a
+// piece of which anything can be seen stays whole. Everything else stays too: text outside the page or under
+// a frame of the page itself, and all of a page that shows no text (there the text lies in the wrong place).
+std::vector<bool> hidden_characters(FPDF_PAGE page, FPDF_TEXTPAGE tp, int count, const Affine& to_display) {
+    constexpr Box kNoCrop{-INFINITY, -INFINITY, INFINITY, INFINITY};
+    std::vector<bool> hidden(static_cast<std::size_t>(std::max(count, 0)), false);
+    std::unordered_map<FPDF_PAGEOBJECT, Box> crops;
+    const int objects = FPDFPage_CountObjects(page);
+    for (int i = 0; i < objects; ++i) {
+        const FPDF_PAGEOBJECT object = FPDFPage_GetObject(page, i);
+        if (FPDFPageObj_GetType(object) == FPDF_PAGEOBJ_FORM) find_crops(object, to_display, kNoCrop, crops);
+    }
+    const auto display_box = [&](double xa, double ya, double xb, double yb) {
+        float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        to_display.apply(static_cast<float>(xa), static_cast<float>(ya), x0, y0);
+        to_display.apply(static_cast<float>(xb), static_cast<float>(yb), x1, y1);
+        return Box{std::min(x0, x1), std::min(y0, y1), std::max(x0, x1), std::max(y0, y1)};
+    };
+    // A form that shows on more than three quarters of the page is no cropped picture but the page itself.
+    FS_RECTF edges{};
+    FPDF_GetPageBoundingBox(page, &edges);
+    const Box whole = display_box(edges.left, edges.bottom, edges.right, edges.top);
+    std::erase_if(crops, [&](const auto& entry) {
+        const Box seen = common_part(entry.second, whole);
+        return seen.width() > 0 && seen.height() > 0 &&
+               seen.width() * seen.height() > 0.75f * whole.width() * whole.height();
+    });
+    if (crops.empty()) return hidden;
+
+    bool page_shows_text = false;
+    Box crop = kNoCrop;        // of the piece
+    int begin = 0;             // its first character
+    bool has_text = false, seen = false;
+    const auto end_piece = [&](int end) {
+        if (has_text && !seen) std::fill(hidden.begin() + begin, hidden.begin() + end, true);
+        page_shows_text |= seen;
+        begin = end;
+        has_text = seen = false;
+    };
+    for (int i = 0; i < count; ++i) {
+        const char32_t cp = FPDFText_GetUnicode(tp, i);
+        if (cp == U'\r' || cp == U'\n') end_piece(i);
+        if (cp <= 0x20 || is_space_like(cp) || FPDFText_IsGenerated(tp, i) == 1) continue;
+        const auto it = crops.find(FPDFText_GetTextObject(tp, i));
+        const Box& own = it != crops.end() ? it->second : kNoCrop;
+        if (own != crop) {
+            end_piece(i);
+            crop = own;
+        }
+        has_text = true;
+        double left = 0, right = 0, bottom = 0, top = 0, origin_x = 0, origin_y = 0;
+        if (!FPDFText_GetCharBox(tp, i, &left, &right, &bottom, &top) ||
+            !FPDFText_GetCharOrigin(tp, i, &origin_x, &origin_y)) {
+            seen = true;   // its place is not known
+            continue;
+        }
+        const auto cut_away = [&](const Box& b) {
+            return b.x1 <= crop.x0 || b.x0 >= crop.x1 || b.y1 <= crop.y0 || b.y0 >= crop.y1;
+        };
+        // Its box and the point where it starts: some fonts give a wrong box.
+        seen |= !cut_away(display_box(left, bottom, right, top)) ||
+                !cut_away(display_box(origin_x, origin_y, origin_x, origin_y));
+    }
+    end_piece(count);
+    if (!page_shows_text) std::ranges::fill(hidden, false);
+    return hidden;
 }
 
 }  // namespace
@@ -794,6 +900,7 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
     }
     const Affine& to_display = out.user_to_display;
     if (count > 0) out.glyphs.reserve(static_cast<std::size_t>(count));
+    const std::vector<bool> hidden = hidden_characters(page.get(), tp, count, to_display);
 
     // The last character that was kept, for measuring the fonts.
     struct Previous {
@@ -863,6 +970,10 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
     for (int i = 0; i < count; ++i) {
         const int first_index = i;
         char32_t cp = FPDFText_GetUnicode(tp, i);
+        if (hidden[static_cast<std::size_t>(i)]) {
+            out.skipped_hidden += cp > 0x20 && !is_space_like(cp);
+            continue;
+        }
         bool from_span = false;
         if (i >= span_end) {
             span_text.clear();

@@ -78,6 +78,7 @@ struct Box {
     float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
     float width() const { return x1 - x0; }
     float height() const { return y1 - y0; }
+    bool operator==(const Box&) const = default;
 };
 
 // A drawn image, rows from the top: one byte per pixel (grey, channels 1)
@@ -132,6 +133,7 @@ struct PageText {
     Affine user_to_display;              // PDF user space -> display space
     std::vector<Glyph> glyphs;           // in the order the PDF library reports
     std::size_t skipped_rotated = 0;     // glyphs dropped: not upright on the page
+    std::size_t skipped_hidden = 0;      // glyphs dropped: cut away with a cropped picture
     int turned = 0;                      // quarter turns applied so that the main text is upright
     std::size_t unmapped = 0;            // glyphs without a Unicode mapping
     std::vector<PageLink> links;         // jumps to other places of the document

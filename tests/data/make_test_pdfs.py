@@ -389,6 +389,87 @@ def font_names(path):
     ])
 
 
+def hidden_text(path):
+    """Text that nobody can see: the rest of a picture that was cropped (written by hand: the frames must be exact).
+
+      page 1  a cropped figure: the form Fig shows a part of the form Old, which holds the whole page of an
+              older version in twice the size - with a header at the height of the real one, text beside the
+              real text, a label that shows in the figure and one that the crop cuts in part.
+              Text that a frame of the page itself cuts away, that runs off the page or stands below it
+              stays: nothing says that it was left out on purpose.
+      page 2  no text but what the crop of a picture cuts away: a text layer in the wrong place
+      page 3  a cropped picture in whose font the letters have a wrong box, far away: they can be seen
+      page 4  a portrait page with /Rotate 90, shown as a wide page: a cropped picture at its right side
+      page 5  the whole of such a page is one form: its last line runs off the page
+    """
+    def text(size, x, y, words, turned=False):
+        return 'BT /F1 %d Tf %s %d %d Tm (%s) Tj ET\n' % (size, '0 1 -1 0' if turned else '1 0 0 1', x, y, words)
+
+    def stream(content, extra=b''):
+        data = content.encode('ascii')
+        return b'<< ' + extra + b'/Length %d >>\nstream\n' % len(data) + data + b'endstream'
+
+    objects = [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'',   # the pages, written last
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+        b'<< /Type /Font /Subtype /Type3 /FontBBox [0 0 600 700] /FontMatrix [0.001 0 0 0.001 0 0] '
+        b'/CharProcs << /A 5 0 R >> /Encoding << /Type /Encoding /Differences [65 /A] >> '
+        b'/FirstChar 65 /LastChar 65 /Widths [600] >>',
+        stream('600 0 90000 90000 91000 91000 d1\n0 0 500 700 re f\n'),
+    ]
+    pages = []
+
+    def add(body):
+        objects.append(body)
+        return len(objects)
+
+    def resources(picture):
+        return (b'/Resources << /Font << /F1 3 0 R /F2 4 0 R >> ' +
+                (b'/XObject << /P %d 0 R >> ' % picture if picture else b'') + b'>> ')
+
+    def form(width, height, content, picture=None):
+        return add(stream(content, b'/Type /XObject /Subtype /Form /BBox [0 0 %d %d] ' % (width, height) +
+                          resources(picture)))
+
+    def page(content, picture, extra=b'/MediaBox [0 0 612 792] '):
+        contents = add(stream(content))
+        pages.append(add(b'<< /Type /Page /Parent 2 0 R /Contents %d 0 R ' % contents + extra +
+                         resources(picture) + b'>>'))
+
+    # A point (x, y) of Old lies at (x / 2 + 36, y / 2 + 150) of the page.
+    old = form(1224, 1584,
+               text(16, 200, 1220, 'Materials 2024, x FOR PEER REVIEW') +
+               text(20, 72, 1100, 'An older version says that the limit is 40 A.') +
+               text(20, 328, 500, 'Corrosion rate') +
+               text(20, 828, 400, 'A label that the crop cuts in two parts') +
+               text(20, 72, 260, 'More of the older version below the figure.'))
+    figure = form(468, 200, 'q 0.5 0 0 0.5 -36 -150 cm /P Do Q\n', old)
+    page(text(8, 72, 760, 'Materials 2024') +
+         text(10, 72, 700, 'The limit is 32 A.') +
+         'q 1 0 0 1 72 300 cm /P Do Q\n' +
+         text(10, 72, 280, 'Figure 1. The corrosion rate.') +
+         'q 72 200 300 40 re W n\n' + text(10, 72, 215, 'Inside the frame.') +
+         text(10, 72, 150, 'Cut away by the frame.') + 'Q\n' +
+         text(10, 450, 100, 'This line runs over the right edge of the page.') +
+         text(8, 72, -20, 'draft_5275.indd 1'), figure)
+    page('q 1 0 0 1 72 300 cm /P Do Q\n',
+         form(100, 100, text(10, 0, 300, 'The text layer of this page lies above its frame.')))
+    page(text(10, 72, 700, 'A line above.') + 'q 1 0 0 1 72 300 cm /P Do Q\n',
+         form(200, 100, 'BT /F2 10 Tf 20 50 Td (AAA) Tj ET\n'))
+    # On a turned page the point (x, y) is shown at (y, x) from the top left corner.
+    page(text(10, 100, 72, 'A wide page.', turned=True) + 'q 1 0 0 1 250 560 cm /P Do Q\n',
+         form(200, 200, text(10, 100, 20, 'On the right side of a wide page.', turned=True) +
+              text(10, 100, -300, 'An older version beside it.', turned=True)),
+         b'/MediaBox [0 0 612 792] /Rotate 90 ')
+    page('/P Do\n', form(595, 842, text(10, 550, 72, 'The interval is 60 seconds, and the box records', turned=True) +
+                         text(10, 610, 72, 'all channels.', turned=True)),
+         b'/MediaBox [0 0 595 842] /Rotate 90 ')
+    objects[1] = (b'<< /Type /Pages /Kids [' + b' '.join(b'%d 0 R' % number for number in pages) +
+                  b'] /Count %d >>' % len(pages))
+    raw_pdf(path, objects)
+
+
 def ocr(path):
     """Text that is only in pictures: page 1 has text of its own and a picture
     of two lines of text; page 2 is a scanned page (one picture, no text);
@@ -991,6 +1072,7 @@ if __name__ == '__main__':
     lowlevel(os.path.join(OUT, 'lowlevel.pdf'))
     fonts(os.path.join(OUT, 'fonts.pdf'))
     font_names(os.path.join(OUT, 'font_names.pdf'))
+    hidden_text(os.path.join(OUT, 'hidden_text.pdf'))
     sideways(os.path.join(OUT, 'sideways.pdf'))
     links(os.path.join(OUT, 'links.pdf'))
     ocr(os.path.join(OUT, 'ocr.pdf'))
@@ -1006,4 +1088,4 @@ if __name__ == '__main__':
     ruled_tables(os.path.join(OUT, 'ruled_tables.pdf'))
     multipage_table(os.path.join(OUT, 'multipage_table.pdf'))
     reading_order(os.path.join(OUT, 'reading_order.pdf'))
-    print('wrote sample.pdf, sample_nobookmarks.pdf, lowlevel.pdf, fonts.pdf, font_names.pdf, sideways.pdf, links.pdf, ocr.pdf, figures.pdf, actualtext.pdf, tagged.pdf, tagged_bookmarks.pdf, tagged_disagree.pdf, styles_weight.pdf, latex_chapters.pdf, chrome_template.pdf, tagged_styled.pdf, ruled_tables.pdf, multipage_table.pdf, reading_order.pdf to', OUT)
+    print('wrote sample.pdf, sample_nobookmarks.pdf, lowlevel.pdf, fonts.pdf, font_names.pdf, hidden_text.pdf, sideways.pdf, links.pdf, ocr.pdf, figures.pdf, actualtext.pdf, tagged.pdf, tagged_bookmarks.pdf, tagged_disagree.pdf, styles_weight.pdf, latex_chapters.pdf, chrome_template.pdf, tagged_styled.pdf, ruled_tables.pdf, multipage_table.pdf, reading_order.pdf to', OUT)

@@ -58,6 +58,7 @@ struct BundleInfo {
     TagReport tags;                      // what the PDF's structure tags gave
     std::size_t headings_from_tags = 0;  // headings that come from the tags
     std::size_t skipped_rotated = 0;
+    std::size_t skipped_hidden = 0;
     std::size_t unmapped = 0;
     std::size_t pages_without_text = 0;
     std::size_t links = 0;               // links from one section to another

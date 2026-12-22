@@ -3796,6 +3796,46 @@ TEST(reader_turns_pages_whose_text_runs_sideways) {
     CHECK_EQ(lines_of(3).size(), std::size_t{4});
 }
 
+TEST(reader_leaves_out_what_a_cropped_picture_cuts_away) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "hidden_text.pdf");
+    REQUIRE(doc.has_value());
+    const auto lines_of = [](const PageText& page) { return texts(build_lines(page)); };
+    using Lines = std::vector<std::string>;
+
+    // Page 1: a cropped figure that still holds the whole page of an older version. A label that the crop cuts
+    // only in part stays whole. So does text that no crop cuts away: under a frame of the page itself, over the
+    // edge of the page and below it.
+    const auto first = doc->read_page(0);
+    REQUIRE(first.has_value());
+    CHECK(lines_of(*first) == Lines({"Materials 2024", "The limit is 32 A.", "Corrosion rate",
+                                     "A label that the crop cuts in two parts", "Figure 1. The corrosion rate.",
+                                     "Inside the frame.", "Cut away by the frame.",
+                                     "This line runs over the right edge of the page.", "draft_5275.indd 1"}));
+    CHECK_EQ(first->skipped_hidden, std::size_t{28 + 36 + 36});
+
+    // Page 2 shows no text at all: there the text itself lies in the wrong place, and it is kept.
+    const auto second = doc->read_page(1);
+    REQUIRE(second.has_value());
+    CHECK(lines_of(*second) == Lines({"The text layer of this page lies above its frame."}));
+    CHECK_EQ(second->skipped_hidden, std::size_t{0});
+
+    // Page 3: a font that says that its letters lie far away, where they do not.
+    const auto third = doc->read_page(2);
+    REQUIRE(third.has_value());
+    CHECK_EQ(std::ranges::count(third->glyphs, U'A', &Glyph::cp), 4);   // "A line above." and "AAA"
+    CHECK_EQ(third->skipped_hidden, std::size_t{0});
+
+    // Pages 4 and 5: turned by /Rotate. The form that holds the whole page is no cropped picture.
+    const auto fourth = doc->read_page(3);
+    REQUIRE(fourth.has_value());
+    CHECK(lines_of(*fourth) == Lines({"A wide page.", "On the right side of a wide page."}));
+    CHECK_EQ(fourth->skipped_hidden, std::size_t{23});   // "An older version beside it."
+    const auto fifth = doc->read_page(4);
+    REQUIRE(fifth.has_value());
+    CHECK(lines_of(*fifth) == Lines({"The interval is 60 seconds, and the box records", "all channels."}));
+    CHECK_EQ(fifth->skipped_hidden, std::size_t{0});
+}
+
 TEST(reader_gives_the_size_of_a_rotated_page_as_shown) {
     // lowlevel.pdf page 2 has /Rotate 90 on a portrait page: shown landscape.
     const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "lowlevel.pdf");
@@ -4015,6 +4055,21 @@ TEST(links_lead_from_section_to_section) {
     CHECK(sections[1].links.empty());
     REQUIRE(sections[2].links.size() == 1);
     CHECK_EQ(sections[2].links[0].target, std::size_t{0});
+}
+
+TEST(end_to_end_hidden_text_is_left_out_and_counted) {
+    ConvertOptions options;
+    options.input = fs::path(HTPD_TEST_DATA) / "hidden_text.pdf";
+    options.output_dir = fresh_temp_dir("hidden_text");
+    const auto report = convert(options);
+    REQUIRE(report.has_value());
+    CHECK_EQ(report->skipped_hidden, std::size_t{100 + 23});
+    CHECK(read_file(options.output_dir / "document.md").contains("* Skipped 123 characters of hidden text ("));
+    const std::string text = all_section_text(options.output_dir);
+    CHECK(text.contains("The limit is 32 A.") && !text.contains("40 A"));
+    const auto inspected = inspect(options.input);
+    REQUIRE(inspected.has_value());
+    CHECK_EQ(inspected->skipped_hidden, std::size_t{100 + 23});
 }
 
 TEST(end_to_end_awkward_font_names_give_valid_text) {

@@ -67,6 +67,7 @@ struct ConvertReport {
     TagReport tags;                      // what the structure tags of the PDF gave
     std::size_t headings_from_tags = 0;  // headings that come from the tags
     std::size_t skipped_rotated = 0;
+    std::size_t skipped_hidden = 0;
     std::size_t unmapped = 0;
     std::size_t pages_without_text = 0;
     OcrReport ocr;
@@ -90,6 +91,7 @@ struct InspectReport {
     FurnitureReport furniture;
     std::size_t pages_without_text = 0;
     std::size_t skipped_rotated = 0;
+    std::size_t skipped_hidden = 0;
 };
 
 // Analyses a PDF without writing anything: what `convert` would find.
