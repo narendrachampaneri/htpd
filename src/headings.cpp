@@ -267,6 +267,40 @@ void drop_contents_blocks(std::vector<Candidate>& numbered, std::span<const Line
     numbered = std::move(kept);
 }
 
+// The entries of a list of references are numbered like headings ("1. Smith J, Jones K."), and there
+// are more of them than of headings. A numbered line below the title "References" at the end of a
+// document is an entry - unless it is set like that title or like a numbered heading before it, or
+// the list has none and the number of the title goes on ("8 References", "9 Contact").
+void drop_reference_entries(std::vector<Candidate>& numbered, std::span<const Line> lines) {
+    constexpr std::array<std::string_view, 4> kTitles = {"references", "bibliography", "literaturecited",
+                                                         "referencesandnotes"};
+    const auto last_title = std::ranges::find_last_if(lines.subspan(lines.size() * 3 / 10), [&](const Line& line) {
+        if (line.text.size() > 40) return false;
+        std::string title = text::skeleton(line.text);
+        title.erase(0, title.find_first_not_of("0123456789"));
+        return std::ranges::contains(kTitles, title);
+    });
+    if (last_title.empty()) return;
+    const auto title = static_cast<std::size_t>(last_title.begin() - lines.begin());
+
+    const auto below = [&](const Candidate& c) {
+        return c.line > title && !c.number->keyword && c.number->parts.size() == 1;
+    };
+    std::string_view rest;
+    const auto number = parse_section_number(lines[title].text, rest);
+    const auto first = std::ranges::find_if(numbered, below);
+    if (first == numbered.end() || (number && is_successor(number->parts, first->number->parts))) return;
+
+    std::vector<std::int64_t> heading_styles = {style_key(lines[title])};
+    const auto emphasised = [](const Candidate& c) { return c.styled && !c.font_only; };
+    for (const Candidate& c : numbered) {
+        if (c.line < title && emphasised(c)) heading_styles.push_back(style_key(lines[c.line]));
+    }
+    std::erase_if(numbered, [&](const Candidate& c) {
+        return below(c) && !(emphasised(c) && std::ranges::contains(heading_styles, style_key(lines[c.line])));
+    });
+}
+
 // Removes numbered candidates that break an otherwise consistent sequence,
 // e.g. a bold table cell "3.3 V supply" between sections 2.1 and 2.2.
 std::vector<Candidate> drop_sequence_outliers(const std::vector<Candidate>& in) {
@@ -425,6 +459,7 @@ HeadingResult detect_from_text(std::span<const Line> lines, const StyleSheet* st
         }
     }
     drop_contents_blocks(numbered, lines);
+    drop_reference_entries(numbered, lines);
 
     // A note, a quotation or a table cell may be set in another font as a
     // whole, numbered list included. A heading stands alone: the line before

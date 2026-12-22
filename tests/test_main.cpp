@@ -1461,6 +1461,93 @@ TEST(headings_in_unstyled_text_need_a_short_line) {
     CHECK_EQ(result.headings[0].line_count, std::size_t{1});   // body lines are not pulled into the title
 }
 
+namespace {
+
+// An article, line by line: sections with text below their heading, and a list of references.
+struct Article {
+    std::vector<Line> lines;
+    float y = 100;
+
+    void add(std::string text, float size = 10, bool bold = false) {
+        lines.push_back(make_line(0, std::move(text), y, size, bold));
+        y += 1.4f * size;
+    }
+    void section(std::string heading, float size = 10, bool bold = false) {
+        add(std::move(heading), size, bold);
+        for (int k = 0; k < 6; ++k) add("Body text line that reaches the right margin of the page, as most lines do here.");
+    }
+    void references(std::string title, float size = 10, bool bold = false, bool bold_entries = false) {
+        add(std::move(title), size, bold);
+        for (int k = 1; k <= 9; ++k) {
+            add(std::to_string(k) + ". Smith J, Jones K. A paper about topic " + std::to_string(k), 10, bold_entries);
+            add("in a journal with its year");
+        }
+    }
+    std::vector<std::string> headings() const { return titles(detect_headings(lines, {}, {}).headings); }
+};
+
+}  // namespace
+
+TEST(the_entries_of_a_list_of_references_are_no_headings) {
+    // Everything in one style: the numbers of the list make the longer run.
+    for (const char* title : {"References", "REFERENCES:", "Bibliography", "Literature Cited", "References and Notes"}) {
+        Article a;
+        for (const char* heading : {"1 Introduction", "2 Methods", "3 Results", "4 Discussion"}) a.section(heading);
+        a.references(title);
+        CHECK(a.headings() == std::vector<std::string>({"1 Introduction", "2 Methods", "3 Results", "4 Discussion"}));
+    }
+    Article numbered;
+    for (const char* heading : {"1 Introduction", "2 Methods", "3 Results"}) numbered.section(heading);
+    numbered.references("4 References");
+    CHECK(numbered.headings() == std::vector<std::string>({"1 Introduction", "2 Methods", "3 Results", "4 References"}));
+
+    // Headings without numbers, and entries whose first line (the authors) is bold.
+    Article bold;
+    for (const char* heading : {"Introduction", "Methods", "Results"}) bold.section(heading, 14, true);
+    bold.references("References", 14, true, true);
+    CHECK(bold.headings() == std::vector<std::string>({"Introduction", "Methods", "Results", "References"}));
+}
+
+TEST(headings_after_a_list_of_references_are_kept) {
+    // Set like the headings before the list; and an appendix, in whatever style.
+    Article styled;
+    for (const char* heading : {"1 Scope", "2 Supply"}) styled.section(heading, 14, true);
+    styled.references("References", 12, true);
+    styled.section("3 Revision history", 14, true);
+    styled.section("Appendix A Tables", 13, true);
+    CHECK(styled.headings() ==
+          std::vector<std::string>({"1 Scope", "2 Supply", "3 Revision history", "Appendix A Tables"}));
+
+    // Everything in one style: the title of the list has a number, and the next one follows the list.
+    Article plain;
+    for (const char* heading : {"1 Scope", "2 Supply", "3 References"}) plain.section(heading);
+    plain.section("4 Security");
+    plain.section("5 Contact");
+    CHECK(plain.headings() ==
+          std::vector<std::string>({"1 Scope", "2 Supply", "3 References", "4 Security", "5 Contact"}));
+
+    // Set like the title of the list: the numbered parts of a supplement.
+    Article supplement;
+    for (const char* heading : {"Introduction", "Methods", "Results"}) supplement.section(heading, 14, true);
+    supplement.references("References", 14, true);
+    for (const char* heading : {"1 More tables", "2 More figures", "3 More tests"}) supplement.section(heading, 14, true);
+    CHECK(supplement.headings() == std::vector<std::string>({"Introduction", "Methods", "Results", "References",
+                                                             "1 More tables", "2 More figures", "3 More tests"}));
+
+    // No entry of a list has a number of two parts.
+    Article deeper;
+    for (const char* heading : {"1 Scope", "2 Supply"}) deeper.section(heading);
+    deeper.references("3 References");
+    deeper.section("3.1 Further reading");
+    CHECK(deeper.headings() == std::vector<std::string>({"1 Scope", "2 Supply", "3 References", "3.1 Further reading"}));
+
+    // "References" at the start of a manual: the documents it refers to, not a list at the end.
+    Article manual;
+    manual.section("References");
+    for (const char* heading : {"1 Scope", "2 Supply", "3 Limits"}) manual.section(heading);
+    CHECK(manual.headings() == std::vector<std::string>({"1 Scope", "2 Supply", "3 Limits"}));
+}
+
 TEST(a_table_of_contents_is_not_a_run_of_headings) {
     std::vector<Line> lines;
     float y = 100;
