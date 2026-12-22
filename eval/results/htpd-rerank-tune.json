@@ -8,23 +8,23 @@
     "aaelf64",
     "riscv-priv"
   ],
-  "when": "2026-10-23",
-  "machine": "Linux x86_64, Python 3.13.16",
+  "when": "2026-12-22",
+  "machine": "Linux x86_64, Python 3.13.18",
   "metrics": {
     "questions": 121,
     "answerable": 97,
     "not_in_document": 24,
-    "recall@1": 0.8969072164948454,
+    "recall@1": 0.8762886597938144,
     "recall@5": 0.979381443298969,
     "recall@10": 0.979381443298969,
-    "mrr": 0.9319050354813657,
-    "page_accuracy": 0.8247422680412371,
+    "mrr": 0.9199154458310724,
+    "page_accuracy": 0.8041237113402062,
     "not_found_accuracy": 0.9583333333333334,
     "false_not_found": 0.0,
-    "answer_in_text": 0.9587628865979382,
-    "tokens_mean": 2340.8429752066118,
-    "tokens_vs_whole": 0.061270129693313614,
-    "ms_per_question": 21.39549816527972,
+    "answer_in_text": 0.9484536082474226,
+    "tokens_mean": 2343.371900826446,
+    "tokens_vs_whole": 0.061077785485535135,
+    "ms_per_question": 18.99356250413998,
     "by_kind": {
       "1": {
         "n": 72,
@@ -43,7 +43,7 @@
   "misses": [
     {
       "id": "elf-001",
-      "rank": 17,
+      "rank": 16,
       "top": [
         "sections/0016-2-2-references",
         "sections/0003-1-1-ilp32-beta",

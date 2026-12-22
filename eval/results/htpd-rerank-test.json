@@ -8,27 +8,27 @@
     "aapcs64",
     "riscv-debug"
   ],
-  "when": "2026-10-23",
-  "machine": "Linux x86_64, Python 3.13.16",
+  "when": "2026-12-22",
+  "machine": "Linux x86_64, Python 3.13.18",
   "metrics": {
     "questions": 133,
     "answerable": 111,
     "not_in_document": 22,
-    "recall@1": 0.7837837837837838,
-    "recall@5": 0.9459459459459459,
+    "recall@1": 0.7207207207207207,
+    "recall@5": 0.9279279279279279,
     "recall@10": 0.954954954954955,
-    "mrr": 0.850943800943801,
+    "mrr": 0.8216752466752467,
     "page_accuracy": 0.6396396396396397,
     "not_found_accuracy": 0.9545454545454546,
     "false_not_found": 0.009009009009009009,
     "answer_in_text": 0.8558558558558559,
-    "tokens_mean": 2450.5488721804513,
-    "tokens_vs_whole": 0.059976632348055996,
-    "ms_per_question": 17.030191067673638,
+    "tokens_mean": 2468.4736842105262,
+    "tokens_vs_whole": 0.05986243938613714,
+    "ms_per_question": 19.063366842105903,
     "by_kind": {
       "1": {
         "n": 66,
-        "recall@5": 0.9242424242424242
+        "recall@5": 0.9090909090909091
       },
       "2": {
         "n": 29,
@@ -36,7 +36,7 @@
       },
       "3": {
         "n": 16,
-        "recall@5": 1.0
+        "recall@5": 0.9375
       }
     }
   },
@@ -61,11 +61,11 @@
     },
     {
       "id": "aapcs-029",
-      "rank": 6,
+      "rank": 7,
       "top": [
         "sections/0017-3-scope",
-        "sections/0016-2-2-terms-and-abbreviations",
-        "sections/0125-15-footnotes"
+        "sections/0125-15-footnotes",
+        "sections/0016-2-2-terms-and-abbreviations"
       ]
     },
     {
@@ -83,7 +83,16 @@
       "top": [
         "sections/0086-4-9-core-debug-registers",
         "sections/0116-5-7-11-match-control-mcontrol-at-0x7a1",
-        "sections/0117-5-7-12-match-control-type-6-mcontrol6-at-0x7a1"
+        "sections/0045-3-14-3-hart-info-hartinfo-at-0x12"
+      ]
+    },
+    {
+      "id": "debug-028",
+      "rank": 8,
+      "top": [
+        "sections/0119-5-7-14-interrupt-trigger-itrigger-at-0x7a1",
+        "sections/0087-4-9-1-debug-control-and-status-dcsr-at-0x7b0",
+        "sections/0111-5-7-6-trigger-control-tcontrol-at-0x7a5"
       ]
     },
     {
@@ -93,6 +102,15 @@
         "sections/0147-b-2-5-single-step",
         "sections/0081-4-5-1-step-bit-in-dcsr",
         "sections/0080-4-5-single-step"
+      ]
+    },
+    {
+      "id": "debug-055",
+      "rank": 6,
+      "top": [
+        "sections/0130-6-1-5-debug-module-interface-access-dmi-at-0x11",
+        "sections/0023-3-1-debug-module-interface-dmi",
+        "sections/0129-6-1-4-dtm-control-and-status-dtmcs-at-0x10"
       ]
     }
   ]

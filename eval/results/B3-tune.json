@@ -8,8 +8,8 @@
     "aaelf64",
     "riscv-priv"
   ],
-  "when": "2026-10-23",
-  "machine": "Linux x86_64, Python 3.13.16",
+  "when": "2026-12-22",
+  "machine": "Linux x86_64, Python 3.13.18",
   "metrics": {
     "questions": 121,
     "answerable": 97,
@@ -22,9 +22,9 @@
     "not_found_accuracy": 0.0,
     "false_not_found": 0.0,
     "answer_in_text": 0.9072164948453608,
-    "tokens_mean": 2809.5371900826444,
-    "tokens_vs_whole": 0.058014542553280535,
-    "ms_per_question": 0.4745617520561346,
+    "tokens_mean": 2827.115702479339,
+    "tokens_vs_whole": 0.05830840142444901,
+    "ms_per_question": 0.563856892552785,
     "by_kind": {
       "1": {
         "n": 72,
@@ -47,7 +47,7 @@
       "top": [
         "sections/0054-5-7-3-relocation-types",
         "sections/0003-1-1-ilp32-beta",
-        "sections/0017-2-3-terms-and-abbreviations"
+        "sections/0016-2-2-references"
       ]
     },
     {
@@ -63,8 +63,8 @@
       "id": "elf-006",
       "rank": 13,
       "top": [
-        "sections/0032-5-2-1-elf-identification",
         "sections/0075-5-7-16-private-and-platform-specific-relocations",
+        "sections/0032-5-2-1-elf-identification",
         "sections/0027-4-1-2-2-overview-of-plt-entry-code-generation"
       ]
     },

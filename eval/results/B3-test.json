@@ -8,23 +8,23 @@
     "aapcs64",
     "riscv-debug"
   ],
-  "when": "2026-10-23",
-  "machine": "Linux x86_64, Python 3.13.16",
+  "when": "2026-12-22",
+  "machine": "Linux x86_64, Python 3.13.18",
   "metrics": {
     "questions": 133,
     "answerable": 111,
     "not_in_document": 22,
-    "recall@1": 0.6396396396396397,
+    "recall@1": 0.6306306306306306,
     "recall@5": 0.8648648648648649,
     "recall@10": 0.9279279279279279,
-    "mrr": 0.7441613648135387,
-    "page_accuracy": 0.5495495495495496,
+    "mrr": 0.7388371094892834,
+    "page_accuracy": 0.5585585585585585,
     "not_found_accuracy": 0.0,
     "false_not_found": 0.0,
-    "answer_in_text": 0.8288288288288288,
-    "tokens_mean": 2224.157894736842,
-    "tokens_vs_whole": 0.05376733703861516,
-    "ms_per_question": 0.31536113532009286,
+    "answer_in_text": 0.8198198198198198,
+    "tokens_mean": 2252.4210526315787,
+    "tokens_vs_whole": 0.05404639794906616,
+    "ms_per_question": 0.44190766165489287,
     "by_kind": {
       "1": {
         "n": 66,
@@ -115,7 +115,7 @@
     },
     {
       "id": "debug-025",
-      "rank": 21,
+      "rank": 22,
       "top": [
         "sections/0106-5-7-1-trigger-select-tselect-at-0x7a0",
         "sections/0086-4-9-core-debug-registers",
@@ -160,7 +160,7 @@
     },
     {
       "id": "debug-055",
-      "rank": 13,
+      "rank": 14,
       "top": [
         "sections/0106-5-7-1-trigger-select-tselect-at-0x7a0",
         "sections/0130-6-1-5-debug-module-interface-access-dmi-at-0x11",
