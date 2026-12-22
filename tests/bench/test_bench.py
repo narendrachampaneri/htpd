@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -322,6 +323,12 @@ class Pdf(unittest.TestCase):
         page = [f"{i} Title number {i} ........ {i + 3}" for i in range(1, 7)]
         self.assertEqual(len(rb.printed_contents([page])), 6)
         self.assertEqual(rb.printed_contents([page[:3]]), [])
+
+    def test_a_page_with_two_columns_is_searched_fast(self):
+        line = "among young people who live in a large town and" + " " * 90 + "the School of Medicine,"
+        start = time.perf_counter()
+        self.assertEqual(rb.printed_contents([[line]]), [])
+        self.assertLess(time.perf_counter() - start, 0.5)
 
 
 class Rows(unittest.TestCase):

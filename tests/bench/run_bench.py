@@ -458,7 +458,7 @@ def printed_contents(pages: list[list[str]]) -> list[str]:
     for lines in pages[:min(40, max(10, len(pages) // 6))]:
         found = []
         for line in lines:
-            m = entry.match(line)
+            m = entry.match(re.sub(r"\s{3,}", "   ", line))   # the pattern is slow on a wide gap (two columns)
             if m:
                 found.append(re.sub(r"[\s.]+$", "", m.group("t")))
         if len(found) >= 5:
