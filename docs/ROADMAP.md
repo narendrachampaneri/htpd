@@ -219,3 +219,20 @@ Each session adds one line: date, part, branch and commit, the main numbers.
   - In the ARM manual, tables now stand after the sentence that names them,
     in their own section. 4 PDF links became links inside one section and
     were dropped, which is correct.
+- 2026-12-22 - Outside the series: the converter was tried on 546 public PDFs it
+  was never tuned on - 450 scientific articles whose publisher's text is known,
+  96 PDFs from the web. Branch `claude/intelligent-euler-v8ycip`.
+  - Headings of the articles: 80 % found before, 87 % now; false ones 14 %
+    before, 11 % now; 38 articles better, none worse. Causes: `1 | Introduction`,
+    lists of references, headers of right pages only.
+  - 45 articles held an older page of themselves behind a cropped figure. That
+    hidden text is left out now (FORMAT.md 7).
+  - The slowest article takes 8 s instead of 63 s, with the same file.
+  - The bench is as before, time +0.2 %. The four numbers marked worse belong to
+    the new test PDF `hidden_text.pdf`: its hidden text is meant to be missing.
+  - Reader measured again: R@1 0.721, R@5 0.928. The loss came with the table
+    engine; S8 wins it back.
+  - Open, for the owner to decide: the test
+    `reader_gives_the_size_of_a_rotated_page_as_shown` expects 792 x 612 for a
+    page that is shown 612 x 792, and `read_page` swaps the size once too often.
+    The question debug-052 expects a table row as it was written before S3.
