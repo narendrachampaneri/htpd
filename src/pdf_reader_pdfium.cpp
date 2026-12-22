@@ -199,6 +199,12 @@ constexpr bool is_invisible(char32_t cp) {
     return cp == 0x00AD || (cp >= 0x200B && cp <= 0x200F) || cp == 0x2060 || cp == 0xFEFF;
 }
 
+// An accent set by itself over or under a letter: ` ¨ ¯ ´ ¸ ˆ ˇ ˘ ˙ ˚ ˛ ˜ ˝ and the combining marks.
+constexpr bool is_accent(char32_t cp) {
+    return cp == U'`' || cp == 0x00A8 || cp == 0x00AF || cp == 0x00B4 || cp == 0x00B8 || (cp >= 0x02C6 && cp <= 0x02DD) ||
+           (cp >= 0x0300 && cp <= 0x036F);
+}
+
 std::string meta_text(FPDF_DOCUMENT doc, const char* tag) {
     const unsigned long needed = FPDF_GetMetaText(doc, tag, nullptr, 0);
     if (needed <= 2) return {};
@@ -1049,7 +1055,9 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
             // A space PDFium adds itself, placed back inside the glyph before it,
             // where the next glyph follows with almost no gap: no space of the
             // text, but a split between glyphs that make one word together
-            // (Gujarati, Hindi). A real space leaves a gap of a fifth of the font size.
+            // (Gujarati, Hindi, an accent set by itself), or a glyph set back to the
+            // left (an index below another). A real space leaves a gap of a fifth of the
+            // font size - but not always behind an italic f, which leans over the gap.
             if (FPDFText_IsGenerated(tp, i) == 1 && !out.glyphs.empty() && !out.glyphs.back().is_space && i > 0 &&
                 i + 1 < count) {
                 double l = 0, r = 0, b = 0, t = 0, pl = 0, pr = 0, pb = 0, pt = 0, nl = 0, nr = 0, nb = 0, nt = 0;
@@ -1060,7 +1068,9 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
                     to_display.apply(static_cast<float>(pr), static_cast<float>(pb), px, py);
                     to_display.apply(static_cast<float>(nl), static_cast<float>(nb), nx, ny);
                     const float size_here = out.glyphs.back().size;
-                    if (x < px - 0.5f && std::fabs(ny - py) < size_here && nx - px < 0.2f * size_here) continue;
+                    const char32_t before = out.glyphs.back().cp;
+                    const bool one_word = text::is_indic(before) || is_accent(before) || nx < x;
+                    if (one_word && x < px - 0.5f && std::fabs(ny - py) < size_here && nx - px < 0.2f * size_here) continue;
                 }
             }
             Glyph space;

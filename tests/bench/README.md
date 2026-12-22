@@ -199,12 +199,11 @@ python3 tests/bench/run_bench.py --fetch --set articles,articles-test --tag arti
 | | headings found | false headings | paragraphs whole | cells in their row | tables 90 % right |
 |---|---:|---:|---:|---:|---:|
 | `articles`, before | 83.6 % | 216 | 72.6 % | 78.8 % | 61.9 % |
-| `articles`, after | 87.3 % | 195 | 72.5 % | 78.7 % | 61.9 % |
+| `articles`, after | 87.3 % | 195 | 75.0 % | 78.7 % | 61.9 % |
 | `articles-test`, before | 77.9 % | 163 | 67.6 % | 83.8 % | 55.3 % |
-| `articles-test`, after | 86.8 % | 138 | 67.6 % | 83.8 % | 55.3 % |
+| `articles-test`, after | 86.7 % | 135 | 73.9 % | 83.8 % | 55.3 % |
 
-(Seven paragraphs and nine cells had only been found whole in the hidden copy of an older version, which is left out
-now.)
+(Nine cells had only been found in the hidden copy of an older version, which is left out now.)
 
 ## How far to trust the numbers
 

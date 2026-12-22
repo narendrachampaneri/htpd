@@ -529,7 +529,9 @@ changes:
   lost, at the cost of some extra hyphens. (`--dehyphenate` gives
   `interrupt`, for lower-case words only.)
 * **Spaces**: any kind of space becomes one ordinary space, and several
-  spaces become one. In monospace blocks the spaces are kept as they are.
+  spaces become one. A gap between two words that the PDF stores without a
+  space becomes a space, too. In monospace blocks the spaces are kept as they
+  are.
 * **Ligatures** are written as letters (`ﬁ` becomes `fi`). Soft hyphens and
   characters without width are dropped.
 * **Raised and lowered characters** stay in their line. A raised or

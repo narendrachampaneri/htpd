@@ -569,7 +569,7 @@ as values (`std::expected`); the library does not throw for a bad PDF.
 
 ## What was tested
 
-* **197 automatic tests** (`make test`). Most build their input in memory.
+* **198 automatic tests** (`make test`). Most build their input in memory.
   The others convert small PDFs in `tests/data` through the real PDF
   library: rotated pages, scaled fonts, text spaced only by kerning,
   two columns, code listings, fonts whose names lie about their widths,
@@ -611,7 +611,7 @@ as values (`std::expected`); the library does not throw for a bad PDF.
 * **Real scientific articles** (`tests/bench/articles.list`). 165 articles of PubMed Central, taken at random, whose text is
   known from the XML of their publisher. `run_bench.py --fetch --set articles,articles-test` scores the headings, the
   paragraphs and the table cells in half a minute. This is the hardest test and the one closest to real use: in the 65
-  articles that are only measured, 87 % of the headings are found, 68 % of the paragraphs stand in one piece, 84 % of
+  articles that are only measured, 87 % of the headings are found, 74 % of the paragraphs stand in one piece, 84 % of
   the table cells are in the right row, and 55 % of the tables are at least 90 % right (`tests/bench/README.md`).
 * **Pages with a known reading order** (`tests/bench/make_layouts.py`). 34 small PDFs (36 pages) whose paragraphs are known in the
   order a person reads them: two and three columns, a paragraph that runs over from one column to the next, a full-width

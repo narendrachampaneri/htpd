@@ -470,6 +470,36 @@ def hidden_text(path):
     raw_pdf(path, objects)
 
 
+def leaning_letters(path):
+    """Shapes that reach out of the way they move the pen, so that the next shape starts right behind them.
+
+    * "of" and "study" in italics: the f leans over the gap, and there is no space character. Two words.
+    * The same shapes, but the font says that they are letters of Hindi. One word.
+    * "Jozef" with an accent set by itself over the o: it moves the pen by almost nothing. One word.
+    * A g with a raised f and a lowered z below it: the z is set back to the left. One sign.
+    """
+    to_unicode = (b'/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapType 2 def '
+                  b'1 begincodespacerange <00> <FF> endcodespacerange 7 beginbfchar '
+                  b'<6F> <0915> <66> <0916> <73> <0917> <74> <0918> <75> <091A> <64> <091B> <79> <091C> '
+                  b'endbfchar endcmap end end')
+    # At 20 points "of" moves the pen by 15.56 (the space of the font would be 5 wide), "Jo" by 18.88.
+    text = b'BT /F1 20 Tf 72 700 Td (of) Tj 20.56 0 Td (study) Tj ET ' \
+           b'BT /F2 20 Tf 72 600 Td (of) Tj 20.56 0 Td (study) Tj ET ' \
+           b'BT /F1 20 Tf 72 500 Td (Jo) Tj /F3 20 Tf 10.2 0 Td (\\264) Tj /F1 20 Tf 8.68 0 Td (zef) Tj ET ' \
+           b'BT /F1 1 Tf 20 0 0 20 72 400 Tm (g) Tj 14 0 0 14 82 403 Tm (f) Tj -0.55 -0.3 Td (z) Tj ET'
+    raw_pdf(path, [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R '
+        b'/Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 8 0 R >> >> >>',
+        b'<< /Length %d >>\nstream\n' % len(text) + text + b'\nendstream',
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic >>',
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /ToUnicode 7 0 R >>',
+        b'<< /Length %d >>\nstream\n' % len(to_unicode) + to_unicode + b'\nendstream',
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding '
+        b'/FirstChar 180 /LastChar 180 /Widths [30] >>'])
+
+
 def ocr(path):
     """Text that is only in pictures: page 1 has text of its own and a picture
     of two lines of text; page 2 is a scanned page (one picture, no text);
@@ -1073,6 +1103,7 @@ if __name__ == '__main__':
     fonts(os.path.join(OUT, 'fonts.pdf'))
     font_names(os.path.join(OUT, 'font_names.pdf'))
     hidden_text(os.path.join(OUT, 'hidden_text.pdf'))
+    leaning_letters(os.path.join(OUT, 'leaning_letters.pdf'))
     sideways(os.path.join(OUT, 'sideways.pdf'))
     links(os.path.join(OUT, 'links.pdf'))
     ocr(os.path.join(OUT, 'ocr.pdf'))
@@ -1088,4 +1119,4 @@ if __name__ == '__main__':
     ruled_tables(os.path.join(OUT, 'ruled_tables.pdf'))
     multipage_table(os.path.join(OUT, 'multipage_table.pdf'))
     reading_order(os.path.join(OUT, 'reading_order.pdf'))
-    print('wrote sample.pdf, sample_nobookmarks.pdf, lowlevel.pdf, fonts.pdf, font_names.pdf, hidden_text.pdf, sideways.pdf, links.pdf, ocr.pdf, figures.pdf, actualtext.pdf, tagged.pdf, tagged_bookmarks.pdf, tagged_disagree.pdf, styles_weight.pdf, latex_chapters.pdf, chrome_template.pdf, tagged_styled.pdf, ruled_tables.pdf, multipage_table.pdf, reading_order.pdf to', OUT)
+    print('wrote sample.pdf, sample_nobookmarks.pdf, lowlevel.pdf, fonts.pdf, font_names.pdf, hidden_text.pdf, leaning_letters.pdf, sideways.pdf, links.pdf, ocr.pdf, figures.pdf, actualtext.pdf, tagged.pdf, tagged_bookmarks.pdf, tagged_disagree.pdf, styles_weight.pdf, latex_chapters.pdf, chrome_template.pdf, tagged_styled.pdf, ruled_tables.pdf, multipage_table.pdf, reading_order.pdf to', OUT)

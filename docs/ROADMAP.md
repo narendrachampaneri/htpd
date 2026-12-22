@@ -228,6 +228,10 @@ Each session adds one line: date, part, branch and commit, the main numbers.
   - 45 articles held an older page of themselves behind a cropped figure. That
     hidden text is left out now (FORMAT.md 7).
   - The slowest article takes 8 s instead of 63 s, with the same file.
+  - The space behind a letter that leans over it ("of study" in italics) was
+    lost: a rule for Hindi and Gujarati took it away in all scripts. On the 65
+    articles that are only measured, 73.9 % of the paragraphs are found whole
+    now, 67.6 % before.
   - The bench is as before, time +0.2 %. The four numbers marked worse belong to
     the new test PDF `hidden_text.pdf`: its hidden text is meant to be missing.
   - Reader measured again: R@1 0.721, R@5 0.928. The loss came with the table

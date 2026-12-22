@@ -1,0 +1,47 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 8 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 294 >>
+stream
+BT /F1 20 Tf 72 700 Td (of) Tj 20.56 0 Td (study) Tj ET BT /F2 20 Tf 72 600 Td (of) Tj 20.56 0 Td (study) Tj ET BT /F1 20 Tf 72 500 Td (Jo) Tj /F3 20 Tf 10.2 0 Td (\264) Tj /F1 20 Tf 8.68 0 Td (zef) Tj ET BT /F1 1 Tf 20 0 0 20 72 400 Tm (g) Tj 14 0 0 14 82 403 Tm (f) Tj -0.55 -0.3 Td (z) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /ToUnicode 7 0 R >>
+endobj
+7 0 obj
+<< /Length 250 >>
+stream
+/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange 7 beginbfchar <6F> <0915> <66> <0916> <73> <0917> <74> <0918> <75> <091A> <64> <091B> <79> <091C> endbfchar endcmap end end
+endstream
+endobj
+8 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding /FirstChar 180 /LastChar 180 /Widths [30] >>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000261 00000 n 
+0000000606 00000 n 
+0000000679 00000 n 
+0000000769 00000 n 
+0000001070 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+1212
+%%EOF

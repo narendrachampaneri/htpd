@@ -3903,6 +3903,18 @@ TEST(reader_leaves_out_what_a_cropped_picture_cuts_away) {
     CHECK_EQ(fifth->skipped_hidden, std::size_t{0});
 }
 
+TEST(reader_keeps_the_space_behind_a_letter_that_leans_over_it) {
+    // "of study" in italics, without a space character: the f leans over the gap. Three times the next shape
+    // follows as close, and there is no space: in Hindi, behind an accent set by itself, and where it is set back
+    // to the left (an index below an index).
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "leaning_letters.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(0);
+    REQUIRE(page.has_value());
+    CHECK(texts(build_lines(*page)) ==
+          std::vector<std::string>({"of study", "\u0915\u0916\u0917\u0918\u091A\u091B\u091C", "Jo\u00B4zef", "gfz"}));
+}
+
 TEST(reader_gives_the_size_of_a_rotated_page_as_shown) {
     // lowlevel.pdf page 2 has /Rotate 90 on a portrait page: shown landscape.
     const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "lowlevel.pdf");
