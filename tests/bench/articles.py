@@ -12,6 +12,8 @@ heading, paragraph and table cell of the same text is marked. The XML is the tru
                                  file: at least 85 % of their runs of four words
     art_cells / art_cells_ok     table cells with text, and those found in the right row
     art_tables / art_tables_ok   tables, and those with at least 90 % of their cells found
+    art_signs / art_signs_ok     special signs of the article (± × ° ≤ μ β ...), and those of them that the file has
+    art_signs_extra              special signs that the file has more often than the article (in a figure, for example)
 
 `tokens` is the word rule of run_bench.py (passed in, so there is no import cycle).
 """
@@ -46,6 +48,10 @@ PRINTED = ("Abstract", "Keywords", "Introduction", "References", "Appendix", "Ab
            "Conflict of Interest Statement", "Declaration of Competing Interest", "Data Availability",
            "Data Availability Statement", "Ethics Statement", "Ethical Approval", "Publisher's Note",
            "Supplementary Material", "Supplementary Information", "Supporting Information")
+# Signs that a PDF may store under a wrong code, or under none: Greek letters, signs of mathematics and of units.
+SIGNS = frozenset("αβγδεζηθικλμνξπρστυφχψωΓΔΘΛΞΠΣΦΨΩ±×÷·≤≥≠≈≡∞∂∇∫√∈∝→←↑↓°′†‡")
+# The same sign under another code (what NFKC does not know).
+SAME = str.maketrans("∆∑∏⋅∙º˚∘◦⩽⩾✕", "ΔΣΠ··°°°°≤≥×")
 NUMBER = re.compile(r"^(?:(?:\d+(?:\.\d+)*|[IVX]+|[A-Z])\.|\d+(?:\.\d+)*)\s+")
 PART = re.compile(r" - pages? \d+(?:-\d+)?$")   # "Introduction - pages 3-4": a part cut by pages, no title
 
@@ -142,7 +148,7 @@ def truth(xml: bytes) -> dict:
         if kind_of(body) == "body":
             walk(body)
             break
-    return {"headings": headings, "paragraphs": paragraphs,
+    return {"headings": headings, "paragraphs": paragraphs, "signs": signs(text_of(root, {"tex-math"})),
             "titles": [flat(e) for e in root.iter() if kind_of(e) in ("title", "article-title")],
             "tables": [grid(e) for e in root.iter() if kind_of(e) == "table"]}
 
@@ -164,9 +170,15 @@ def letters(title: str) -> str:
     return "".join(c for c in title.casefold() if c.isalnum())
 
 
+def signs(text: str) -> Counter:
+    """How often each special sign stands in a text, whatever its code."""
+    return Counter(c for c in unicodedata.normalize("NFKC", text.translate(SAME)) if c in SIGNS)
+
+
 def score(truth: dict, h, tokens) -> tuple[dict, dict]:
     s = Counter(dict.fromkeys(("art_heads", "art_heads_ok", "art_heads_false", "art_paras", "art_paras_ok",
-                               "art_cells", "art_cells_ok", "art_tables", "art_tables_ok"), 0))
+                               "art_cells", "art_cells_ok", "art_tables", "art_tables_ok",
+                               "art_signs", "art_signs_ok", "art_signs_extra"), 0))
     # headings
     want = Counter(map(letters, truth["headings"]))
     have = Counter(letters(title) for _depth, title in h.contents
@@ -220,7 +232,15 @@ def score(truth: dict, h, tokens) -> tuple[dict, dict]:
         s["art_cells_ok"] += found
         s["art_tables"] += cells > 0
         s["art_tables_ok"] += cells > 0 and found >= 0.9 * cells
+
+    # signs
+    want_signs = truth["signs"]
+    have_signs = signs("\n".join(line for _kind, lines in h.units for _page, line in lines))
+    s["art_signs"] = want_signs.total()
+    s["art_signs_ok"] = (want_signs & have_signs).total()
+    s["art_signs_extra"] = (have_signs - want_signs).total()
     return dict(s), {
         "art_heads_missing": [title for title in truth["headings"] if letters(title) not in have],
         "art_heads_false_titles": [title for _depth, title in h.contents if letters(title) in false],
-        "art_paras_cut": [text[:90] for text in cut]}
+        "art_paras_cut": [text[:90] for text in cut],
+        "art_signs_missing": [f"{sign} {n}" for sign, n in (want_signs - have_signs).most_common()]}

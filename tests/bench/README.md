@@ -185,9 +185,11 @@ there for the text: both parts together take about half a minute.
 | `article paragraphs` of the paragraphs in the truth | paragraphs of twelve words or more that stand whole in one block of the file (at least 85 % of their runs of four words). A page break or a figure between two parts of a paragraph cuts it | higher |
 | `article cells` of the cells in the truth | table cells with text that are found in the right row | higher |
 | `article tables` of the tables in the truth | tables with at least 90 % of their cells found | higher |
+| `article signs` of the signs in the truth | Greek letters and signs of mathematics and units (`±`, `×`, `°`, `≤`, `μ` ...) that are in the file. A PDF may store them under a wrong code, or under none. Only their number counts, not their place | higher |
+| `extra signs` | signs that the file has more often than the article: a wrong one, or one in a figure, whose text the XML does not hold | lower |
 
-`<tag>.details.json` lists the missing and the false headings and the paragraphs that were cut (not for
-`articles-test`). As for the `layouts`, the numbers that depend on the order of `pdftotext` are not given. `pdftotext`
+`<tag>.details.json` lists the missing and the false headings, the paragraphs that were cut and the missing signs (not
+for `articles-test`). As for the `layouts`, the numbers that depend on the order of `pdftotext` are not given. `pdftotext`
 also reports text that nobody can see on the page (FORMAT.md 7, "Hidden text"): it counts as lost here.
 
 ```sh

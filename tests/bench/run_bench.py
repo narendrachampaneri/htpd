@@ -1067,7 +1067,7 @@ LAYOUT_KEYS = ("lay_words", "lay_order", "lay_extra", "lay_pages", "lay_pages_ok
                "lay_split", "lay_joined")
 
 ARTICLE_KEYS = ("art_heads", "art_heads_ok", "art_heads_false", "art_paras", "art_paras_ok", "art_cells",
-                "art_cells_ok", "art_tables", "art_tables_ok")
+                "art_cells_ok", "art_tables", "art_tables_ok", "art_signs", "art_signs_ok", "art_signs_extra")
 
 # pdftotext reads across columns: where the truth of a page with columns is known, the numbers that depend on the
 # order of pdftotext (and the table rows it finds in its lines) are not a measure; the truth is.
@@ -1127,6 +1127,9 @@ METRICS = [
     ("art_cells", "of", "info", "{:,}"),
     ("art_tables_ok", "article tables", "up", "{:,}"),
     ("art_tables", "of", "info", "{:,}"),
+    ("art_signs_ok", "article signs", "up", "{:,}"),
+    ("art_signs", "of", "info", "{:,}"),
+    ("art_signs_extra", "extra signs", "down", "{:,}"),
     ("figs_found", "figures found", "up", "{:,}"),
     ("figs_pdf", "captions in PDF", "info", "{:,}"),
     ("figs_htpd", "figures in file", "info", "{:,}"),
@@ -1203,7 +1206,8 @@ def write_markdown(rep: dict, path: Path) -> None:
         table("Articles against the text of their publisher (articles.list)",
               [("art_heads_ok", "headings"), ("art_heads", "of"), ("art_heads_false", "false headings"),
                ("art_paras_ok", "paragraphs whole"), ("art_paras", "of"), ("art_cells_ok", "cells in their row"),
-               ("art_cells", "of"), ("art_tables_ok", "tables 90 % right"), ("art_tables", "of")])
+               ("art_cells", "of"), ("art_tables_ok", "tables 90 % right"), ("art_tables", "of"),
+               ("art_signs_ok", "signs"), ("art_signs", "of"), ("art_signs_extra", "extra signs")])
     src = [f"{n}: {docs[n].get('toc_source')}" for n in names if "error" not in docs[n]]
     L += ["Headings come from: " + ", ".join(src) + ".", "",
           "Documents without a text layer (scans) have no PDF text to compare: their text, table and figure "

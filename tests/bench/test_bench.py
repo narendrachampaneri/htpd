@@ -477,13 +477,15 @@ class ArticleScore(unittest.TestCase):
         h.contents = [(0, title) for title in (self.heads if heads is None else heads)]
         h.units = [("p", [(1, text)]) for text in (self.truth["paragraphs"] if paragraphs is None else paragraphs)]
         h.table_blocks = [[(1, row) for row in (self.rows if rows is None else rows)]]
+        h.units += [("b", block) for block in h.table_blocks]
         numbers, self.found = ar.score(self.truth, h, rb.tokens)
         return numbers
 
     def test_a_right_file_scores_full(self):
         self.assertEqual(self.score(), {
             "art_heads": 2, "art_heads_ok": 2, "art_heads_false": 0, "art_paras": 3, "art_paras_ok": 3,
-            "art_cells": 9, "art_cells_ok": 9, "art_tables": 1, "art_tables_ok": 1})
+            "art_cells": 9, "art_cells_ok": 9, "art_tables": 1, "art_tables_ok": 1,
+            "art_signs": 1, "art_signs_ok": 1, "art_signs_extra": 0})
 
     def test_a_missing_heading_and_a_line_of_text_taken_for_one(self):
         s = self.score(heads=["1 Introduction", "A small box gets warm"])
@@ -519,6 +521,15 @@ class ArticleScore(unittest.TestCase):
     def test_a_cell_counts_only_in_its_row(self):
         s = self.score(rows=["Box | Time in s |", "| day | night", "small | 4\u00b11", "\u22125 | large", "8 | 9"])
         self.assertEqual((s["art_cells_ok"], s["art_tables_ok"]), (7, 0))
+
+    def test_a_sign_is_missing_when_the_file_has_another_in_its_place(self):
+        s = self.score(rows=["Box | Time in \u03bcs [>] |", "[=] | day | night", "small | 4 6 1 | -5", "large | 8 |"])
+        self.assertEqual((s["art_signs"], s["art_signs_ok"], s["art_signs_extra"]), (1, 0, 1))
+        self.assertEqual(self.found["art_signs_missing"], ["\u00b1 1"])
+
+    def test_the_code_of_a_sign_does_not_matter(self):
+        self.assertEqual(ar.signs("5 \u00b5m, \U0001d707, \u2206T, \u2211x, 3 \u00ba, 4 \u02da, 5 \u25e6, a \u22c5 b, \u2212"),
+                         {"\u03bc": 2, "\u0394": 1, "\u03a3": 1, "\u00b0": 3, "\u00b7": 1})
 
     def test_a_row_of_the_file_is_used_once(self):
         truth = {**self.truth, "tables": [[["a", "b"], ["a", "b"]]]}
