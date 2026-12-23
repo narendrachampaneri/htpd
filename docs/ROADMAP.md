@@ -251,7 +251,8 @@ Each session adds one line: date, part, branch and commit, the main numbers.
     riscv-priv was in pieces and is one table now.
   - Reader (S8, points 1 and 2): it understands merged cells and tables over several pages, and the re-ranker
     learned again, also from 374 questions written by an AI for 12 public manuals that no person has checked.
-    R@1 0.721 -> 0.784, R@5 0.928 -> 0.955: the target is reached. Open in S8: `--table-pages join`, the release.
+    R@1 0.721 -> 0.784, R@5 0.928 -> 0.955: the target is reached. `--table-pages join` stays off: on the tuning split
+    the reader finds the same sections with it, and one right page less. Open in S8: the release.
   - Time: the public bench as before (-0.2 %); a short article takes 0.09 s of the processor for 0.08 s.
   - Not done: words broken at the end of a line keep their hyphen (`docs/CONVERTER.md`). For most of them the same
     document shows the whole word: 2,991 of 3,030 cases right and none wrong in 100 articles. The owner decides.
