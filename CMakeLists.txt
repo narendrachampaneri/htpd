@@ -122,6 +122,10 @@ if(HTPD_INSTALL_PDFIUM)
   install(FILES "${PDFIUM_LIBRARY_FILE}" DESTINATION "${CMAKE_INSTALL_LIBDIR}" RENAME libpdfium.so)
 endif()
 
+# Only for the training of the signs (model/README.md); not part of the default build.
+add_executable(cut_signs EXCLUDE_FROM_ALL model/cut_signs.cpp)
+htpd_program(cut_signs)
+
 # ---- tests ------------------------------------------------------------------------
 if(HTPD_BUILD_TESTS)
   enable_testing()

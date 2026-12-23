@@ -339,7 +339,7 @@ skills/htpd/            the skill for AI apps (scripts/build_skill.py packs it)
 skills/convert/         the plugin's skill that converts PDFs
 .claude-plugin/         the Claude Code plugin and its marketplace (this repository is both)
 eval/                   evaluation harness, baselines, report
-model/                  the training of the re-ranker
+model/                  the training of the re-ranker and of the network that reads signs
 tests/                  C++ tests, test PDFs, the stress test, the document zoo
 docs/                   FORMAT.md · CONVERTER.md · READER.md · AI-APPS.md · BACKGROUND.md
 examples/               a converted document in both forms

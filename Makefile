@@ -68,6 +68,10 @@ $(BUILD)/htpd: $(BUILD)/obj/cli_main.o $(CORE_LIB) $(PDFIUM_SO)
 $(BUILD)/htpd_tests: $(BUILD)/obj/test_main.o $(CORE_LIB) $(PDFIUM_SO)
 	$(CXX) $(BUILD)/obj/test_main.o $(CORE_LIB) $(LDFLAGS) $(LDLIBS) -o $@
 
+# Only for the training of the signs (model/README.md); not part of "all".
+$(BUILD)/cut_signs: model/cut_signs.cpp $(CORE_LIB) $(PDFIUM_SO)
+	$(CXX) $(CXXFLAGS) $< $(CORE_LIB) $(LDFLAGS) $(LDLIBS) -o $@
+
 test: $(BUILD)/htpd $(BUILD)/htpd_tests
 	$(BUILD)/htpd_tests
 
