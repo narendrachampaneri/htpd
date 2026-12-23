@@ -548,6 +548,9 @@ def wrong_signs(path):
       Line 3: "less or equal" and "greater or equal", both as "5".
       Line 4: a plus-minus sign as "6", for which the PDF gives the text "6" (/ActualText).
       Lines 5 and 6: a word that is broken with a hyphen. Beside them a plus-minus sign as "6", turned by 90 degrees.
+    * Page 5, line 1: a plus-minus sign and a multiplication sign side by side, as "6" and "3".
+      Line 2: a plus-minus sign and a club, both under private codes (U+F0B1, U+F0A7).
+      Line 3: an equals sign of two font sizes from the font that says nothing: longer than any sign.
     """
     def stream(data):
         return b'<< /Length %d >>\nstream\n' % len(data) + data + b'\nendstream'
@@ -572,27 +575,33 @@ def wrong_signs(path):
         line(620, (b'T', b'p '), (b'F', b'\\243'), (b'T', b' 1, q '), (b'F', b'\\263'), (b'T', b' 2')) + \
         line(580, (b'T', b'5 ')) + b'/Span << /ActualText (6) >> BDC ' + b'BT 90 580 Td /S 14 Tf (\\261) Tj ET EMC ' + \
         line(540, (b'T', b'for exam-')) + line(524, (b'T', b'ple')) + b'BT 0 1 -1 0 300 540 Tm /S 14 Tf (\\261) Tj ET'
-    contents = [page_1, line(700, (b'G', greek)), line(700, (b'D', b'\\261')), page_4]
-    bars = bars_font([[], [(50, 200, 550, 260), (50, 400, 550, 460)], [(50, 300, 2050, 360)]])
+    page_5 = line(700, (b'T', b'a '), (b'S', b'\\261\\264'), (b'T', b' b')) + \
+        line(660, (b'T', b'c '), (b'P', b'\\261'), (b'T', b' d '), (b'P', b'\\247')) + \
+        line(620, (b'T', b'e '), (b'B', b'\\000\\003'), (b'T', b' f'))
+    contents = [page_1, line(700, (b'G', greek)), line(700, (b'D', b'\\261')), page_4, page_5]
+    bars = bars_font([[], [(50, 200, 550, 260), (50, 400, 550, 460)], [(50, 300, 2050, 360)],
+                      [(50, 200, 2050, 260), (50, 400, 2050, 460)]])
     raw_pdf(path, [
         b'<< /Type /Catalog /Pages 2 0 R >>',
-        b'<< /Type /Pages /Kids [4 0 R 5 0 R 6 0 R 7 0 R] /Count 4 >>',
-        b'<< /Font << /T 8 0 R /S 9 0 R /D 10 0 R /G 11 0 R /K 12 0 R /F 13 0 R /B 14 0 R >> >>'] + [
+        b'<< /Type /Pages /Kids [4 0 R 5 0 R 6 0 R 7 0 R 8 0 R] /Count 5 >>',
+        b'<< /Font << /T 9 0 R /S 10 0 R /D 11 0 R /G 12 0 R /K 13 0 R /F 14 0 R /P 15 0 R /B 16 0 R >> >>'] + [
         b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents %d 0 R /Resources 3 0 R >>' % n
-        for n in (15, 16, 17, 18)] + [
+        for n in (17, 18, 19, 20, 21)] + [
         b'<< /Type /Font /Subtype /Type1 /BaseFont /%s >>' % f for f in (
-            b'Times-Roman', b'Symbol /ToUnicode 19 0 R', b'Times-Italic /Encoding /WinAnsiEncoding /ToUnicode 20 0 R',
-            b'Symbol /ToUnicode 21 0 R', b'Times-Bold /ToUnicode 22 0 R', b'Symbol /ToUnicode 23 0 R')] + [
+            b'Times-Roman', b'Symbol /ToUnicode 22 0 R', b'Times-Italic /Encoding /WinAnsiEncoding /ToUnicode 23 0 R',
+            b'Symbol /ToUnicode 24 0 R', b'Times-Bold /ToUnicode 25 0 R', b'Symbol /ToUnicode 26 0 R',
+            b'Symbol /ToUnicode 27 0 R')] + [
         b'<< /Type /Font /Subtype /Type0 /BaseFont /Bars /Encoding /Identity-H /DescendantFonts [<< /Type /Font '
         b'/Subtype /CIDFontType2 /BaseFont /Bars /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> '
-        b'/CIDToGIDMap /Identity /W [1 [600 2100]] /FontDescriptor << /Type /FontDescriptor /FontName /Bars /Flags 4 '
-        b'/FontBBox [0 0 2100 1000] /Ascent 800 /Descent -200 /ItalicAngle 0 /CapHeight 700 /StemV 80 /FontFile2 24 0 R >> >>] >>'
+        b'/CIDToGIDMap /Identity /W [1 [600 2100 2100]] /FontDescriptor << /Type /FontDescriptor /FontName /Bars /Flags 4 '
+        b'/FontBBox [0 0 2100 1000] /Ascent 800 /Descent -200 /ItalicAngle 0 /CapHeight 700 /StemV 80 /FontFile2 28 0 R >> >>] >>'
         ] + [stream(c) for c in contents] + [
-        to_unicode([(0xB1, 0x36), (0x6D, 0x6D), (0xB0, 0x01), (0xA3, 0xFFFD), (0xB3, 0xFFFD), (0x2D, 0x32)]),
+        to_unicode([(0xB1, 0x36), (0x6D, 0x6D), (0xB0, 0x01), (0xA3, 0xFFFD), (0xB3, 0xFFFD), (0x2D, 0x32), (0xB4, 0x33)]),
         to_unicode([(0xB1, 0x36), (0x37, 0x37)]),
         to_unicode([(c, c) for c in greek]),
         to_unicode([(0x6B, 0x02), (0x20, 0x03)]),
         to_unicode([(0xA3, 0x35), (0xB3, 0x35)]),
+        to_unicode([(0xB1, 0xF0B1), (0xA7, 0xF0A7)]),
         b'<< /Length %d /Length1 %d >>\nstream\n' % (len(bars), len(bars)) + bars + b'\nendstream'])
 
 

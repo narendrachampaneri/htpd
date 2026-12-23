@@ -4039,6 +4039,22 @@ TEST(reader_reads_a_sign_only_where_it_sees_all_of_it) {
     CHECK_EQ(page->unmapped, std::size_t{0});   // the equals sign has its right code now
     CHECK_EQ(page->unread, std::size_t{1});     // the dash; not the hyphen at the end of a line, which PDFium gives a code of its own
     CHECK_EQ(lines[4], "for exam-");
+    // An equals sign of two font sizes is none: the picture shows a part of it.
+    const auto fifth = doc->read_page(4);
+    REQUIRE(fifth.has_value());
+    CHECK_EQ(texts(build_lines(*fifth)).at(2), "e f");
+}
+
+TEST(reader_takes_a_private_code_for_no_code) {
+    // Fonts of signs use codes that mean nothing outside of them (U+F0B1 for a plus-minus sign). A character with such
+    // a code that is no sign stays in the text as it is, so it is not counted as missing.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(4);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(1), "c \u00B1 d \uF0A7");
+    CHECK(page->signs == (SignChanges{{{U'\0', U'\u00B1'}, 1}, {{U'6', U'\u00B1'}, 1}, {{U'3', U'\u00D7'}, 1}}));
+    CHECK_EQ(page->unread, std::size_t{1});   // the long equals sign of line 3
 }
 
 TEST(reader_judges_each_sign_by_its_own_picture) {
@@ -4048,6 +4064,10 @@ TEST(reader_judges_each_sign_by_its_own_picture) {
     const auto page = doc->read_page(3);
     REQUIRE(page.has_value());
     CHECK_EQ(texts(build_lines(*page)).at(2), "p \u2264 1, q \u2265 2");
+    // Two signs side by side: the second is no part of the first.
+    const auto fifth = doc->read_page(4);
+    REQUIRE(fifth.has_value());
+    CHECK_EQ(texts(build_lines(*fifth)).at(0), "a \u00B1\u00D7 b");
 }
 
 TEST(reader_changes_no_sign_that_has_a_text_of_its_own_or_is_left_out) {
@@ -4078,6 +4098,8 @@ TEST(reader_gives_the_characters_of_a_page_with_their_pictures) {
     CHECK(codes == U"5.060.3mmat20?Cp?0.05,q?0.1,from28to26m67onewee??later");
     CHECK_EQ(with_picture.substr(0, 14), "xxxx..xxxxxx.x");
     CHECK_EQ(with_picture.substr(codes.find(U"??"), 2), "x.");   // the "k", and a space: nothing to see
+    CHECK_EQ(with_picture[codes.find(U"p?") + 1], 'x');
+    CHECK_EQ(with_picture[codes.find(U"q?") + 1], 'x');   // another sign without a code, in the same box
     CHECK_EQ(characters->at(0).font, "Times-Roman");
     CHECK_EQ(characters->at(3).font, "Symbol");
     const auto plus_minus = signs::read(characters->at(3).picture.value_or(signs::Picture{}), U'6');
@@ -4314,14 +4336,14 @@ TEST(end_to_end_signs_read_from_their_shape_are_listed_in_the_notes) {
     options.output_dir = fresh_temp_dir("wrong_signs");
     const auto report = convert(options);
     REQUIRE(report.has_value());
-    CHECK_EQ(report->signs, std::size_t{7});
-    CHECK_EQ(report->unread, std::size_t{2});
+    CHECK_EQ(report->signs, std::size_t{7});   // from page 2 on "Symbol" is the name of a font of text
+    CHECK_EQ(report->unread, std::size_t{3});
     const std::string document = read_file(options.output_dir / "document.md");
     CHECK(document.contains("5.0 \u00B1 0.3 \u03BCm at 20 \u00B0C"));
     CHECK(document.contains("* 7 signs were read from their shape, because the PDF gives them the code of another "
                             "character or none: `2` as `\u2212` (1), `6` as `\u00B1` (1), `m` as `\u03BC` (1), "
                             "without a code `=` (1), `\u00B0` (1), `\u2264` (1), `\u2265` (1).\n"));
-    CHECK(document.contains("* 2 characters have no code in the PDF and could not be read: they are missing in the text.\n"));
+    CHECK(document.contains("* 3 characters have no code in the PDF and could not be read: they are missing in the text.\n"));
 }
 
 TEST(end_to_end_hidden_text_is_left_out_and_counted) {
