@@ -768,6 +768,20 @@ TEST(columns_of_a_tight_table_are_found_from_its_rows) {
     CHECK(!list[0].table && !list[1].table && !list[2].table);
 }
 
+TEST(a_wide_space_in_a_row_is_a_column_gap_also_where_another_row_crosses_it) {
+    // 13.5 points between "0.5" and "32": no sure gap, and "not measured" stands across the place. In the line of
+    // text above the table the same space means nothing.
+    std::vector<Line> lines = {placed_line(80, {{72, "All"}, {102, "values"}, {140.5f, "with"}, {168, "their"}, {201, "limits."}}),
+                               placed_line(116, {{72, "VIN"}, {150, "0.5"}, {180, "32"}, {300, "V"}}),
+                               placed_line(130, {{72, "VIO"}, {150, "not"}, {172, "measured"}, {300, "V"}}),
+                               placed_line(144, {{72, "TSTG"}, {150, "-40"}, {180, "85"}, {300, "C"}})};
+    mark_table_columns(lines, {});
+    CHECK_EQ(row_text(lines[1]), std::string("VIN | 0.5 | 32 | V"));
+    CHECK_EQ(row_text(lines[2]), std::string("VIO | not measured | V"));
+    CHECK_EQ(row_text(lines[3]), std::string("TSTG | -40 | 85 | C"));
+    CHECK(lines[0].gaps.empty());
+}
+
 
 // ---- the table engine: the text of a cell, and tables drawn with lines ------------
 
@@ -935,6 +949,333 @@ TEST(lattice_leaves_a_table_alone_when_a_word_crosses_a_line_of_the_grid) {
     lines.push_back(placed_line(134, {{56, "overflowing"}, {120, "5"}}));   // "overflowing" runs over the line at x = 100
     std::int32_t id = kLatticeTableId;
     CHECK_EQ(find_lattice_tables(lines, rules, id).tables, std::size_t{0});
+}
+
+namespace {
+
+// The lines after the stored order was read: a row as its cells with " | " between them, a line left as it was as its text.
+std::vector<std::string> stored_order(std::vector<Line> lines) {
+    std::int32_t id = kLatticeTableId;
+    find_stored_tables(lines, id);
+    std::vector<std::string> out;
+    for (const Line& l : lines) {
+        std::string row = l.cells.empty() ? l.text : l.cells[0];
+        for (std::size_t c = 1; c < l.cells.size(); ++c) row += " | " + l.cells[c];
+        out.push_back(row);
+    }
+    return out;
+}
+
+std::size_t stored_tables(std::vector<Line> lines) {
+    std::int32_t id = kLatticeTableId;
+    return find_stored_tables(lines, id);
+}
+
+using Rows = std::vector<std::string>;
+
+// A table of three rows whose lines all stand 12 points apart; only the order they are stored in tells that
+// "of 2019" goes on with "First trial" and "in winter" with "fewer falls".
+std::vector<Line> trials() {
+    return {placed_line(100, {{72, "Study"}, {200, "Country"}, {330, "Result"}}),
+            placed_line(112, {{72, "First"}, {105, "trial"}}),
+            placed_line(124, {{72, "of"}, {88, "2019"}}),
+            placed_line(112, {{200, "Norway"}, {330, "fewer"}, {363, "falls"}}),
+            placed_line(124, {{330, "in"}, {346, "winter"}}),
+            placed_line(136, {{72, "Second"}, {200, "Spain"}, {330, "no"}, {346, "change"}}),
+            placed_line(148, {{330, "at"}, {346, "all"}}),
+            placed_line(160, {{72, "Third"}, {200, "Chile"}, {330, "more"}, {357, "falls"}})};
+}
+const Rows kTrials = {"Study | Country | Result", "First trial of 2019 | Norway | fewer falls in winter",
+                      "Second | Spain | no change at all", "Third | Chile | more falls"};
+
+Rows with(Rows rows, const Rows& more) {
+    rows.insert(rows.end(), more.begin(), more.end());
+    return rows;
+}
+
+}  // namespace
+
+TEST(stored_order_tells_a_cell_that_wraps_from_the_next_row) {
+    CHECK(stored_order(trials()) == kTrials);
+    std::vector<Line> lines = trials();
+    std::int32_t id = kLatticeTableId;
+    CHECK_EQ(find_stored_tables(lines, id), std::size_t{1});
+    CHECK_EQ(id, kLatticeTableId + 1);
+    CHECK(lines[0].table && lines[0].tag_table == kLatticeTableId && lines[3].tag_table == kLatticeTableId);
+    CHECK_EQ(lines[1].baseline, 112.0f);
+
+    // Stored line by line the same lines say nothing about their rows: they stay as they are.
+    lines = trials();
+    std::ranges::stable_sort(lines, {}, &Line::baseline);
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+}
+
+TEST(stored_order_reads_cells_set_in_the_middle_of_their_row_and_empty_cells) {
+    std::vector<Line> lines = {placed_line(100, {{72, "Country"}, {200, "Group"}, {330, "Falls"}}),
+                               text_in(72, 118, "Norway"),
+                               text_in(200, 112, "Women"),
+                               placed_line(124, {{200, "and"}, {222, "girls"}}),
+                               text_in(330, 118, "12"),
+                               placed_line(136, {{200, "Men"}, {330, "7"}}),
+                               placed_line(148, {{72, "Spain"}, {200, "Women"}, {330, "9"}}),
+                               placed_line(160, {{200, "Men"}, {330, "4"}})};
+    CHECK(stored_order(lines) == (Rows{"Country | Group | Falls", "Norway | Women and girls | 12", " | Men | 7", "Spain | Women | 9", " | Men | 4"}));
+}
+
+TEST(stored_order_needs_evidence_that_the_cells_are_stored_one_after_the_other) {
+    // "yes" and "no" stand in the middle beside a last cell of two lines: only that tells it. The rows are far
+    // apart. The running header of the page, two cells far above, is no row.
+    const auto table = [](float up) {
+        std::vector<Line> lines = {placed_line(20, {{72, "Page"}, {330, "7"}}),
+                                   placed_line(100, {{72, "Name"}, {200, "Used"}, {330, "Remark"}})};
+        for (float y = 130; y < 300; y += 70) {
+            lines.push_back(placed_line(y, {{72, "Valve"}, {200, "yes"}}));
+            lines.push_back(placed_line(y - up, {{330, "open"}, {357.5f, "all"}}));
+            lines.push_back(placed_line(y - up + 12, {{330, "the"}, {352, "time"}}));
+        }
+        return lines;
+    };
+    CHECK(stored_order(table(6)) == (Rows{"Page 7", "Name | Used | Remark", "Valve | yes | open all the time", "Valve | yes | open all the time", "Valve | yes | open all the time"}));
+    CHECK_EQ(stored_tables(table(12)), std::size_t{0});   // lines that only stand higher prove nothing
+
+    // Labels of two lines with the values beside the second one: this is also the order from top to bottom.
+    std::vector<Line> lines;
+    for (float y = 100; y < 200; y += 30) {
+        lines.push_back(text_in(72, y, "Valve"));
+        lines.push_back(placed_line(y + 12, {{72, "open"}, {200, "yes"}, {330, "all"}}));
+    }
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+}
+
+TEST(stored_order_a_title_over_a_row_is_a_row_of_its_own) {
+    // "Gender" stands over the first cell of the row "Men". "Smoking / now" is one cell: its numbers stand in
+    // the middle beside it.
+    std::vector<Line> lines = {placed_line(100, {{72, "Label"}, {200, "Cases"}, {330, "Controls"}}),
+                               text_in(72, 112, "Gender"),
+                               text_in(78, 124, "Men"),
+                               placed_line(124, {{200, "52.3"}, {330, "51.9"}}),
+                               placed_line(136, {{78, "Women"}, {200, "47.7"}, {330, "48.1"}}),
+                               text_in(72, 148, "Smoking"),
+                               text_in(72, 160, "now"),
+                               placed_line(154, {{200, "20.1"}, {330, "19.8"}})};
+    CHECK(stored_order(lines) == (Rows{"Label | Cases | Controls", "Gender |  | ", "Men | 52.3 | 51.9", "Women | 47.7 | 48.1", "Smoking now | 20.1 | 19.8"}));
+
+    // Titles that run across the columns, over every row: rows like the others.
+    lines = {placed_line(100, {{72, "Label"}, {200, "Cases"}, {330, "Controls"}})};
+    const Line wide = placed_line(0, {{72, "At"}, {88.5f, "the"}, {110.5f, "time"}, {138, "of"}, {154.5f, "the"}, {176.5f, "second"}, {215, "visit"}});
+    Rows rows = {"Label | Cases | Controls"};
+    for (float y = 120; y < 250; y += 40) {
+        lines.push_back(wide);
+        lines.back().baseline = y;
+        lines.push_back(text_in(72, y + 20, "Falls"));
+        lines.push_back(text_in(72, y + 29, "indoors"));
+        lines.push_back(placed_line(y + 20, {{200, "5.2"}, {330, "5.1"}}));
+        rows.push_back(wide.text + " |  | ");
+        rows.push_back("Falls indoors | 5.2 | 5.1");
+    }
+    CHECK(stored_order(lines) == rows);
+}
+
+TEST(stored_order_a_block_stored_column_by_column_is_a_row_for_each_line) {
+    std::vector<Line> lines = {placed_line(100, {{72, "Number"}, {200, "Access"}, {330, "Name"}})};
+    const auto block = [&](float y, std::initializer_list<std::initializer_list<const char*>> columns) {
+        float x = 72;
+        for (const auto& column : columns) {
+            float at = y;
+            for (const char* text : column) {
+                lines.push_back(text_in(x, at, text));
+                at += 12;
+            }
+            x += x < 200 ? 128 : 130;
+        }
+    };
+    block(112, {{"0x100", "0x104", "0x105"}, {"SRW", "SRW", "SRO"}, {"sstatus", "sie", "stvec"}});
+    block(148, {{"0x140", "0x141"}, {"SRW", "SRO"}, {"sscratch", "sepc"}});
+    const Rows rows = {"Number | Access | Name", "0x100 | SRW | sstatus", "0x104 | SRW | sie", "0x105 | SRO | stvec", "0x140 | SRW | sscratch", "0x141 | SRO | sepc"};
+    CHECK(stored_order(lines) == rows);
+
+    // Two lines in every cell are no block of rows as long as no block of three says so.
+    lines = trials();
+    lines.push_back(placed_line(172, {{72, "Fourth"}, {110, "trial"}}));
+    lines.push_back(placed_line(184, {{72, "of"}, {88, "2021"}}));
+    block(172, {{}, {"Costa", "Rica"}, {"twice", "again"}});
+    CHECK(stored_order(lines) == with(kTrials, {"Fourth trial of 2021 | Costa Rica | twice again"}));
+
+    // A table cannot end inside a block: the lines of its last row ("all the others as") stand between the others.
+    lines = {placed_line(100, {{72, "Number"}, {158, "Access"}, {330, "Name"}}),
+             placed_line(112, {{72, "0x001"}, {158, "SRW"}, {330, "fflags"}}),
+             placed_line(124, {{72, "0x002"}, {158, "SRW"}, {330, "frm"}}),
+             placed_line(136, {{72, "0x003"}, {158, "SRW"}, {330, "fcsr"}})};
+    block(148, {{"0x100", "0x104", "0x105", "0x106"}, {}, {"sstatus", "sie", "stvec", "well"}});
+    lines[7] = placed_line(184, {{72, "all"}, {94, "the"}, {116, "others"}, {152, "as"}});
+    for (int i = 0; i < 4; ++i) lines.insert(lines.begin() + 8 + i, text_in(170, 148.0f + 12.0f * static_cast<float>(i), "SRW"));
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+}
+
+TEST(stored_order_splits_two_columns_set_tight_where_the_other_rows_have_the_space) {
+    // 11 and 9 points before "1.9" and "0.4": less than a sure gap. The place between the columns is where no
+    // word stands, not inside "time" or "up". The two header rows run across two columns and stay whole.
+    std::vector<Line> lines = {placed_line(82, {{150, "Given"}, {180.5f, "as"}, {194.5f, "numbers:"}, {300, "Given"}, {330.5f, "as:"}}),
+                               placed_line(100, {{150, "Mean"}, {175, "and"}, {194.5f, "deviation"}, {300, "Range"}}),
+                               text_in(72, 112, "Falls"),
+                               text_in(72, 124, "indoors"),
+                               placed_line(112, {{148, "4.1"}, {220, "0.3"}, {300, "2-9"}}),
+                               placed_line(136, {{72, "At"}, {88.5f, "any"}, {115, "time"}, {148, "1.9"}, {220, "0.2"}, {300, "1-4"}}),
+                               placed_line(148, {{72, "On"}, {88.5f, "stairs"}, {128, "up"}, {148, "0.4"}, {220, "0.1"}, {300, "0-1"}}),
+                               placed_line(160, {{72, "Deaths"}, {148, "0.2"}, {220, "0.1"}, {300, "0-1"}})};
+    CHECK(stored_order(lines) == (Rows{" | Given as numbers: |  | Given as:", " | Mean and deviation |  | Range", "Falls indoors | 4.1 | 0.3 | 2-9", "At any time | 1.9 | 0.2 | 1-4", "On stairs up | 0.4 | 0.1 | 0-1", "Deaths | 0.2 | 0.1 | 0-1"}));
+}
+
+TEST(stored_order_splits_two_columns_set_tight_in_every_row) {
+    // 12 points between the two numbers, in no row a sure gap; "not measured" stands across the place.
+    std::vector<Line> lines = {placed_line(100, {{72, "Study"}, {195, "Before"}, {240, "After"}, {330, "Range"}}),
+                               text_in(72, 112, "First"),
+                               text_in(72, 124, "trial"),
+                               placed_line(112, {{200, "0.51"}, {234, "0.53"}, {330, "2-9"}}),
+                               placed_line(136, {{72, "Second"}, {200, "0.63"}, {234, "0.58"}, {330, "1-4"}}),
+                               placed_line(148, {{72, "Third"}, {200, "not"}, {222, "measured"}, {330, "none"}}),
+                               placed_line(160, {{72, "Fourth"}, {200, "1.10"}, {234, "1.22"}, {330, "0-1"}})};
+    CHECK(stored_order(lines) == (Rows{"Study | Before | After | Range", "First trial | 0.51 | 0.53 | 2-9", "Second | 0.63 | 0.58 | 1-4", "Third | not measured |  | none", "Fourth | 1.10 | 1.22 | 0-1"}));
+
+    // Two rows of text set wide have the same space by chance: more words stand across it than rows have it.
+    lines = trials();
+    lines.push_back(placed_line(172, {{72, "Fourth"}, {200, "Peru"}, {330, "no"}, {352, "change"}}));
+    lines.push_back(placed_line(184, {{72, "Fifth"}, {200, "Cuba"}, {330, "at"}, {352, "most"}}));
+    lines.push_back(placed_line(196, {{72, "Sixth"}, {200, "Iran"}, {330, "twice"}, {363, "again"}}));
+    CHECK(stored_order(lines) == with(kTrials, {"Fourth | Peru | no change", "Fifth | Cuba | at most", "Sixth | Iran | twice again"}));
+}
+
+TEST(stored_order_ends_a_table_before_the_text_under_it) {
+    // One line across the columns, a paragraph, a heading, a caption: none of them is a row.
+    const Line across = placed_line(172, {{72, "The"}, {94, "trials"}, {132, "were"}, {159, "small,"}, {197, "and"}, {219, "the"}, {241, "falls"}, {273, "were"}, {300, "few"}, {322, "in"}, {338.5f, "1999."}});
+    std::vector<Line> lines = trials();
+    lines.push_back(across);
+    CHECK(stored_order(lines) == with(kTrials, {across.text}));
+
+    // A gap only one row has is no place between two columns: "see" and "text" are one cell. As the last line,
+    // a row that does not keep to the columns is none.
+    lines = trials();
+    lines.push_back(placed_line(172, {{72, "Fourth"}, {200, "Peru"}, {330, "see"}, {400, "text"}}));
+    CHECK(stored_order(lines) == with(kTrials, {"Fourth Peru see text"}));
+    lines.push_back(placed_line(184, {{72, "Fifth"}, {200, "Cuba"}, {330, "same"}}));
+    CHECK(stored_order(lines) == with(kTrials, {"Fourth | Peru | see text", "Fifth | Cuba | same"}));
+
+    // Text to the right of the table that begins far above its last row (the next column of the page), text over it,
+    // to the left of it, and far below.
+    lines = trials();
+    lines.push_back(placed_line(40, {{430, "Next"}, {457.5f, "column"}}));
+    CHECK(stored_order(lines) == with(kTrials, {"Next column"}));
+    lines.back() = text_in(330, 60, "Review");
+    CHECK(stored_order(lines) == with(kTrials, {"Review"}));
+    lines.back() = text_in(20, 130, "Note");
+    CHECK(stored_order(lines) == with(kTrials, {"Note"}));
+    lines.back() = text_in(430, 700, "17");
+    CHECK(stored_order(lines) == with(kTrials, {"17"}));
+
+    // A table that stands above it on the page is another one.
+    lines = trials();
+    for (Line l : trials()) {
+        l.baseline -= 80;
+        lines.push_back(l);
+    }
+    CHECK_EQ(stored_tables(lines), std::size_t{2});
+
+    // Two lines of a paragraph, and the next table under them.
+    lines = trials();
+    lines.push_back(across);
+    const auto next_table = [&](float down) {
+        for (Line l : trials()) {
+            l.baseline += down;
+            l.y0 += down;
+            l.y1 += down;
+            lines.push_back(l);
+        }
+    };
+    lines.push_back(placed_line(184, {{72, "Only"}, {99, "one"}, {121, "of"}, {137, "them"}, {164, "had"}, {186, "more"}, {213, "than"}, {240, "ten"}, {262, "people."}}));
+    next_table(120);
+    CHECK(stored_order(lines) == with(with(kTrials, {across.text, lines[9].text}), kTrials));
+
+    // A heading, a little larger than the text of the tables.
+    lines = trials();
+    lines.push_back(placed_line(184, {{72, "Later"}, {110, "trials"}}, 11.5f));
+    next_table(120);
+    CHECK(stored_order(lines) == with(with(kTrials, {"Later trials"}), kTrials));
+
+    // A caption in the size of the tables.
+    lines = trials();
+    lines.push_back(placed_line(184, {{72, "Table"}, {105, "2."}, {121, "Later"}, {159, "trials."}}));
+    next_table(120);
+    CHECK(stored_order(lines) == with(with(kTrials, {"Table 2. Later trials."}), kTrials));
+}
+
+TEST(stored_order_text_of_another_size_is_no_cell) {
+    // The caption right above the header, and a paragraph to the left of the table that ends lower than the
+    // header stands ("Sites" begins back up beside it).
+    std::vector<Line> lines = {placed_line(100, {{72, "Table"}, {108, "1."}, {126, "Trials"}}, 11.5f),
+                               text_in(72, 112, "Study"),
+                               text_in(200, 106, "Country"),
+                               placed_line(118, {{200, "or"}, {216, "region"}}),
+                               text_in(330, 112, "Result"),
+                               placed_line(130, {{72, "First"}, {200, "Norway"}, {330, "fewer"}}),
+                               placed_line(142, {{72, "Second"}, {200, "Spain"}, {330, "same"}}),
+                               placed_line(154, {{72, "Third"}, {200, "Chile"}, {330, "more"}})};
+    const Rows rows = {"Study | Country or region | Result", "First | Norway | fewer", "Second | Spain | same", "Third | Chile | more"};
+    CHECK(stored_order(lines) == with({"Table 1. Trials"}, rows));
+    std::ranges::rotate(lines, lines.begin() + 1);
+    lines.back() = placed_line(142, {{20, "Trials"}}, 7.5f);
+    std::ranges::rotate(lines, lines.end() - 1);
+    lines.insert(lines.begin(), placed_line(133, {{20, "All"}}, 7.5f));
+    CHECK(stored_order(lines) == with({"All", "Trials"}, rows));
+}
+
+TEST(stored_order_joins_a_word_that_fills_its_narrow_column) {
+    // "DEFAU / LT" fills its column and the next one is near. "ITGAM / CFP" are two names: the next column is far.
+    const auto table = [](const char* a, const char* b, float second) {
+        return std::vector<Line>{placed_line(100, {{72, "Name"}, {second, "Reset"}, {330, "Use"}}),
+                                 text_in(72, 112, a),
+                                 text_in(72, 124, b),
+                                 placed_line(112, {{second, "0"}, {330, "none"}}),
+                                 placed_line(136, {{72, "MUX"}, {second, "1"}, {330, "pins"}}),
+                                 placed_line(148, {{72, "ODT"}, {second, "0"}, {330, "pads"}})};
+    };
+    CHECK_EQ(stored_order(table("DEFAU", "LT", 124))[1], std::string("DEFAULT | 0 | none"));
+    CHECK_EQ(stored_order(table("ITGAM", "CFP", 200))[1], std::string("ITGAM CFP | 0 | none"));
+}
+
+TEST(stored_order_leaves_lines_alone_that_are_no_table) {
+    // Two columns, too few rows, no cell that begins back up beside the last one.
+    std::vector<Line> lines = trials();
+    for (Line& l : lines) {
+        if (!l.gaps.empty()) l = placed_line(l.baseline, {{l.x0, "Alpha"}, {330, "Beta"}});
+    }
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+    lines = trials();
+    lines.resize(5);
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+
+    // Rows that do not agree on their columns.
+    lines = trials();
+    for (float y = 172; y < 220; y += 24) {
+        lines.push_back(placed_line(y, {{72, "both"}, {99.5f, "of"}, {116, "these"}, {149, "trials"}, {187.5f, "were"}, {215, "small"}, {330, "no"}}));
+        lines.push_back(placed_line(y + 12, {{72, "Study"}, {200, "Peru"}, {330, "same"}}));
+    }
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+
+    // More cells than a table has: that would take too long.
+    lines = trials();
+    for (float y = 172; y < 25000; y += 12) lines.push_back(placed_line(y, {{72, "Other"}, {200, "Peru"}, {330, "same"}}));
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+
+    // Lines of a figure, of another table, of a picture that was recognised.
+    lines = trials();
+    for (Line& l : lines) l.figure = 1;
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+    lines = trials();
+    for (Line& l : lines) l.ocr = Line::Ocr::Picture;
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+    lines = trials();
+    for (Line& l : lines) l.cells = {l.text, "", ""};
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
 }
 
 TEST(stream_a_line_with_nothing_in_the_first_column_is_the_rest_of_the_row_above) {

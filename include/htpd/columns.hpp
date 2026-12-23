@@ -9,7 +9,8 @@
 // strips that stay free in all rows of the block, and marks the spaces that
 // lie on them as column gaps - also in the header row above, when its words
 // fit the columns. A line of running text crosses the strips and is left as
-// it is.
+// it is. In the lines that are rows of a table then, a space wider than any
+// between two words is a column gap too, also where another row crosses it.
 #pragma once
 
 #include <span>
@@ -23,6 +24,7 @@ struct ColumnOptions {
     float min_gutter = 0.8f;     // a free strip at least this many font sizes wide
     std::size_t min_rows = 3;    // rows of a block with a sure gap, at least
     float max_row_step = 2.6f;   // rows at most this many font sizes apart
+    float sure_in_row = 1.2f;    // in a row of a table a space this wide (font sizes) is a column gap
 };
 
 // The lines of one page, in reading order. `skip[i]` true: leave line i as it

@@ -1,9 +1,14 @@
 #include "htpd/tables.hpp"
 
+#include "htpd/figures.hpp"
+
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <map>
 #include <numeric>
 #include <optional>
+#include <set>
 
 namespace htpd {
 
@@ -403,71 +408,73 @@ bool is_stack(const std::vector<const Cell*>& mine, const std::vector<std::vecto
     return true;
 }
 
+// One cell of a row: its text and its words.
+struct RowPiece {
+    std::string text;
+    std::vector<Word> words;
+};
+
+// The line of a row: its cells, and the text of `pieces` (the cells that hold text, left to right).
+Line row_line(const std::vector<RowPiece>& pieces, std::vector<std::string> cells, const std::vector<Line>& lines, std::int32_t id) {
+    Line line;
+    line.tag_table = id;
+    line.table = true;
+    line.cells = std::move(cells);
+    float x0 = 1e30f, x1 = -1e30f, y0 = 1e30f, y1 = -1e30f, previous_right = 0;
+    const Line* lead = nullptr;
+    std::size_t lead_words = 0;
+    for (const RowPiece& p : pieces) {
+        if (p.words.empty()) continue;
+        float cx0 = 1e30f, cx1 = -1e30f;
+        for (const Word& w : p.words) {
+            cx0 = std::min(cx0, w.x0);
+            cx1 = std::max(cx1, w.x1);
+            x0 = std::min(x0, w.x0);
+            x1 = std::max(x1, w.x1);
+            y0 = std::min(y0, lines[w.line].y0);
+            y1 = std::max(y1, lines[w.line].y1);
+        }
+        const Line& source = lines[p.words.front().line];
+        if (lead == nullptr) {
+            line.page = source.page;
+            line.baseline = source.baseline;
+            line.origin_x = source.origin_x;
+        }
+        if (p.words.size() > lead_words) {
+            lead = &source;
+            lead_words = p.words.size();
+        }
+        if (!line.text.empty()) {
+            line.gaps.push_back(static_cast<std::uint32_t>(line.text.size()));
+            line.gap_begin.push_back(previous_right);
+            line.gap_end.push_back(cx0);
+            line.text.push_back(' ');
+        }
+        line.text += p.text;
+        previous_right = cx1;
+    }
+    if (lead == nullptr || line.text.empty()) return Line{};
+    line.x0 = x0;
+    line.x1 = x1;
+    line.y0 = y0;
+    line.y1 = y1;
+    line.size = lead->size;
+    line.font = lead->font;
+    line.color = lead->color;
+    line.bold = lead->bold;
+    return line;
+}
+
 // The lines of the rows of a grid: one per row that holds text, with the mark of a span after the
 // text of the cell that spans.
-std::vector<Line> build_rows(const Grid& g, const std::vector<Line>& lines, std::int32_t id, int page,
-                             std::size_t& spans, bool& unsure) {
+std::vector<Line> build_rows(const Grid& g, const std::vector<Line>& lines, std::int32_t id, std::size_t& spans, bool& unsure) {
     const std::size_t atom_rows = g.ys.size() - 1;
     std::vector<std::vector<const Cell*>> starts(atom_rows);
     for (const Cell& c : g.cells) starts[c.row0].push_back(&c);
     std::vector<Line> rows;
-
-    // Makes the line of a row from the chosen cells: (cell, text, words of the row in it).
-    struct Piece {
-        const Cell* cell;
-        std::string text;
-        std::vector<Word> words;
-    };
-    const auto emit = [&](std::vector<Piece>& pieces, std::vector<std::string> cells) {
-        Line line;
-        line.page = page;
-        line.tag_table = id;
-        line.table = true;
-        line.cells = std::move(cells);
-        float x0 = 1e30f, x1 = -1e30f, y0 = 1e30f, y1 = -1e30f, previous_right = 0;
-        const Line* lead = nullptr;
-        std::size_t lead_words = 0;
-        bool first = true;
-        for (const Piece& p : pieces) {
-            if (p.words.empty()) continue;
-            float cx0 = 1e30f, cx1 = -1e30f;
-            for (const Word& w : p.words) {
-                cx0 = std::min(cx0, w.x0);
-                cx1 = std::max(cx1, w.x1);
-                x0 = std::min(x0, w.x0);
-                x1 = std::max(x1, w.x1);
-                y0 = std::min(y0, lines[w.line].y0);
-                y1 = std::max(y1, lines[w.line].y1);
-            }
-            const Line& source = lines[p.words.front().line];
-            if (p.words.size() > lead_words) {
-                lead = &source;
-                lead_words = p.words.size();
-            }
-            if (!line.text.empty()) {
-                line.gaps.push_back(static_cast<std::uint32_t>(line.text.size()));
-                line.gap_begin.push_back(previous_right);
-                line.gap_end.push_back(cx0);
-                line.text.push_back(' ');
-            }
-            line.text += p.text;
-            previous_right = cx1;
-            if (first) {
-                line.baseline = source.baseline;
-                line.origin_x = source.origin_x;
-                first = false;
-            }
-        }
-        if (lead == nullptr || line.text.empty()) return;
-        line.x0 = x0;
-        line.x1 = x1;
-        line.y0 = y0;
-        line.y1 = y1;
-        line.size = lead->size;
-        line.font = lead->font;
-        line.color = lead->color;
-        line.bold = lead->bold;
-        rows.push_back(std::move(line));
+    const auto emit = [&](const std::vector<RowPiece>& pieces, std::vector<std::string> cells) {
+        Line line = row_line(pieces, std::move(cells), lines, id);
+        if (!line.text.empty()) rows.push_back(std::move(line));
     };
 
     const std::size_t columns = g.xs.size() - 1;
@@ -489,7 +496,7 @@ std::vector<Line> build_rows(const Grid& g, const std::vector<Line>& lines, std:
                 return rows;
             }
         }
-        std::vector<Piece> pieces;
+        std::vector<RowPiece> pieces;
         std::vector<std::string> cells(columns);
         bool tall_span = false;
         for (const Cell* c : mine) tall_span = tall_span || c->row1 > c->row0;
@@ -504,7 +511,7 @@ std::vector<Line> build_rows(const Grid& g, const std::vector<Line>& lines, std:
                     break;
                 }
             }
-            std::vector<std::vector<Piece>> sub(count);
+            std::vector<std::vector<RowPiece>> sub(count);
             std::vector<std::vector<std::string>> sub_cells(count, std::vector<std::string>(columns));
             for (std::size_t k = 0; k < mine.size(); ++k) {
                 const auto& cl = lines_of[k];
@@ -517,7 +524,7 @@ std::vector<Line> build_rows(const Grid& g, const std::vector<Line>& lines, std:
                         }
                     }
                     sub_cells[to][mine[k]->col0] = cl[i].text;
-                    sub[to].push_back({mine[k], cl[i].text, cl[i].words});
+                    sub[to].push_back({cl[i].text, cl[i].words});
                 }
             }
             for (std::size_t i = 0; i < count; ++i) emit(sub[i], std::move(sub_cells[i]));
@@ -533,7 +540,7 @@ std::vector<Line> build_rows(const Grid& g, const std::vector<Line>& lines, std:
             if (tall) text += (text.empty() ? "[" : " [") + std::string(c.row1 - c.row0, '=') + "]";
             spans += wide || tall;
             cells[c.col0] = std::move(text);
-            pieces.push_back({&c, plain, c.words});
+            pieces.push_back({plain, c.words});
         }
         if (std::ranges::all_of(cells, [](const std::string& s) { return s.empty(); })) continue;
         emit(pieces, std::move(cells));
@@ -713,7 +720,7 @@ LatticeReport find_lattice_tables(std::vector<Line>& lines, std::span<const Rule
         m.first_line = *std::ranges::min_element(covered);
         std::size_t spans = 0;
         bool unsure = false;
-        m.rows = build_rows(g, lines, next_id, lines[m.first_line].page, spans, unsure);
+        m.rows = build_rows(g, lines, next_id, spans, unsure);
         if (unsure || m.rows.size() < 2) {
             ++report.left;
             continue;
@@ -743,6 +750,370 @@ LatticeReport find_lattice_tables(std::vector<Line>& lines, std::span<const Rule
     return report;
 }
 
+
+// ---- stored order ---------------------------------------------------------------------------
+
+namespace {
+
+// A part of a line between two sure column gaps.
+struct Part {
+    std::vector<Word> words;
+    float x0, x1, y;
+};
+
+// The parts of a line, left to right; nothing when the line does not carry the place of its spaces.
+std::vector<Part> parts_of(const Line& line, std::size_t index) {
+    std::vector<Part> out;
+    std::size_t gap = 0;
+    for (const Word& w : words_of(line, index)) {
+        const bool after_gap = gap < line.gaps.size() && line.gaps[gap] + 1 == w.begin;
+        if (after_gap) ++gap;
+        if (out.empty() || after_gap) out.push_back({{}, w.x0, w.x1, line.baseline});
+        out.back().words.push_back(w);
+        out.back().x1 = w.x1;
+    }
+    return out;
+}
+
+// A cell and a row as the order of the PDF tells them.
+struct StoredCell {
+    std::vector<Part> parts;   // its lines, from top to bottom
+    float x0, x1;
+};
+struct StoredRow {
+    std::vector<StoredCell> cells;
+    bool climbs = false;   // see climbs()
+};
+
+constexpr float kLevel = 0.3f;   // baselines closer than this (font sizes) are at one height
+
+// Reads the lines from `begin` on as rows stored cell by cell: the lines of a cell go down one under the
+// other, the next cell stands to the right of it, and a row begins to the left of the last cell and below
+// the row before. Returns the line that does not go on like that.
+std::size_t stored_rows(const std::vector<Line>& lines, std::size_t begin, std::vector<StoredRow>& rows) {
+    float top = 0, bottom = 0, row_size = 0;   // of the last row
+    std::size_t i = begin;
+    for (; i < lines.size(); ++i) {
+        const Line& line = lines[i];
+        if (line.figure > 0 || !line.cells.empty() || line.ocr == Line::Ocr::Picture) break;
+        const std::vector<Part> parts = parts_of(line, i);
+        if (parts.empty()) break;
+        const Part& p = parts.front();
+        const float size = std::max(line.size, 1.0f);
+        bool fresh = rows.empty();
+        if (!fresh) {
+            if (is_table_caption(line.text) || line.size > 1.2f * row_size) break;
+            StoredRow& row = rows.back();
+            StoredCell& cell = row.cells.back();
+            const float step = p.y - cell.parts.back().y;
+            const bool alike = std::fabs(line.size - lines[i - 1].size) <= 0.12f * size;
+            const StoredCell* beside = row.cells.size() > 1 ? &row.cells[row.cells.size() - 2] : nullptr;
+            const bool clear = beside == nullptr || p.x0 > (beside->x0 + beside->x1) / 2;
+            if (p.x0 < cell.x1 && p.x1 > cell.x0 && step > kLevel * size && step <= 1.8f * size && alike && clear) {
+                cell.x0 = std::min(cell.x0, p.x0);
+                cell.x1 = std::max(cell.x1, p.x1);
+                cell.parts.push_back(p);
+            } else if (p.x0 >= cell.x1 && p.y >= top - 8.0f * size && p.y <= bottom + 1.8f * size) {
+                row.cells.push_back({{p}, p.x0, p.x1});
+            } else if (p.x0 < cell.x1 && (row.cells.size() >= 3 || p.y <= bottom + 5.0f * size)) {
+                // A row begins below everything of the row before that stands over it.
+                float over = top;
+                for (const StoredCell& c : row.cells) {
+                    if (p.x0 < c.x1 && p.x1 > c.x0) over = std::max(over, c.parts.back().y);
+                }
+                if (p.y <= over + kLevel * size) break;
+                fresh = true;
+            } else {
+                break;
+            }
+        }
+        if (fresh) {
+            rows.push_back({{{{p}, p.x0, p.x1}}});
+            top = bottom = p.y;
+            row_size = line.size;
+        }
+        for (std::size_t k = 1; k < parts.size(); ++k) rows.back().cells.push_back({{parts[k]}, parts[k].x0, parts[k].x1});
+        top = std::min(top, p.y);
+        bottom = std::max(bottom, p.y);
+    }
+    return std::max(i, begin + 1);
+}
+
+// Evidence that the lines of a row are stored cell by cell, not from top to bottom: a cell begins back up
+// beside one of several lines, or a cell of several lines follows one that stands in the middle beside it.
+bool climbs(const StoredRow& row, float size) {
+    const auto middle = [](const StoredCell& c) { return (c.parts.front().y + c.parts.back().y) / 2; };
+    for (std::size_t k = 1; k < row.cells.size(); ++k) {
+        const StoredCell &a = row.cells[k - 1], &b = row.cells[k];
+        if (b.parts.front().y >= a.parts.back().y - kLevel * size) continue;
+        if (a.parts.size() > 1 || (b.parts.size() > 1 && std::fabs(middle(a) - middle(b)) <= kLevel * size)) return true;
+    }
+    return false;
+}
+
+// The lines above a row that stand in its first cell are rows of their own: a title ("Gender" over
+// "Men | 52.3 | 51.9"), the text before the table. The other cells begin beside the line the row begins with.
+std::vector<StoredRow> split_titles(std::vector<StoredRow> rows, float size) {
+    std::vector<StoredRow> out;
+    for (StoredRow& row : rows) {
+        std::vector<Part>& first = row.cells.front().parts;
+        if (row.cells.size() > 1 && first.size() > 1) {
+            float top = 1e30f;
+            for (std::size_t c = 1; c < row.cells.size(); ++c) top = std::min(top, row.cells[c].parts.front().y);
+            const auto beside = std::ranges::find_if(first, [&](const Part& p) { return std::fabs(p.y - top) <= kLevel * size; });
+            if (beside != first.begin() && beside != first.end()) {
+                for (auto p = first.begin(); p != beside; ++p) out.push_back({{{{*p}, p->x0, p->x1}}});
+                first.erase(first.begin(), beside);
+                row.cells.front().x0 = std::ranges::min(first, {}, &Part::x0).x0;
+                row.cells.front().x1 = std::ranges::max(first, {}, &Part::x1).x1;
+            }
+        }
+        out.push_back(std::move(row));
+    }
+    return out;
+}
+
+// Rows stored as one block, column by column ("0x100" over "0x104" over "0x105" beside "sstatus" over "sie"
+// over "stvec"): every cell has the same number of lines. Three lines or more in three cells or more mean
+// that each line is a row; with such a block in the table, two lines do too.
+std::vector<StoredRow> split_stacks(std::vector<StoredRow> rows) {
+    const auto stacked = [](const StoredRow& row) -> std::size_t {
+        const std::size_t n = row.cells.front().parts.size();
+        return std::ranges::all_of(row.cells, [&](const StoredCell& c) { return c.parts.size() == n; }) ? n : 0;
+    };
+    if (std::ranges::none_of(rows, [&](const StoredRow& r) { return r.cells.size() >= 3 && stacked(r) >= 3; })) return rows;
+    std::vector<StoredRow> out;
+    for (StoredRow& row : rows) {
+        const std::size_t n = row.cells.size() >= 2 ? stacked(row) : 0;
+        if (n < 2) {
+            out.push_back(std::move(row));
+            continue;
+        }
+        for (std::size_t l = 0; l < n; ++l) {
+            StoredRow& one = out.emplace_back();
+            one.climbs = row.climbs;
+            for (const StoredCell& c : row.cells) one.cells.push_back({{c.parts[l]}, c.parts[l].x0, c.parts[l].x1});
+        }
+    }
+    return out;
+}
+
+// The places between the columns: where the rows have the space between two of their cells, or a space wider
+// than one between words (two columns set tight), the place most rows agree on first, and there where the
+// fewest words stand. A place only one row knows is none, and none that more words cross.
+std::vector<float> column_cuts(std::span<const StoredRow> rows, float size) {
+    std::vector<std::pair<float, float>> spaces;
+    std::vector<Word> words;
+    for (const StoredRow& r : rows) {
+        for (std::size_t k = 0; k < r.cells.size(); ++k) {
+            if (k > 0 && r.cells[k].x0 > r.cells[k - 1].x1) spaces.emplace_back(r.cells[k - 1].x1, r.cells[k].x0);
+            for (const Part& p : r.cells[k].parts) {
+                words.insert(words.end(), p.words.begin(), p.words.end());
+                for (std::size_t w = 1; w < p.words.size(); ++w) {
+                    if (p.words[w].x0 - p.words[w - 1].x1 >= size) spaces.emplace_back(p.words[w - 1].x1, p.words[w].x0);
+                }
+            }
+        }
+    }
+    std::vector<float> cuts;
+    if (spaces.size() > 4000) return cuts;   // (no table is that big, and this takes time)
+    std::ranges::sort(spaces);
+    while (!spaces.empty()) {
+        std::size_t most = 0;
+        float lo = 0, hi = 0;
+        std::multiset<float> ends;   // of the spaces that lie over x0
+        for (const auto& [x0, x1] : spaces) {
+            ends.insert(x1);
+            ends.erase(ends.begin(), ends.upper_bound(x0));
+            if (ends.size() < most || (ends.size() == most && *ends.begin() - x0 <= hi - lo)) continue;
+            most = ends.size();
+            lo = x0;
+            hi = *ends.begin();
+        }
+        if (most < 2) break;
+        std::map<float, int> steps = {{lo, 0}, {hi, 0}};   // where words begin (+1) and end (-1) in this space
+        for (const Word& w : words) {
+            if (w.x0 >= hi || w.x1 <= lo) continue;
+            ++steps[std::max(w.x0, lo)];
+            --steps[std::min(w.x1, hi)];
+        }
+        int over = 0, fewest = std::numeric_limits<int>::max();
+        float cut = lo, width = 0;
+        for (auto at = steps.begin(), next = std::next(at); next != steps.end(); at = next++) {
+            over += at->second;
+            if (over > fewest || (over == fewest && next->first - at->first <= width)) continue;
+            fewest = over;
+            width = next->first - at->first;
+            cut = (at->first + next->first) / 2;
+        }
+        if (fewest <= static_cast<int>(most)) cuts.push_back(cut);
+        std::erase_if(spaces, [&](const auto& s) { return s.first <= cut && s.second >= cut; });
+    }
+    std::ranges::sort(cuts);
+    return cuts;
+}
+
+// The cells of a row in the columns: for each column its lines, each a run of words of one line.
+struct PlacedRow {
+    std::vector<std::vector<std::vector<Word>>> columns;
+    std::size_t filled = 0;
+    bool keeps = true;   // no text runs across a place between two columns, no two cells stand in one column
+};
+
+PlacedRow place_row(const StoredRow& row, std::span<const float> cuts, float size) {
+    PlacedRow out;
+    out.columns.resize(cuts.size() + 1);
+    std::vector<std::size_t> owner(cuts.size() + 1, row.cells.size());
+    for (std::size_t k = 0; k < row.cells.size(); ++k) {
+        for (const Part& p : row.cells[k].parts) {
+            std::size_t c = 0;
+            const Word* before = nullptr;
+            for (const Word& w : p.words) {
+                const float middle = (w.x0 + w.x1) / 2;
+                const auto at = static_cast<std::size_t>(std::ranges::lower_bound(cuts, middle) - cuts.begin());
+                // The next column, when the space before it is wider than one between words.
+                const bool fresh = before == nullptr || (at > c && w.x0 - before->x1 >= 0.6f * size);
+                if (fresh) {
+                    c = at;
+                    if (owner[c] != row.cells.size() && owner[c] != k) out.keeps = false;
+                    owner[c] = k;
+                    out.filled += out.columns[c].empty();
+                    out.columns[c].emplace_back();
+                }
+                if (at > c) out.keeps = false;
+                out.columns[c].back().push_back(w);
+                before = &w;
+            }
+        }
+    }
+    return out;
+}
+
+struct StoredTable {
+    std::vector<StoredRow> rows;
+    std::vector<PlacedRow> placed;
+    std::vector<float> cuts;
+    float size = 1;            // of its text
+    std::size_t begin, end;    // its lines
+};
+
+// The table at the start of a run of rows, or nothing. `next` is the line to go on with.
+std::optional<StoredTable> stored_table(const std::vector<Line>& lines, std::vector<StoredRow> rows, std::size_t& next) {
+    const auto single = [](const StoredRow& r) { return r.cells.size() < 2; };
+    const auto line_of = [&](const StoredRow& r) { return r.cells.front().parts.front().words.front().line; };
+    std::vector<float> sizes;
+    for (const StoredRow& r : rows) {
+        if (r.cells.size() >= 3) sizes.push_back(lines[r.cells.back().parts.front().words.front().line].size);
+    }
+    if (sizes.empty()) return std::nullopt;
+    std::ranges::sort(sizes);
+    StoredTable t;
+    t.size = std::max(sizes[sizes.size() / 2], 1.0f);
+    for (StoredRow& r : rows) r.climbs = climbs(r, t.size);
+    t.rows = split_stacks(split_titles(std::move(rows), t.size));
+    t.rows.erase(t.rows.begin(), std::ranges::find_if_not(t.rows, single));
+
+    while (true) {
+        while (!t.rows.empty() && single(t.rows.back())) t.rows.pop_back();
+        if (t.rows.empty()) return std::nullopt;
+        t.cuts = column_cuts(t.rows, t.size);
+        t.placed.clear();
+        for (const StoredRow& r : t.rows) t.placed.push_back(place_row(r, t.cuts, t.size));
+        // The table ends before a heading (larger than its text) or a paragraph (lines that run across the columns) ...
+        std::size_t end = 0;
+        for (; end < t.rows.size(); ++end) {
+            const StoredRow& r = t.rows[end];
+            if (single(r) && (lines[line_of(r)].size > 1.1f * t.size || (!t.placed[end].keeps && r.cells.front().parts.size() > 1))) break;
+        }
+        if (end < t.rows.size()) {
+            next = line_of(t.rows[end]);
+        } else {   // ... and with a row that keeps to the columns.
+            while (end > 0 && (!t.placed[end - 1].keeps || single(t.rows[end - 1]))) --end;
+        }
+        if (end == t.rows.size()) break;
+        t.rows.resize(end);
+    }
+
+    std::size_t fits = 0, misfits = 0;
+    for (std::size_t r = 0; r < t.rows.size(); ++r) {
+        if (t.placed[r].keeps) fits += t.placed[r].filled >= 3;
+        else if (fits > 0 && !single(t.rows[r])) ++misfits;   // (a header may run across the columns)
+    }
+    if (fits < 3 || misfits * 5 > t.rows.size() || std::ranges::none_of(t.rows, &StoredRow::climbs)) return std::nullopt;
+    std::vector<std::size_t> held;
+    for (const StoredRow& r : t.rows) {
+        for (const StoredCell& c : r.cells) {
+            for (const Part& p : c.parts) held.push_back(p.words.front().line);
+        }
+    }
+    std::ranges::sort(held);
+    held.erase(std::ranges::unique(held).begin(), held.end());
+    t.begin = held.front();
+    t.end = held.back() + 1;
+    if (held.size() != t.end - t.begin) return std::nullopt;   // the table would end inside a block: no line may be lost
+    next = std::max(next, t.end);
+    return t;
+}
+
+// The rows of a table as lines with cells.
+std::vector<Line> stored_lines(const StoredTable& t, const std::vector<Line>& lines, std::int32_t id) {
+    const std::size_t columns = t.cuts.size() + 1;
+    std::vector<float> left(columns + 1, 1e30f), widest(columns, 0);   // of the text of each column
+    for (const PlacedRow& p : t.placed) {
+        for (std::size_t c = 0; c < columns; ++c) {
+            for (const auto& l : p.columns[c]) {
+                left[c] = std::min(left[c], l.front().x0);
+                widest[c] = std::max(widest[c], l.back().x1 - l.front().x0);
+            }
+        }
+    }
+    std::vector<Line> out;
+    for (const PlacedRow& p : t.placed) {
+        std::vector<RowPiece> pieces;
+        std::vector<std::string> cells(columns);
+        for (std::size_t c = 0; c < columns; ++c) {
+            RowPiece piece;
+            bool fills = false;   // the line before is one word as wide as its column, and the next column is near
+            for (const auto& l : p.columns[c]) {
+                std::string text;
+                for (const Word& w : l) {
+                    if (!text.empty()) text += ' ';
+                    text += std::string_view(lines[w.line].text).substr(w.begin, w.end - w.begin);
+                }
+                join_cell_line(piece.text, text, fills);
+                piece.words.insert(piece.words.end(), l.begin(), l.end());
+                fills = l.size() == 1 && l.front().x1 - l.front().x0 >= 0.85f * widest[c] && left[c + 1] - l.front().x1 <= 3.0f * t.size;
+            }
+            cells[c] = piece.text;
+            if (!piece.words.empty()) pieces.push_back(std::move(piece));
+        }
+        out.push_back(row_line(pieces, std::move(cells), lines, id));
+    }
+    return out;
+}
+
+}  // namespace
+
+std::size_t find_stored_tables(std::vector<Line>& lines, std::int32_t& next_id) {
+    std::vector<Line> out;
+    std::size_t tables = 0, copied = 0;   // the lines before `copied` are in `out`
+    for (std::size_t begin = 0; begin < lines.size();) {
+        std::vector<StoredRow> rows;
+        std::size_t next = stored_rows(lines, begin, rows);
+        const auto table = stored_table(lines, std::move(rows), next);
+        begin = std::max(next, begin + 1);
+        if (!table) continue;
+        out.insert(out.end(), lines.begin() + static_cast<std::ptrdiff_t>(copied), lines.begin() + static_cast<std::ptrdiff_t>(table->begin));
+        for (Line& row : stored_lines(*table, lines, next_id)) out.push_back(std::move(row));
+        copied = table->end;
+        ++next_id;
+        ++tables;
+    }
+    if (tables == 0) return 0;
+    out.insert(out.end(), lines.begin() + static_cast<std::ptrdiff_t>(copied), lines.end());
+    lines = std::move(out);
+    return tables;
+}
 
 // ---- stream --------------------------------------------------------------------------------
 
