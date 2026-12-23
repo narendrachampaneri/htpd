@@ -31,9 +31,10 @@ class Line:
     page: int | None
     section: Node
     kind: str  # "row", "sentence", "code" or "figure"
-    header: str | None = None  # the first row of the table, for a row
+    header: str | None = None  # the row (or rows) that names the columns, for a row
     score: float = 0.0
-    is_header: bool = False  # the first row of a table: it names the columns
+    is_header: bool = False  # it names the columns
+    over: str = ""  # merged cells of rows above that reach into this row: it does not repeat them
 
     @property
     def ocr(self) -> bool:
@@ -42,7 +43,8 @@ class Line:
 
     def to_dict(self) -> dict[str, Any]:
         return {"text": self.text, "page": self.page, "section": self.section.id, "title": self.section.title,
-                "kind": self.kind, "header": self.header, "score": round(self.score, 3), "ocr": self.ocr}
+                "kind": self.kind, "header": self.header, "over": self.over, "score": round(self.score, 3),
+                "ocr": self.ocr}
 
 
 @dataclass
@@ -61,7 +63,9 @@ class Answer:
             where = f"page {ln.page}" if ln.page is not None else "no page"
             out.append(f"[{where}, {ln.section.title}{', page has OCR text' if ln.ocr else ''}]")
             if ln.header:
-                out.append(f"  {ln.header}")
+                out += [f"  {row}" for row in ln.header.split("\n")]
+            if ln.over:
+                out.append(f"  (merged cells above: {ln.over})")
             out.append(f"  {ln.text}")
         return "\n".join(out)
 
@@ -82,10 +86,10 @@ def _pieces_of_block(node: Node, b: Block) -> list[Line]:
     if b.kind == "figure":
         return [Line(f"[Figure {b.figure}: {b.caption}]", b.page, node, "figure")]
     if b.kind == "table":
-        rows = b.text.split("\n")
-        header = rows[0] if len(rows) > 1 else None
-        return [Line(r, b.page, node, "row", header if i else None, is_header=bool(i == 0 and header))
-                for i, r in enumerate(rows) if r.strip()]
+        rows = b.table_rows()
+        header = "\n".join(r.text for r in rows if r.is_header) or None
+        return [Line(r.text, r.page, node, "row", None if r.is_header else header, is_header=r.is_header, over=r.over)
+                for r in rows if r.text.strip()]
     if b.kind == "code":
         return [Line(r, b.page, node, "code") for r in b.text.split("\n") if r.strip()]
     # Paragraphs: one line in the file may hold several sentences; and a
@@ -104,7 +108,7 @@ def score_line(line: Line, terms: dict[str, float]) -> float:
     says it ("Maximum frequency of main modules"); the line that adds the rest
     ("NPU | 500 MHz | 800 MHz | 1000 MHz") is the answer.
     """
-    own = set(technical_tokens(line.text))
+    own = set(technical_tokens(line.text)) | set(technical_tokens(line.over))
     head = set(technical_tokens(line.header)) - own if line.header else set()
     title = set(technical_tokens(line.section.title))
     adds = 0.0  # the asked words the line holds that its section's title does not say

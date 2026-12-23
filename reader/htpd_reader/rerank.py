@@ -59,8 +59,9 @@ class Features:
             lines = []
             for ln in pieces(node):
                 words = set(self.r.tokens(ln.text))
-                if ln.header:
-                    words |= set(self.r.tokens(ln.header))
+                for more in (ln.header, ln.over):  # the names of its columns and the merged cells it lies under
+                    if more:
+                        words |= set(self.r.tokens(more))
                 lines.append((words, ln.kind == "row"))
             got = (set(seq), lines, seq)
             if len(self._node_cache) < 5000:
