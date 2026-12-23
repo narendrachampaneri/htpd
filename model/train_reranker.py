@@ -49,7 +49,7 @@ from .questions import TRAIN_QUESTIONS, file_questions, refuse_test_documents, r
 
 SOURCE_WEIGHT = {"title": 0.3, "table": 1.0, "term": 1.0, "file": 3.0}
 KEEP = 20
-HIDDEN = 2  # more units (4, 16) were worse on manuals held back from training
+HIDDEN = 2  # 4 and 16 were no better on manuals held back from the training, and worse on the tuning split
 NETS = 5
 EPOCHS = 20
 FAMILIES = ({"pulpino", "pulpissimo"},)  # manuals that share text are held back together

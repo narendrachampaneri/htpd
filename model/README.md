@@ -88,8 +88,8 @@ On the tuning split and on manuals held back from the training:
 `--leave-one-out` holds back each training document in turn (the two PULP
 manuals share text and go together), trains on the others and measures the
 written questions of the one held back. Chosen this way: the size of the
-networks (2 hidden units; 4 and 16 fitted the questions made by rules and were
-worse on manuals never seen), the length of the training, the five numbers
+networks (2 hidden units; 4 and 16 were no better on the manuals held back
+and worse on the tuning split), the length of the training, the five numbers
 that are new, the weight of the written questions. One or two questions more or
 less are chance: another seed changes as much. Then the test split was measured
 once.
@@ -116,10 +116,10 @@ for the first column and 0.04 for the second.
 
 ## Limits
 
-* Twelve training manuals, all technical references in English, eleven of
-  them about processors and buses. Other kinds of documents (books, slides,
-  forms) were not in its training.
+* Twelve training manuals, all technical references in English, ten of them
+  about processors and buses. Other kinds of documents (books, slides, forms)
+  were not in its training.
 * The written questions come from an AI model and no person has checked them.
 * It only orders what word search found. A question whose words the document
-  does not use ("laptop" where the manual says "PC") does not get its section
-  among the 20 candidates.
+  does not use ("laptop" where the manual says "PC") often does not get its
+  section among the 20 candidates.
