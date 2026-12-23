@@ -8,6 +8,7 @@ from pathlib import Path
 
 from htpd_reader import open_bundle
 from htpd_reader.ask import Asker
+from htpd_reader.bm25 import BM25
 from htpd_reader.packer import NOT_FOUND, pack
 from htpd_reader.retriever import Retriever, Settings
 from htpd_reader.tokens import count_tokens, plain_words, question_words
@@ -153,6 +154,16 @@ class Manual(unittest.TestCase):
             # nothing else is known: the words are searched as they stand
             self.assertEqual(r.search_words("What is it?"), ["what", "is", "it"])
             self.assertEqual(r.search_words("What is Bluetooth?"), ["what", "is", "bluetooth"])
+
+    def test_scores_are_the_same_in_every_run(self) -> None:
+        """Python orders a set of words differently in every run; sums of numbers in another
+        order differ in their last digit, and two sections that score alike change places."""
+        words = [f"w{i}" for i in range(40)]
+        index = BM25([words[i:] + words[i // 2:] for i in range(40)])
+        by_hand = 0.0
+        for w in words:
+            by_hand += index.scores([w]).get(30, 0.0)
+        self.assertEqual(index.scores(words)[30], by_hand)  # exactly, not almost
 
     def test_raised_numbers_match_plain_ones(self) -> None:
         """The converter writes raised numbers as they stand (I²C, 2³¹); a question
