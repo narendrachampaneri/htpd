@@ -1242,6 +1242,25 @@ TEST(stored_order_joins_a_word_that_fills_its_narrow_column) {
     CHECK_EQ(stored_order(table("ITGAM", "CFP", 200))[1], std::string("ITGAM CFP | 0 | none"));
 }
 
+// A line of running text: words with a usual space between them.
+Line running(float x, float baseline, const char* text) {
+    Line line = text_in(x, baseline, text);
+    for (std::size_t i = line.text.find(' '); i != std::string::npos; i = line.text.find(' ', i + 1)) {
+        line.space_begin.push_back(x + 5.5f * static_cast<float>(i));
+        line.space_end.push_back(line.space_begin.back() + 5.5f);
+        line.space_spans.push_back(5.5f);
+    }
+    return line;
+}
+
+TEST(stored_order_columns_of_running_text_are_no_table) {
+    // Three columns of text on a page, with as many lines each at the same heights: stored like a block of cells.
+    std::vector<Line> lines = {running(72, 100, "The patient was sent to"),  running(72, 112, "the clinic after a week"), running(72, 124, "with pain in his arm. He"),
+                               running(240, 100, "was seen by two doctors"), running(240, 112, "who found no cause of it"), running(240, 124, "and sent him home again."),
+                               running(408, 100, "After two more weeks the"), running(408, 112, "pain was gone. Nobody at"), running(408, 124, "the clinic knows why it")};
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+}
+
 TEST(stored_order_leaves_lines_alone_that_are_no_table) {
     // Two columns, too few rows, no cell that begins back up beside the last one.
     std::vector<Line> lines = trials();
