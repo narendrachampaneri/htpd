@@ -190,7 +190,9 @@ there for the text: both parts together take about half a minute.
 
 `<tag>.details.json` lists the missing and the false headings, the paragraphs that were cut and the missing signs (not
 for `articles-test`). As for the `layouts`, the numbers that depend on the order of `pdftotext` are not given. `pdftotext`
-also reports text that nobody can see on the page (FORMAT.md 7, "Hidden text"): it counts as lost here.
+also reports text that nobody can see on the page (FORMAT.md 7, "Hidden text"): it counts as lost here. And it gives
+every sign with the code of the PDF: where the converter reads `±` from its shape and the PDF says `6`, one word counts
+as lost and one as invented.
 
 ```sh
 python3 tests/bench/run_bench.py --fetch --set articles,articles-test --tag articles
