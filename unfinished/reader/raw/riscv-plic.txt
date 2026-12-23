@@ -1,0 +1,8 @@
+14 ;; 1 ;; How many interrupt sources can there be at most? ;; PLIC supports up-to 1023 interrupts (0 is reserved) and 15872 contexts
+16 ;; 1 ;; Why do I get no second interrupt from my device while its handler is still running? ;; The gateway only forwards a new interrupt request to the PLIC core after receiving notification that the interrupt handler servicing the previous interrupt request from the same source has completed.
+17 ;; 1 ;; On which bit of the hart does the external interrupt show up? ;; the interrupt notifications arrive on the meip/seip bits
+19 ;; 1 ;; What must be true before a core is told about an interrupt? ;; the priority of the pending interrupts exceeds a per-target threshold
+21 ;; 1 ;; At which offset do the enable bits of the second context begin? ;; base + 0x002080: Enable bits for sources 0-31 on context 1
+22 ;; 1 ;; How do I silence one source without touching its enable bit? ;; The priority value 0 is reserved to mean "never interrupt"
+24 ;; 1 ;; Can I use interrupt number 0? ;; Bit 0 of enable register 0 represents the non-existent interrupt ID 0
+26 ;; 1 ;; What does it mean when the claim register reads as 0? ;; The PLIC core will return an ID of zero, if there were no pending interrupts

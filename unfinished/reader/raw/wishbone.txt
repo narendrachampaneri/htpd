@@ -1,0 +1,25 @@
+2 ;; 1 ;; Why should I use a standard bus between my cores at all? ;; alleviating System-on-Chip integration problems
+20 ;; 1 ;; What do I have to write in the data sheet of a core with this bus? ;; The revision level of the WISHBONE specification to which is was designed.
+45 ;; 1 ;; My state machine starts by itself. Why should it still be initialized? ;; some simulators may not be sophisticated enough to find an initial starting point for the state machine
+51 ;; 1 ;; My core needs an asynchronous reset. How do I add that? ;; define it as a non-WISHBONE signal
+59 ;; 1 ;; How long does the master keep the strobe up? ;; [STB_O] remains asserted until the SLAVE asserts one of the cycle terminating signals [ACK_I], [ERR_I] or [RTY_I]
+67 ;; 1 ;; How can a slave say that it is busy and the master should come back later? ;; the SLAVE asserts [RTY_O] to indicate that the interface is busy
+73 ;; 1 ;; May the acknowledge come from pure combinational logic? ;; there is a combinatorial logic path between [STB_I] and [ACK_O]
+79 ;; 1 ;; How does a slave slow down the master in the faster mode? ;; When [STALL_I] is asserted, it waits.
+79 ;; 1 ;; Does the master have to wait for an acknowledge before it sends the next address? ;; The master doesn't wait for [ACK_I] before outputting next address/data word on the bus
+93 ;; 1 ;; What is the simplest kind of transfer? ;; These are the basic cycles used to perform data transfers on the WISHBONE interconnect.
+99 ;; 1 ;; Which signal tells the slave that it is a write? ;; MASTER asserts [WE_O] to indicate a WRITE cycle.
+105 ;; 1 ;; How do I build a semaphore on this bus? ;; The RMW (read-modify-write) cycle is used for indivisible semaphore operations.
+112 ;; 1 ;; Which half goes first when 64 bits pass through a 32-bit port? ;; the specification does not require that the lower or upper DWORD be transferred first
+131 ;; 1 ;; How does the slave learn early what kind of cycle comes next? ;; The SLAVE can use this information to prepare the response for the next cycle.
+149 ;; 1 ;; How is the last transfer of a burst marked? ;; End-Of-Burst indicates that the current cycle is the last of the current burst.
+157 ;; 1 ;; By how much does the address go up per beat with 32-bit data? ;; for a 32bit data array the increment is 4
+162 ;; 1 ;; Can I connect a new master that pipelines to an old slave? ;; With the [STALL_I] signal asserted this function can be avoided.
+167 ;; 1 ;; Which timing number do I have to give to place and route? ;; the only timing information that is needed by the end user is the maximum clock frequency
+176 ;; 1 ;; May the clock change its speed while the bus is running? ;; the clock frequency can be changed by the SYSCON module so long as the clock edges remain clean and monotonic
+188 ;; 1 ;; What is the thing called that sits between masters and slaves? ;; communicate through an interconnection interface called the INTERCON
+193 ;; 1 ;; How can two masters transfer at the same time? ;; the crossbar switch allows more than one MASTER to use the interconnection
+199 ;; 1 ;; Is the byte order fixed to little endian? ;; WISHBONE supports both types.
+214 ;; 1 ;; Does every slave have to look at all 32 address bits? ;; each slave decodes only the range of addresses that it uses
+209 ;; 1 ;; Is there an example design with a DMA and a memory? ;; The system includes a 32-bit MASTER interface to a DMA
+193,105 ;; 3 ;; How can several masters share slaves in parallel, and how do they lock a variable? ;; An arbiter (not shown in the diagram) determines when each MASTER may gain access to the indicated SLAVE. @@ The RMW (read-modify-write) cycle is used for indivisible semaphore operations.

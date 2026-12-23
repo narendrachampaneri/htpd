@@ -3,6 +3,19 @@
 Written on 2026-12-23, 05:45 UTC. Newer things are in the commits of the branches and in the log of `docs/ROADMAP.md`.
 Every number here was measured. Where a number comes from is in brackets.
 
+## Stopped and saved on 2026-12-23, 06:06 UTC
+
+The work was stopped here because a usage limit was near. Nothing is lost:
+
+* Step 3 is on its branch up to cd807e5. New since the text below: tests for five rules, the rule on hidden text is gone
+  (it changed nothing), 11 s became 0.2 s for a PDF without any codes, the better recipe of the training. Both last
+  trainings are finished: `unfinished/signs/net-a2.cpp` (the same signs) and `net-b2.cpp` (more signs). **Next: judge
+  both, choose one, run the last checks, write the documents** (`unfinished/signs/card.md` is a draft of the model card).
+* Step 4, tables: a helper was in the middle of a new way to read tables from the stored order of their cells:
+  `unfinished/tables/tables.patch`, for commit 0c04e59. Not tested to the end.
+* Step 4, reader: new questions on nine free manuals are written (`unfinished/reader/raw`, `q`), no result yet.
+* Second look at the code of step 3: `unfinished/review`. No report yet.
+
 ## In short
 
 | Step | State | Branch |

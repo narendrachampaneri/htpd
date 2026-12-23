@@ -1,0 +1,16 @@
+4 ;; 1 ;; Where does the boot loader get the program from? ;; load a program via SPI from an external flash device
+4 ;; 1 ;; Do code and data share one RAM? ;; It uses separate single-port data and instruction RAMs.
+6 ;; 2 ;; Which interrupt line does the UART use? ;; Interrupt Line 24: UART IRQ | 0x00000060
+6 ;; 2 ;; What is the vector address for the overflow of the first timer? ;; Interrupt Line 28: Timer A Overflow | 0x00000070
+9 ;; 1 ;; Which peripheral should a program not use itself? ;; except the SPI slave which is a very special peripheral and not intended to be used from the core itself
+12 ;; 1 ;; Does writing a 1 make a pin an output? ;; A value of 1 means it is configured as an output
+15 ;; 1 ;; What chooses between edge and level triggering of a pin? ;; INTTYPE0 and INTTYPE1 control the interrupt triggering behavior.
+18 ;; 1 ;; How do I clear the interrupt flags of the pins? ;; The status register is cleared when read.
+21 ;; 1 ;; Which bit starts a read over four data lines? ;; Bit 2 QRD: Quad Read Command. Perform a read using Quad SPI mode.
+21 ;; 1 ;; How can I empty the FIFOs of the flash interface? ;; Bit 4 SRST: Software Reset. Clear FIFOs and abort active transfers.
+23 ;; 1 ;; What goes out on the SPI bus before the data? ;; the SPI command is sent first before any data is read or written
+26 ;; 1 ;; My flash needs 8 idle clocks before it sends data. Where do I set that? ;; Bit 15:0 DUMMYRD: Read Dummy Cycles.
+32 ;; 1 ;; How do I turn on the two-wire bus? ;; Bit 7 EN: Enable. Enable the I²C peripheral.
+38 ;; 1 ;; When does the timer raise an interrupt? ;; When TIMER reaches FFFF_FFFF an interrupt will be raised.
+44 ;; 1 ;; Can I trigger an interrupt by hand for a test? ;; By setting a bit here, an interrupt will be triggered on the selected line(s).
+55 ;; 1 ;; Where does the core start, and can I change it? ;; This register holds the boot address.

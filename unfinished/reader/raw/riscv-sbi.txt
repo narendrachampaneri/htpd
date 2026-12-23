@@ -1,0 +1,29 @@
+22 ;; 1 ;; Why can I not count on the very first calls being there any more? ;; the legacy extension, which is now an optional extension
+24 ;; 2 ;; What does SEE stand for? ;; SEE | Supervisor Execution Environment
+27 ;; 1 ;; Who checks that the kernel may really touch the buffer it hands to the firmware? ;; The SBI implementation MUST check that the supervisor-mode software is allowed to access the specified physical memory range
+29 ;; 1 ;; How are major and minor number packed into the returned version? ;; encoded in the low 24 bits, with the major number encoded in the next 7 bits
+36 ;; 2 ;; Which function number do I use to ask whether an extension is there? ;; sbi_probe_extension | 0.2 | 3 | 0x10
+38 ;; 1 ;; Which registers survive one of the old-style calls? ;; All registers except a0 must be preserved across an SBI call by the callee.
+42 ;; 1 ;; What can the kernel do itself instead of asking the firmware to clear a software interrupt? ;; S-mode code can clear sip.SSIP CSR bit directly
+45 ;; 1 ;; How do I flush the TLB of other cores completely with the old call? ;; The remote fence operation applies to the entire address space if either:
+47 ;; 1 ;; Does the old power-off call ever come back? ;; This SBI call doesn’t return irrespective whether it succeeds or fails.
+52 ;; 1 ;; Which old calls does the newer way of kicking another core replace? ;; This extension replaces the legacy extension (EID #0x04).
+63 ;; 2 ;; Which function ID makes the other cores run FENCE.I? ;; sbi_remote_fence_i | 0.2 | 0 | 0x52464E43
+65 ;; 2 ;; What is in a0 when a second core arrives in the kernel? ;; a0 | hartid
+65 ;; 1 ;; Is paging on when a freshly started core runs its first instruction? ;; the hart will start execution in supervisor-mode with the MMU off
+68 ;; 1 ;; How does a core that was put into a low power state wake up? ;; when it receives an interrupt or platform specific hardware event
+71 ;; 2 ;; Which value do I pass for a warm reboot? ;; 0x00000002 | Warm reboot
+71 ;; 1 ;; What does the machine reset call return when it works? ;; This is a synchronous call and does not return if it succeeds.
+74 ;; 2 ;; What is the event code for mispredicted branches? ;; SBI_PMU_HW_BRANCH_MISSES | 6
+74 ;; 2 ;; Which event counts misses in the cache? ;; SBI_PMU_HW_CACHE_MISSES | 4 | Event for cache miss
+77 ;; 2 ;; Can I count how often a misaligned load was trapped? ;; SBI_PMU_FW_MISALIGNED_LOAD | 0 | Misaligned load trap event
+83 ;; 1 ;; Do I get all 64 bits of a firmware counter on a 32-bit system? ;; the sbiret.value will only contain the lower 32 bits of the current firmware counter value
+88 ;; 1 ;; How do I print a whole string through the firmware? ;; Write bytes to the debug console from input memory.
+90 ;; 1 ;; Does printing one character wait until it is out? ;; This is a blocking SBI call and it will only return after writing the specified byte to the debug console.
+93 ;; 1 ;; In which state are the cores when the whole system wakes up again? ;; resuming from the STOPPED state
+97 ;; 2 ;; I read a performance control register and get SBI_ERR_DENIED. Why? ;; SBI_ERR_DENIED | cppc_reg_id is a write-only register.
+99 ;; 2 ;; Which error do I get when I write to a read-only CPPC register? ;; SBI_ERR_DENIED | cppc_reg_id is a read-only register.
+102 ;; 1 ;; How does a guest hypervisor mark a CSR as changed? ;; defines the scratch space offset range 0x0F80 - 0x0FFF (128 bytes) as nested CSR dirty bitmap
+109 ;; 1 ;; How do I sync all nested fence entries at once? ;; If entry_index is all-ones bitwise then all nested HFENCE entries are synchronized
+112 ;; 1 ;; What is the time called that a guest CPU could have run but was not allowed to? ;; The time a virtual hart was ready, but had to wait, is called "stolen time"
+65,68 ;; 3 ;; How do I bring up a second core, and how do I send it to sleep later? ;; Request the SBI implementation to start executing the target hart in supervisor-mode @@ Request the SBI implementation to put the calling hart in a platform specific suspend

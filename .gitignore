@@ -16,6 +16,7 @@
 /dbg/*
 !/dbg/*.cpp
 !/ext/
+!/unfinished/
 !/data/
 /data/*
 !/data/net-*.cpp

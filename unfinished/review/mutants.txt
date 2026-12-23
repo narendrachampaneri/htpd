@@ -1,0 +1,22 @@
+SURVIVES private-use codes count as a code | 0 
+SURVIVES 0x7F-0x9F count as a code | 0 
+SURVIVES no limit of the size of a drawing | 0 
+SURVIVES ink of the neighbours is seen | 0 
+SURVIVES faint ink counts | 0 
+SURVIVES a picture that does not fit is used | 0 
+caught   no 20 characters rule | 2 FAIL reader_changes_nothing_in_a_font_of_text
+SURVIVES 10 characters are enough | 0 
+SURVIVES hidden characters are read | 0 
+SURVIVES invisible characters are read | 0 
+SURVIVES surrogates are read | 0 
+SURVIVES generated characters are read | 0 
+caught   hyphens are read | 2 FAIL reader_reads_a_sign_only_where_it_sees_all_of_it
+caught   rotated text is read | 1 FAIL reader_changes_no_sign_that_has_a_text_of_its_own_or_is_left_out
+SURVIVES the matrix of the page instead of the object | 0 
+SURVIVES no minus for a negative font size | 0 
+SURVIVES seen: key without the box | 0 
+SURVIVES fonts by name without the tag of the subset | 0 
+caught   all fonts are one | 5 FAIL reader_reads_signs_that_the_pdf_stores_wrongly
+caught   codes counted by name, not by font | 6 FAIL reader_reads_signs_that_the_pdf_stores_wrongly
+SURVIVES letters: S 5 not alike | 0 
+SURVIVES Z 2 not alike | 0 
