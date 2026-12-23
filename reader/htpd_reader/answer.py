@@ -19,7 +19,7 @@ from typing import Any
 
 from .ask import Asker, Result
 from .bundle import Block, Node
-from .tokens import STOPWORDS, technical_tokens
+from .tokens import question_words, technical_tokens
 
 NOT_FOUND = "Not found in this file."
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'])")
@@ -132,7 +132,7 @@ def answer(asker: Asker, question: str, sections: int = 5, lines: int = 5) -> An
         return Answer(question, False, reason=r.retrieval.reason, result=r)
     idf = asker.retriever.word_index.idf
     top_idf = max(idf.values(), default=1.0)
-    terms = {t: idf.get(t, top_idf) for t in dict.fromkeys(technical_tokens(question)) if t not in STOPWORDS}
+    terms = {t: idf.get(t, top_idf) for t in dict.fromkeys(question_words(question))}
     if not terms:
         return Answer(question, False, reason="the question has no words to look for", result=r)
     candidates: list[Line] = []

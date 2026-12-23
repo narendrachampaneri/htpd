@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .bundle import Block, Bundle, Node
-from .tokens import STOPWORDS, count_tokens, technical_tokens
+from .tokens import count_tokens, question_words, technical_tokens
 
 # Most tokens of text per answer, and most sections. Chosen on the tuning split
 # (RISC-V privileged manual and Arm ELF manual, 97 answerable questions): the
@@ -69,7 +69,7 @@ def overlap(question_terms: set[str], text: str) -> int:
 
 def best_block(node: Node, question: str) -> Block | None:
     """The block of a section that shares the most words with the question."""
-    q = {t for t in technical_tokens(question) if t not in STOPWORDS}
+    q = set(question_words(question))
     best, best_n = None, -1
     for b in node.blocks:
         n = overlap(q, b.text)
@@ -123,7 +123,7 @@ def pack(bundle: Bundle, question: str, nodes: list[Node], budget: int = DEFAULT
         return result
     header = HEADER.format(title=bundle.title, source=bundle.source_file)
     used = count_tokens(header)
-    q = {t for t in technical_tokens(question) if t not in STOPWORDS}
+    q = set(question_words(question))
     parts: list[str] = [header, ""]
     for node in nodes[:max_sections]:
         left = budget - used

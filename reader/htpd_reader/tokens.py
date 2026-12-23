@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import Callable
 
 _PLAIN = re.compile(r"\w+", re.UNICODE)
 _TECH = re.compile(
@@ -84,6 +85,19 @@ def technical_tokens(text: str, drop_stopwords: bool = False) -> list[str]:
     for m in _HYPHENATED.finditer(text):
         out.append((m.group(1) + m.group(2)).lower())
     return out
+
+
+_CAPITALS = re.compile(r"\b[A-Z]{2,}\b")
+
+
+def question_words(question: str, tokens: Callable[[str], list[str]] = technical_tokens) -> list[str]:
+    """The tokens of a question that say what it is about, in their order.
+
+    Words that only phrase a question ("what", "is", "the") would bring up the
+    sections that use them most. Written in capitals they are names: the CAN
+    bus, the OR instruction."""
+    names = {w.lower() for w in _CAPITALS.findall(question)}
+    return [t for t in tokens(question) if t not in STOPWORDS or t in names]
 
 
 def count_tokens(text: str) -> int:

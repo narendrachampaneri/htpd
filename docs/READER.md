@@ -48,7 +48,8 @@ question
      section, with a tokenizer that keeps technical words whole: register
      and field names (`dmcontrol`, `__arm_sme_state`), hex numbers
      (`0x7a1`), section numbers (`3.14.2`), and raised numbers as typed
-     (`2^31` finds `2³¹`);
+     (`2^31` finds `2³¹`). Words that only phrase a question ("what", "is",
+     "the") are not searched, except in capitals: `CAN` and `OR` are names;
    * **tree** - BM25 over the path of titles of each section (chapter >
      section > subsection), at a hundredth of the weight of the words: it
      only decides between sections the words rank alike.

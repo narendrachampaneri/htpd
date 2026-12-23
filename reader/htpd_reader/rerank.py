@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from .bundle import Node
-from .tokens import STOPWORDS, technical_tokens
+from .tokens import question_words, technical_tokens
 
 WEIGHTS = Path(__file__).resolve().parent / "rerank.json"
 
@@ -74,14 +74,14 @@ class Features:
         r = self.r
         idf = r.word_index.idf
         top_idf = max(idf.values(), default=1.0)
-        q_tokens = [t for t in dict.fromkeys(r.tokens(question)) if t not in STOPWORDS]
+        q_seq = question_words(question, r.tokens)
+        q_tokens = list(dict.fromkeys(q_seq))
         weights = {t: idf.get(t, top_idf) for t in q_tokens}
         total = sum(weights.values()) or 1.0
-        q_seq = [t for t in r.tokens(question) if t not in STOPWORDS]
         pairs = {(a, b) for a, b in zip(q_seq, q_seq[1:])}
         terms = {w.lower() for term in specific_terms(question) for w in technical_tokens(term)}
         named = {m.group(1).lower() for m in _SECTION_REF.finditer(question)}
-        bm25 = r.word_index.scores(r.tokens(question))
+        bm25 = r.word_index.scores(r.search_words(question))
         best_bm25 = max((bm25.get(self.index.get(c.node.id, -1), 0.0) for c in candidates), default=0.0) or 1.0
         out = []
         for rank, c in enumerate(candidates, 1):
