@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -127,6 +128,10 @@ struct Rule {
     bool horizontal() const { return y0 == y1; }
 };
 
+// Signs read from their shape, because the PDF gives them the code of another character or none (signs.hpp):
+// {the character that the PDF says, 0 when it has no code for it; the sign} -> how often.
+using SignChanges = std::map<std::pair<char32_t, char32_t>, std::size_t>;
+
 struct PageText {
     int index = 0;                       // 0-based page index
     float width = 0, height = 0;         // display size in points
@@ -136,6 +141,8 @@ struct PageText {
     std::size_t skipped_hidden = 0;      // glyphs dropped: cut away with a cropped picture
     int turned = 0;                      // quarter turns applied so that the main text is upright
     std::size_t unmapped = 0;            // glyphs without a Unicode mapping
+    SignChanges signs;                   // signs read from their shape
+    std::size_t unread = 0;              // characters dropped: seen on the page, but without a code, and not read
     std::vector<PageLink> links;         // jumps to other places of the document
     std::vector<Box> images;             // picture objects (photos, scans, pictures of text)
     std::vector<std::uint64_t> image_keys;   // for each picture: a hash of its data (the same picture, the same key)

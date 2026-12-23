@@ -37,6 +37,7 @@
 #include "htpd/png.hpp"
 #include "htpd/sections.hpp"
 #include "htpd/sha256.hpp"
+#include "htpd/signs.hpp"
 #include "htpd/structure.hpp"
 #include "htpd/styles.hpp"
 #include "htpd/tables.hpp"
@@ -3915,6 +3916,177 @@ TEST(reader_keeps_the_space_behind_a_letter_that_leans_over_it) {
           std::vector<std::string>({"of study", "\u0915\u0916\u0917\u0918\u091A\u091B\u091C", "Jo\u00B4zef", "gfz"}));
 }
 
+TEST(signs_a_sign_is_written_only_when_the_picture_is_certain) {
+    // Said to be a "6", and it shows a plus-minus sign.
+    CHECK(signs::judge({{U'\u00B1', 0.81f}, {U'\u2021', 0.18f}, {U'6', 0.01f}}, U'6').sign == U'\u00B1');
+    CHECK(signs::judge({{U'\u00B1', 0.79f}, {U'\u2021', 0.20f}, {U'6', 0.01f}}, U'6').sign == 0);
+    CHECK(signs::judge({{U'\u00B1', 0.90f}, {U'6', 0.10f}}, U'6').sign == 0);   // it can still be a 6
+    // Without a code there is nothing to doubt: a little less is enough.
+    CHECK(signs::judge({{U'\u00B1', 0.61f}, {U'\u2021', 0.39f}}, 0).sign == U'\u00B1');
+    CHECK(signs::judge({{U'\u00B1', 0.59f}, {U'\u2021', 0.41f}}, 0).sign == 0);
+    // Only signs are written, no letters and nothing that the network does not know.
+    CHECK(signs::judge({{U'a', 0.99f}, {U'6', 0.01f}}, U'6').sign == 0);
+    CHECK(signs::judge({{0, 0.99f}, {U'6', 0.01f}}, U'6').sign == 0);
+    // A character that the network has never seen: the PDF is believed.
+    CHECK(signs::judge({{U'\u00B1', 0.99f}, {U'6', 0.01f}}, U'\u20B9').sign == 0);
+}
+
+TEST(signs_characters_that_look_alike_are_never_taken_for_each_other) {
+    CHECK(signs::judge({{U'\u2212', 0.97f}, {U'-', 0.03f}}, U'-').sign == 0);
+    CHECK(signs::judge({{U'\u00D7', 0.99f}, {U'x', 0.01f}}, U'x').sign == 0);
+    CHECK(signs::judge({{U'\u03C4', 0.99f}, {U't', 0.01f}}, U't').sign == 0);
+    // One code for characters that are drawn the same: a micro sign is a mu, a dot of mathematics a middle dot.
+    CHECK(signs::judge({{U'\u03BC', 0.99f}, {U'\u00B7', 0.01f}}, U'\u00B5').sign == 0);
+    CHECK(signs::judge({{U'\u03BC', 0.01f}, {U'\u00B7', 0.99f}}, U'\u22C5').sign == 0);
+    CHECK(signs::judge({{U'\u03BC', 0.01f}, {U'\u00B1', 0.99f}}, U'\u00B5').sign == U'\u00B1');
+}
+
+TEST(signs_a_dash_or_a_prime_need_not_be_told_from_its_family) {
+    // "59-UTR" is 5'-UTR: a prime for certain, or an apostrophe.
+    CHECK(signs::judge({{U'\u2019', 0.46f}, {U'\u2032', 0.40f}, {U'\'', 0.13f}, {U'9', 0.01f}}, U'9').sign == U'\u2032');
+    CHECK(signs::judge({{U'\u2212', 0.65f}, {U'\u2014', 0.28f}, {U'-', 0.06f}, {U'e', 0.01f}}, U'e').sign == U'\u2212');
+    // The sign itself must have a good part of it.
+    CHECK(signs::judge({{U'\u2019', 0.79f}, {U'\u2032', 0.20f}, {U'9', 0.01f}}, U'9').sign == 0);
+}
+
+TEST(signs_a_greek_letter_on_the_key_of_the_font_symbol_needs_less) {
+    // Such codes come from the font Symbol: it has a delta where other fonts have a "d", a nu for "n" (it looks like
+    // a "v"), a kappa for "k".
+    CHECK(signs::judge({{U'\u03B4', 0.29f}, {U'\u00F4', 0.40f}, {U'\u00F2', 0.30f}, {U'd', 0.01f}}, U'd').sign == U'\u03B4');
+    CHECK(signs::judge({{U'v', 0.88f}, {U'\u03C5', 0.11f}, {U'n', 0.01f}}, U'n').sign == U'\u03BD');
+    CHECK(signs::judge({{U'\u03BA', 0.93f}, {U'x', 0.06f}, {U'k', 0.01f}}, U'k').sign == U'\u03BA');
+    CHECK(signs::judge({{U'\u03B4', 0.24f}, {U'\u00F4', 0.45f}, {U'\u00F2', 0.30f}, {U'd', 0.01f}}, U'd').sign == 0);
+    CHECK(signs::judge({{U'\u03B4', 0.40f}, {U'\u00F4', 0.57f}, {U'd', 0.03f}}, U'd').sign == 0);   // it can be a "d"
+    CHECK(signs::judge({{U'\u03B4', 0.29f}, {U'\u00F4', 0.70f}, {U'8', 0.01f}}, U'8').sign == 0);
+}
+
+TEST(signs_a_small_capital_is_the_letter_that_the_pdf_says) {
+    // In small capitals an "e" is drawn as a small "E", which looks like an epsilon.
+    const signs::Reading e = signs::judge({{U'E', 0.60f}, {U'\u03B5', 0.39f}, {U'e', 0.01f}}, U'e');
+    CHECK(e.sign == 0);
+    CHECK(e.letter);
+}
+
+TEST(signs_a_letter_that_is_what_the_pdf_says_is_told) {
+    CHECK(signs::judge({{U'g', 0.51f}, {U'9', 0.49f}}, U'g').letter);
+    CHECK(!signs::judge({{U'g', 0.20f}, {U'q', 0.80f}}, U'g').letter);
+    // One that a sign looks like proves nothing: a circle is an "o" or a degree sign.
+    CHECK(!signs::judge({{U'o', 0.99f}, {U'g', 0.01f}}, U'o').letter);
+    // Without a code: any clear letter.
+    CHECK(signs::judge({{U'g', 0.51f}, {U'\u00B1', 0.49f}}, 0).letter);
+    CHECK(!signs::judge({{U'o', 0.99f}, {U'g', 0.01f}}, 0).letter);
+    CHECK(!signs::judge({{U'g', 0.49f}, {U'q', 0.26f}, {U'\u00B1', 0.25f}}, 0).letter);
+}
+
+TEST(signs_the_network_knows_every_sign_that_may_be_written) {
+    const signs::Likely likely = signs::look(signs::Picture{});
+    float sum = 0;
+    for (const auto& [character, p] : likely) sum += p;
+    CHECK(std::fabs(sum - 1.0f) < 1e-4f);
+    for (const char32_t sign : signs::kSigns) {
+        CHECK(std::ranges::any_of(likely, [&](const auto& l) { return l.first == sign; }));
+    }
+}
+
+TEST(reader_reads_signs_that_the_pdf_stores_wrongly) {
+    // A plus-minus sign as "6", a mu as "m", a minus sign as "2", a degree sign without a code; "less or equal" and
+    // "greater or equal" under the same broken code: each is read from its shape. A 6, 2 or m of the text stays.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(0);
+    REQUIRE(page.has_value());
+    const std::vector<std::string> lines = texts(build_lines(*page));
+    REQUIRE(lines.size() == 4);
+    CHECK_EQ(lines[0], "5.0 \u00B1 0.3 \u03BCm at 20 \u00B0C");
+    CHECK_EQ(lines[1], "p \u2264 0.05, q \u2265 0.1, from \u22128 to 26 m");
+    const SignChanges changes{{{U'6', U'\u00B1'}, 1}, {{U'm', U'\u03BC'}, 1}, {{U'2', U'\u2212'}, 1},
+                              {{U'\0', U'\u00B0'}, 1}, {{U'\0', U'\u2264'}, 1}, {{U'\0', U'\u2265'}, 1}};
+    CHECK(page->signs == changes);
+}
+
+TEST(reader_changes_nothing_in_a_font_of_text) {
+    // A plus-minus sign that the PDF calls "6" stays where its font has a digit that is right, also on a page that
+    // does not show that digit; Greek letters that it calls Latin ones stay where the page shows 20 of them.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto first = doc->read_page(0), second = doc->read_page(1), third = doc->read_page(2);
+    REQUIRE(first.has_value() && second.has_value() && third.has_value());
+    CHECK_EQ(texts(build_lines(*first)).at(2), "67");
+    CHECK_EQ(texts(build_lines(*second)).at(0), "abcdefghiklmnopqrstu");
+    CHECK_EQ(texts(build_lines(*third)).at(0), "6");
+}
+
+TEST(reader_counts_characters_without_a_code_that_it_cannot_read) {
+    // The "k" of "week" has no code, and it is no sign. The space without a code shows nothing: it is not counted.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(0);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(3), "one wee later");
+    CHECK_EQ(page->unread, std::size_t{1});
+}
+
+TEST(reader_reads_a_sign_only_where_it_sees_all_of_it) {
+    // An equals sign from a font that says nothing about its characters, and a dash of two font sizes: no minus sign.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(3);
+    REQUIRE(page.has_value());
+    const std::vector<std::string> lines = texts(build_lines(*page));
+    REQUIRE(lines.size() == 6);
+    CHECK_EQ(lines[0], "a = b");
+    CHECK_EQ(lines[1], "c d");
+    CHECK_EQ(page->unmapped, std::size_t{0});   // the equals sign has its right code now
+    CHECK_EQ(page->unread, std::size_t{1});     // the dash; not the hyphen at the end of a line, which PDFium gives a code of its own
+    CHECK_EQ(lines[4], "for exam-");
+}
+
+TEST(reader_judges_each_sign_by_its_own_picture) {
+    // "Less or equal" and "greater or equal" of one font, both stored as "5" and equally large.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(3);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(2), "p \u2264 1, q \u2265 2");
+}
+
+TEST(reader_changes_no_sign_that_has_a_text_of_its_own_or_is_left_out) {
+    // A plus-minus sign for which the PDF gives the text "6" (/ActualText); another one in rotated text, which is not
+    // in the text of the page: neither is counted.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(3);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(3), "5 6");
+    CHECK(!page->signs.contains({U'6', U'\u00B1'}));
+    CHECK_EQ(page->skipped_rotated, std::size_t{1});
+}
+
+TEST(reader_gives_the_characters_of_a_page_with_their_pictures) {
+    // For the training of the network: what the PDF says, unchanged, with a picture for the first character of a kind
+    // and for each one without a code.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto characters = doc->drawn_characters(0);
+    REQUIRE(characters.has_value());
+    std::u32string codes;
+    std::string with_picture;
+    for (const DrawnCharacter& c : *characters) {
+        codes += c.code == 0 ? U'?' : c.code;
+        with_picture += c.picture.has_value() ? 'x' : '.';
+    }
+    CHECK(codes == U"5.060.3mmat20?Cp?0.05,q?0.1,from28to26m67onewee??later");
+    CHECK_EQ(with_picture.substr(0, 14), "xxxx..xxxxxx.x");
+    CHECK_EQ(with_picture.substr(codes.find(U"??"), 2), "x.");   // the "k", and a space: nothing to see
+    CHECK_EQ(characters->at(0).font, "Times-Roman");
+    CHECK_EQ(characters->at(3).font, "Symbol");
+    const auto plus_minus = signs::read(characters->at(3).picture.value_or(signs::Picture{}), U'6');
+    CHECK(plus_minus.sign == U'\u00B1');
+    const auto fourth = doc->drawn_characters(3);
+    REQUIRE(fourth.has_value());
+    CHECK(std::ranges::contains(*fourth, U'-', &DrawnCharacter::code));   // the hyphen at the end of a line
+}
+
 TEST(reader_gives_the_size_of_a_rotated_page_as_shown) {
     // lowlevel.pdf page 2 has /Rotate 90 on a portrait page: shown landscape.
     const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "lowlevel.pdf");
@@ -4134,6 +4306,22 @@ TEST(links_lead_from_section_to_section) {
     CHECK(sections[1].links.empty());
     REQUIRE(sections[2].links.size() == 1);
     CHECK_EQ(sections[2].links[0].target, std::size_t{0});
+}
+
+TEST(end_to_end_signs_read_from_their_shape_are_listed_in_the_notes) {
+    ConvertOptions options;
+    options.input = fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf";
+    options.output_dir = fresh_temp_dir("wrong_signs");
+    const auto report = convert(options);
+    REQUIRE(report.has_value());
+    CHECK_EQ(report->signs, std::size_t{7});
+    CHECK_EQ(report->unread, std::size_t{2});
+    const std::string document = read_file(options.output_dir / "document.md");
+    CHECK(document.contains("5.0 \u00B1 0.3 \u03BCm at 20 \u00B0C"));
+    CHECK(document.contains("* 7 signs were read from their shape, because the PDF gives them the code of another "
+                            "character or none: `2` as `\u2212` (1), `6` as `\u00B1` (1), `m` as `\u03BC` (1), "
+                            "without a code `=` (1), `\u00B0` (1), `\u2264` (1), `\u2265` (1).\n"));
+    CHECK(document.contains("* 2 characters have no code in the PDF and could not be read: they are missing in the text.\n"));
 }
 
 TEST(end_to_end_hidden_text_is_left_out_and_counted) {

@@ -394,6 +394,33 @@ place 1 931 to 2, pages in perfect order 14 of 36 to 35, paragraphs found whole 
 7 (details in `tests/bench/README.md`). The cost is not measurable and the gain is clear, so the step is on by default;
 `--order stored` is the way out.
 
+### Signs with a wrong code
+
+A person sees `5.0 ± 0.3 μm at 20 °C`; the PDF says `5.0 6 0.3 mm at 20 C`. Such PDFs are common in science: the
+publisher prints `±`, `μ`, `°`, `≤`, `−` and Greek letters with small fonts of their own, and the list that tells a
+program what their characters mean is wrong or missing. Every program that reads the codes gets the wrong value.
+
+HTPD looks at the drawn character (step 1a, `src/signs.cpp`). A small neural network, part of the program, says how
+likely the picture shows each of 257 characters. It needs no download, no graphics card and no internet. Fixed rules
+decide:
+
+* Only signs and Greek letters are written (`kSigns` in `include/htpd/signs.hpp`), never a Latin letter or a digit.
+* The sign must be at least 80 % likely, and the character that the PDF says, with all that look like it, at most 2 %.
+  Characters that look nearly the same (`x` and `×`, `v` and `ν`) are never changed into each other.
+* Where the PDF has no code, 60 % is enough: there is nothing right to lose.
+* A letter that is impossible and whose place in the font Symbol holds a Greek letter needs only 25 % for that one.
+* Nothing is changed in a font of text: one that shows 20 different characters on a page, or one letter or digit that
+  is what the PDF says and that no sign looks like.
+* Every change is judged by its own picture, and the conversion notes list all of them (FORMAT.md 7).
+
+Measured on the 165 scientific articles of `tests/bench/articles.list`: 84 % of the signs in the publishers' texts were
+in the files before this step, 98 % are with it. On 220 other articles, which the network never saw, 90 of 93 different
+signs with a wrong code are read right, 3 stay as they were, and none became a wrong sign.
+
+**Not done.** Letters and digits without a code are not guessed (a font whose text is all broken needs OCR); large
+brackets and roots of formulas that are drawn in pieces stay unread; a single wrong sign in a font of text stays as it is.
+How the network was trained, on what, and how to do it again: [`model/README.md`](../model/README.md).
+
 ## Build
 
 ### 1. Get PDFium
@@ -510,6 +537,7 @@ One PDF goes through seven steps. Each step is one small file.
 | Step | File | What happens |
 |---|---|---|
 | 1. Read | `src/pdf_reader_pdfium.cpp` | PDFium gives every character with its position, size and font, and the links of each page. Where the PDF says what glyphs mean (`/ActualText`, used for Gujarati, Hindi and other scripts whose letters are made of several glyphs), that text is taken, once. Page rotation is removed here, and a page whose text mainly runs sideways or upside down is turned, so all later steps see upright pages. This is the only file that knows PDFium. |
+| 1a. Signs | `src/signs.cpp`, `src/signs_net.cpp` | Signs whose code in the PDF is wrong or missing are read from what they look like, by a small network and strict rules. The pictures are cut out in `pdf_reader_pdfium.cpp`. See "Signs with a wrong code" above. |
 | 1b. OCR | `src/ocr.cpp` | Pages without a text layer and pictures without text of the PDF on them are drawn (by PDFium, in `pdf_reader_pdfium.cpp`) and read by the Tesseract program, several at a time, when it is installed. See "OCR" above. |
 | 1c. Figures | `src/figures.cpp`, `src/png.cpp` | The pictures and drawings of each page that are figures, with their caption; drawn by PDFium and packed as PNG (several at a time). See "Figures" above. |
 | 1d. Tags | `src/tags.cpp` | In a tagged PDF: the structure tree and the marked-content ID of every character (read in `pdf_reader_pdfium.cpp`) tell which characters are a heading, a table cell, a list item, a figure or page furniture. See "Tagged PDFs" above. |
@@ -694,7 +722,8 @@ honest about the rest.
   must have many shapes and little text; a small drawing without a caption
   is not stored. Charts and diagrams that are one picture are stored, but
   what they mean is only in the picture: an AI must look at it.
-* **Formulas** lose their form (fractions, indices, roots).
+* **Formulas** lose their form (fractions, indices, roots). Large brackets that a formula draws in pieces are left
+  out when they have no code (the notes count them).
 * **Reading order** is the order in which the PDF stores the text, which is
   right for almost all PDFs, also with two columns. Only a page that is
   clearly out of order is changed (see "Reading order"). A page with text

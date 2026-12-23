@@ -555,6 +555,29 @@ std::string conversion_notes(const BundleInfo& info) {
         md += std::format("* Skipped {} characters of hidden text (cut away with a cropped picture: nobody can see "
                           "it on the page).\n", info.skipped_hidden);
     }
+    if (!info.signs.empty()) {
+        std::size_t all = 0;
+        std::string wrong, without;
+        for (const auto& [change, times] : info.signs) {
+            all += times;
+            const auto code = [](char32_t c) {
+                std::string utf8;
+                text::append_utf8(utf8, c);
+                return code_span(utf8);
+            };
+            std::string& list = change.first == 0 ? without : wrong;
+            if (!list.empty()) list += ", ";
+            if (change.first != 0) list += std::format("{} as ", code(change.first));
+            list += std::format("{} ({})", code(change.second), times);
+        }
+        if (!without.empty()) without.insert(0, wrong.empty() ? "without a code " : ", without a code ");
+        md += std::format("* {} sign{} read from {} shape, because the PDF gives {} the code of another character or none: {}{}.\n",
+                          all, all == 1 ? " was" : "s were", all == 1 ? "its" : "their", all == 1 ? "it" : "them", wrong, without);
+    }
+    if (info.unread > 0) {
+        md += std::format("* {} character{} no code in the PDF and could not be read: {} missing in the text.\n", info.unread,
+                          info.unread == 1 ? " has" : "s have", info.unread == 1 ? "it is" : "they are");
+    }
     if (info.unmapped > 0) {
         md += std::format("* {} characters have no Unicode mapping in the PDF; some text may be "
                           "wrong.\n", info.unmapped);

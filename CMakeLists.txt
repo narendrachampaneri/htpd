@@ -78,6 +78,8 @@ add_library(htpd_core STATIC
   src/pdf_reader_pdfium.cpp
   src/sections.cpp
   src/sha256.cpp
+  src/signs.cpp
+  src/signs_net.cpp
   src/text.cpp)
 target_include_directories(htpd_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 # Only src/pdf_reader_pdfium.cpp uses PDFium; the HTPD headers do not show it.

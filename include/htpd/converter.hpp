@@ -69,6 +69,8 @@ struct ConvertReport {
     std::size_t skipped_rotated = 0;
     std::size_t skipped_hidden = 0;
     std::size_t unmapped = 0;
+    std::size_t signs = 0;               // signs read from their shape: the PDF gives them a wrong code or none
+    std::size_t unread = 0;              // characters without a code that could not be read
     std::size_t pages_without_text = 0;
     OcrReport ocr;
     std::size_t figures = 0;             // figures stored as pictures

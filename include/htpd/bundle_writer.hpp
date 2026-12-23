@@ -60,6 +60,8 @@ struct BundleInfo {
     std::size_t skipped_rotated = 0;
     std::size_t skipped_hidden = 0;
     std::size_t unmapped = 0;
+    SignChanges signs;                   // signs read from their shape
+    std::size_t unread = 0;              // characters without a code that could not be read
     std::size_t pages_without_text = 0;
     std::size_t links = 0;               // links from one section to another
     OcrReport ocr;

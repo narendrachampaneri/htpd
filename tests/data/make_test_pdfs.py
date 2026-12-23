@@ -500,6 +500,102 @@ def leaning_letters(path):
         b'/FirstChar 180 /LastChar 180 /Widths [30] >>'])
 
 
+def bars_font(glyphs):
+    """A TrueType font whose glyphs are made of bars: for each one its bars (left, bottom, right, top), in 1/1000 of
+    the font size. It says nothing about which characters they are."""
+    import struct
+    outlines, starts = b'', [0]
+    for bars in glyphs:
+        if bars:
+            left, bottom, right, top = zip(*bars)
+            corners = [corner for l, b, r, t in bars for corner in ((l, b), (l, t), (r, t), (r, b))]
+            outlines += struct.pack('>5h', len(bars), min(left), min(bottom), max(right), max(top))
+            outlines += b''.join(struct.pack('>H', 4 * k + 3) for k in range(len(bars))) + struct.pack('>H', 0)
+            outlines += b'\1' * len(corners)
+            for axis in (0, 1):   # each corner is stored as its distance from the one before it
+                places = [0] + [corner[axis] for corner in corners]
+                outlines += b''.join(struct.pack('>h', b - a) for a, b in zip(places, places[1:]))
+        starts.append(len(outlines))
+    n = len(glyphs)
+    tables = {
+        b'glyf': outlines,
+        b'head': struct.pack('>IIIIHHQQ4hHHhhh', 0x10000, 0, 0, 0x5F0F3CF5, 0, 1000, 0, 0, 0, 0, 1000, 1000, 0, 8, 2, 1, 0),
+        b'hhea': struct.pack('>I3hH11hH', 0x10000, 800, -200, 0, 1000, *[0] * 11, n),
+        b'hmtx': struct.pack('>HH', 1000, 0) * n,
+        b'loca': b''.join(struct.pack('>I', start) for start in starts),
+        b'maxp': struct.pack('>I14H', 0x10000, n, 64, 16, 0, 0, 1, *[0] * 8)}
+    head = struct.pack('>IHHHH', 0x10000, len(tables), 0, 0, 0)
+    body, at = b'', len(head) + 16 * len(tables)
+    for name, data in tables.items():
+        head += name + struct.pack('>III', 0, at + len(body), len(data))
+        body += data + b'\0' * (-len(data) % 4)
+    return head + body
+
+
+def wrong_signs(path):
+    """Signs that the PDF stores under the code of another character, or under none. They are drawn with the font
+    Symbol, which every PDF program has; the text around them is Times.
+
+    * Page 1, line 1: a plus-minus sign as "6", a mu as "m", a degree sign without a code.
+      Line 2: "less or equal" and "greater or equal", both under U+FFFD; a minus sign as "2". The 2, the 6 and the m
+      of the text are what they say.
+      Line 3: a plus-minus sign as "6", in a font that also has a digit 7 which is right: a font of text.
+      Line 4: the "k" of "week" without a code (not a sign: left out), and a space without a code.
+    * Page 2: Greek letters under Latin ones, 20 different ones: a font of text as well.
+    * Page 3: the plus-minus sign of line 3 again, alone.
+    * Page 4, line 1: an equals sign from a font that says nothing about its characters.
+      Line 2: a dash of two font sizes from the same font: longer than any sign.
+      Line 3: "less or equal" and "greater or equal", both as "5".
+      Line 4: a plus-minus sign as "6", for which the PDF gives the text "6" (/ActualText).
+      Lines 5 and 6: a word that is broken with a hyphen. Beside them a plus-minus sign as "6", turned by 90 degrees.
+    """
+    def stream(data):
+        return b'<< /Length %d >>\nstream\n' % len(data) + data + b'\nendstream'
+
+    def to_unicode(pairs):
+        chars = b' '.join(b'<%02X> <%04X>' % p for p in pairs)
+        return stream(b'/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapType 2 def '
+                      b'1 begincodespacerange <00> <FF> endcodespacerange %d beginbfchar ' % len(pairs) + chars +
+                      b' endbfchar endcmap end end')
+
+    def line(y, *parts):
+        return b'BT 72 %d Td ' % y + b' '.join(b'/%s 14 Tf (%s) Tj' % p for p in parts) + b' ET '
+
+    greek = b'abcdefghiklmnopqrstu'   # 20 letters
+    page_1 = line(700, (b'T', b'5.0 '), (b'S', b'\\261'), (b'T', b' 0.3 '), (b'S', b'm'), (b'T', b'm at 20 '), (b'S', b'\\260'),
+                (b'T', b'C')) + \
+        line(660, (b'T', b'p '), (b'S', b'\\243'), (b'T', b' 0.05, q '), (b'S', b'\\263'), (b'T', b' 0.1, from '), (b'S', b'-'),
+             (b'T', b'8 to 26 m')) + \
+        line(620, (b'D', b'\\2617')) + line(580, (b'T', b'one wee'), (b'K', b'k '), (b'T', b' later'))
+    page_4 = line(700, (b'T', b'a '), (b'B', b'\\000\\001'), (b'T', b' b')) + \
+        line(660, (b'T', b'c '), (b'B', b'\\000\\002'), (b'T', b' d')) + \
+        line(620, (b'T', b'p '), (b'F', b'\\243'), (b'T', b' 1, q '), (b'F', b'\\263'), (b'T', b' 2')) + \
+        line(580, (b'T', b'5 ')) + b'/Span << /ActualText (6) >> BDC ' + b'BT 90 580 Td /S 14 Tf (\\261) Tj ET EMC ' + \
+        line(540, (b'T', b'for exam-')) + line(524, (b'T', b'ple')) + b'BT 0 1 -1 0 300 540 Tm /S 14 Tf (\\261) Tj ET'
+    contents = [page_1, line(700, (b'G', greek)), line(700, (b'D', b'\\261')), page_4]
+    bars = bars_font([[], [(50, 200, 550, 260), (50, 400, 550, 460)], [(50, 300, 2050, 360)]])
+    raw_pdf(path, [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [4 0 R 5 0 R 6 0 R 7 0 R] /Count 4 >>',
+        b'<< /Font << /T 8 0 R /S 9 0 R /D 10 0 R /G 11 0 R /K 12 0 R /F 13 0 R /B 14 0 R >> >>'] + [
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents %d 0 R /Resources 3 0 R >>' % n
+        for n in (15, 16, 17, 18)] + [
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /%s >>' % f for f in (
+            b'Times-Roman', b'Symbol /ToUnicode 19 0 R', b'Times-Italic /Encoding /WinAnsiEncoding /ToUnicode 20 0 R',
+            b'Symbol /ToUnicode 21 0 R', b'Times-Bold /ToUnicode 22 0 R', b'Symbol /ToUnicode 23 0 R')] + [
+        b'<< /Type /Font /Subtype /Type0 /BaseFont /Bars /Encoding /Identity-H /DescendantFonts [<< /Type /Font '
+        b'/Subtype /CIDFontType2 /BaseFont /Bars /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> '
+        b'/CIDToGIDMap /Identity /W [1 [600 2100]] /FontDescriptor << /Type /FontDescriptor /FontName /Bars /Flags 4 '
+        b'/FontBBox [0 0 2100 1000] /Ascent 800 /Descent -200 /ItalicAngle 0 /CapHeight 700 /StemV 80 /FontFile2 24 0 R >> >>] >>'
+        ] + [stream(c) for c in contents] + [
+        to_unicode([(0xB1, 0x36), (0x6D, 0x6D), (0xB0, 0x01), (0xA3, 0xFFFD), (0xB3, 0xFFFD), (0x2D, 0x32)]),
+        to_unicode([(0xB1, 0x36), (0x37, 0x37)]),
+        to_unicode([(c, c) for c in greek]),
+        to_unicode([(0x6B, 0x02), (0x20, 0x03)]),
+        to_unicode([(0xA3, 0x35), (0xB3, 0x35)]),
+        b'<< /Length %d /Length1 %d >>\nstream\n' % (len(bars), len(bars)) + bars + b'\nendstream'])
+
+
 def ocr(path):
     """Text that is only in pictures: page 1 has text of its own and a picture
     of two lines of text; page 2 is a scanned page (one picture, no text);
@@ -1104,6 +1200,7 @@ if __name__ == '__main__':
     font_names(os.path.join(OUT, 'font_names.pdf'))
     hidden_text(os.path.join(OUT, 'hidden_text.pdf'))
     leaning_letters(os.path.join(OUT, 'leaning_letters.pdf'))
+    wrong_signs(os.path.join(OUT, 'wrong_signs.pdf'))
     sideways(os.path.join(OUT, 'sideways.pdf'))
     links(os.path.join(OUT, 'links.pdf'))
     ocr(os.path.join(OUT, 'ocr.pdf'))

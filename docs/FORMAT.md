@@ -167,7 +167,8 @@ The body of `document.md` has two parts:
   their roles (`heading 2: Arial Bold 12 pt, 84 lines`; one line for body
   text, each heading level, captions, table text, code, header/footer,
   footnotes), which header and footer lines were removed, how many rotated
-  and hidden characters were skipped, how many pages have no text, which
+  and hidden characters were skipped, which signs were read from their shape
+  (section 7, "Signs"), how many pages have no text, which
   pages were put into reading order (section 7, "Order"). These lines are for
   a person or an AI to read; no field of the format depends on them.
 
@@ -534,6 +535,16 @@ changes:
   are.
 * **Ligatures** are written as letters (`ﬁ` becomes `fi`). Soft hyphens and
   characters without width are dropped.
+* **Signs** that the PDF stores wrongly are read from their shape. Many
+  scientific PDFs print `±`, `°`, `μ`, `≤` or a Greek letter with a font of
+  its own and store it as another character or without a code: a person sees
+  `5.0 ± 0.3`, the PDF says `5.0 6 0.3`. The converter looks at the drawn
+  character. It writes a sign only when the shape shows it clearly and cannot
+  be the character that the PDF says. It never writes a letter of the Latin
+  alphabet or a digit in this way, and it changes nothing in a font that
+  also holds ordinary text. The notes list every change and how often it was
+  made: ``6` as `±` (194)`. A character without a code that is not certain is
+  left out, as nobody knows what to write; the notes give their number.
 * **Raised and lowered characters** stay in their line. A raised or
   lowered group of digits (with signs, brackets, or a raised n or i) is
   written in Unicode superscript or subscript characters, as it stands in

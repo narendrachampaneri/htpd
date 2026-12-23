@@ -179,6 +179,9 @@ int run_convert(Args& args) {
     if (r.order.pages > 0) {
         print(std::format("  reading order   {} pages not in the order the PDF stores them\n", r.order.pages));
     }
+    if (r.signs > 0) {
+        print(std::format("  signs           {} read from their shape: the PDF gives them a wrong code or none\n", r.signs));
+    }
     if (r.figures > 0) {
         print(std::format("  figures         {} stored as pictures ({})\n", r.figures, megabytes(r.figure_bytes)));
     }
@@ -195,6 +198,9 @@ int run_convert(Args& args) {
     print_furniture(r.furniture);
     print(std::format("  rotated characters      {}\n", r.skipped_rotated));
     print(std::format("  hidden characters       {}\n", r.skipped_hidden));
+    if (r.unread > 0) {
+        print(std::format("  characters not read     {} (they have no code in the PDF)\n", r.unread));
+    }
     if (r.unmapped > 0) {
         print(std::format("Warning: {} characters have no Unicode mapping; some text may be wrong.\n",
                           r.unmapped));

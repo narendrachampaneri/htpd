@@ -45,6 +45,8 @@ struct Analysis {
     std::size_t skipped_rotated = 0;
     std::size_t skipped_hidden = 0;
     std::size_t unmapped = 0;
+    SignChanges signs;                    // signs read from their shape
+    std::size_t unread = 0;               // characters without a code that could not be read
     std::size_t pages_without_text = 0;
     std::size_t table_gaps = 0;           // column gaps found from the strips rows leave free
     LatticeReport lattice;                // tables read from the rules drawn on the pages (tables.hpp)
@@ -236,6 +238,8 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
             a.skipped_rotated += page->skipped_rotated;
             a.skipped_hidden += page->skipped_hidden;
             a.unmapped += page->unmapped;
+            for (const auto& [change, times] : page->signs) a.signs[change] += times;
+            a.unread += page->unread;
             pages[index] = build_tagged_lines(*page, a.tags).lines;
             a.page_links[index] = std::move(page->links);
             if (options.tables == TableMode::Auto && page->rules.size() >= 4) page_rules[index] = std::move(page->rules);
@@ -579,6 +583,8 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     info.skipped_rotated = a.skipped_rotated;
     info.skipped_hidden = a.skipped_hidden;
     info.unmapped = a.unmapped;
+    info.signs = std::move(a.signs);
+    info.unread = a.unread;
     info.pages_without_text = a.pages_without_text;
     info.ocr = a.ocr;
     std::uintmax_t figure_bytes = 0;
@@ -619,6 +625,8 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     report.skipped_rotated = a.skipped_rotated;
     report.skipped_hidden = a.skipped_hidden;
     report.unmapped = a.unmapped;
+    for (const auto& [change, times] : info.signs) report.signs += times;
+    report.unread = a.unread;
     report.pages_without_text = a.pages_without_text;
     report.ocr = std::move(a.ocr);
     report.figures = figure_count;

@@ -7,12 +7,22 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "htpd/signs.hpp"
 #include "htpd/types.hpp"
 
 namespace htpd {
+
+// A character as the PDF stores it, and what it looks like (signs.hpp).
+struct DrawnCharacter {
+    std::string font;
+    char32_t code = 0;   // 0: the PDF has no code for it
+    std::array<int, 4> box{};
+    std::optional<signs::Picture> picture;   // only for the first one of its font, code and box, and without a code
+};
 
 class PdfDocument {
 public:
@@ -48,6 +58,10 @@ public:
     // Facts about the fonts seen so far, indexed by Glyph::font. Call it after
     // the pages have been read: fonts are measured while reading.
     std::vector<FontFacts> fonts() const;
+
+    // The characters of one page in the order of the PDF, without spaces. Only for the training of the network of
+    // signs.hpp (model/cut_signs.cpp).
+    Result<std::vector<DrawnCharacter>> drawn_characters(int index) const;
 
 private:
     struct Impl;

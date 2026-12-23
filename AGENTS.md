@@ -102,6 +102,7 @@ same for `eval/tests` and `model/tests`). Tests must not need the internet.
 | Step | File |
 |---|---|
 | 1. Read the PDF | `src/pdf_reader_pdfium.cpp` |
+| 1a. Signs with a wrong code or none, read from their shape (`src/signs_net.cpp` is made by `model/train_signs.py`) | `src/signs.cpp` |
 | 1b. OCR of scanned pages and pictures (runs the Tesseract program, when installed) | `src/ocr.cpp` |
 | 1c. Figures: find them, draw them, pack them as PNG | `src/figures.cpp`, `src/png.cpp` |
 | 2. Characters to lines | `src/layout.cpp` |
