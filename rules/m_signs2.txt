@@ -1,0 +1,3 @@
+letter without a code when unlikely	reading.letter = p > 0.5f	reading.letter = p > 0.005f
+no group for the claim	const char32_t known = stands_for(claimed);	const char32_t known = claimed;
+control	---- The rules.	---- Rules.

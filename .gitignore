@@ -1,0 +1,22 @@
+# Only small files of my own belong here. Documents, fonts and everything made from them stay on the computer.
+/*
+!/.gitignore
+!/README.md
+!/STATE.md
+!/plan.md
+!/scripts/
+!/ev/
+/ev/*
+!/ev/*.py
+!/rules/
+!/patches/
+!/lists/
+!/results/
+!/dbg/
+/dbg/*
+!/dbg/*.cpp
+!/ext/
+!/data/
+/data/*
+!/data/net-*.cpp
+__pycache__/

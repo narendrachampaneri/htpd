@@ -1,0 +1,4 @@
+articles.py	a single letter is a number	|[A-Z])\.|	|[A-Z])\.?|
+run_bench.py	the test part shows what was not found	if pdf.parent.name != "test":	if True:
+run_bench.py	any words make a title	is_on_page = subsequence if publisher.exists() else subsequence_run	is_on_page = subsequence
+run_bench.py	pictures are drawn for articles	extra + SET_ARGS.get(s, []))	extra)

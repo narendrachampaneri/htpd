@@ -1,0 +1,10 @@
+today {'lost unchecked': 874, 'claim unchecked': 2630, 'lost right': 2564, 'claim right': 4526, 'claim wrong': 25, 'lost wrong': 24}
+   new: []
+kappa, chi {'lost unchecked': 874, 'claim unchecked': 2630, 'lost right': 2564, 'claim right': 4552, 'claim wrong': 25, 'lost wrong': 24}
+   new: [('k→κ is κ right', 25), ('x→χ is χ right', 1)]
+dash, prime {'lost unchecked': 876, 'claim unchecked': 2640, 'lost right': 2564, 'claim right': 4652, 'claim wrong': 25, 'lost wrong': 24}
+   new: [('e→− is − right', 57), ('9→′ is ′ right', 43), ('k→κ is κ right', 25), ('e→− is ? unchecked', 6), ('2→− is ? unchecked', 2), ('9→′ is ? unchecked', 2), ('lost F0A2→′ is ? unchecked', 2), ('x→χ is χ right', 1)]
+keys .25 {'lost unchecked': 876, 'claim unchecked': 2676, 'lost right': 2564, 'claim right': 4687, 'claim wrong': 25, 'lost wrong': 24}
+   new: [('e→− is − right', 57), ('9→′ is ′ right', 43), ('d→δ is δ right', 33), ('k→κ is κ right', 25), ('a→α is ? unchecked', 22), ('n→ν is ? unchecked', 7), ('e→− is ? unchecked', 6), ('d→δ is ? unchecked', 3), ('g→γ is ? unchecked', 2), ('e→ε is ε right', 2), ('2→− is ? unchecked', 2), ('9→′ is ? unchecked', 2), ('lost F0A2→′ is ? unchecked', 2), ('G→Γ is ? unchecked', 2), ('x→χ is χ right', 1)]
+keys .15 {'lost unchecked': 876, 'claim unchecked': 2676, 'lost right': 2564, 'claim right': 4687, 'claim wrong': 25, 'lost wrong': 24}
+   new: [('e→− is − right', 57), ('9→′ is ′ right', 43), ('d→δ is δ right', 33), ('k→κ is κ right', 25), ('a→α is ? unchecked', 22), ('n→ν is ? unchecked', 7), ('e→− is ? unchecked', 6), ('d→δ is ? unchecked', 3), ('g→γ is ? unchecked', 2), ('e→ε is ε right', 2), ('2→− is ? unchecked', 2), ('9→′ is ? unchecked', 2), ('lost F0A2→′ is ? unchecked', 2), ('G→Γ is ? unchecked', 2), ('x→χ is χ right', 1)]

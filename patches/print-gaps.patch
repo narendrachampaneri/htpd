@@ -1,0 +1,27 @@
+--- a/src/pdf_reader_pdfium.cpp
++++ b/src/pdf_reader_pdfium.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdio>
+ #include <format>
+ #include <functional>
+ #include <memory>
+@@ -1060,7 +1061,15 @@
+                     to_display.apply(static_cast<float>(pr), static_cast<float>(pb), px, py);
+                     to_display.apply(static_cast<float>(nl), static_cast<float>(nb), nx, ny);
+                     const float size_here = out.glyphs.back().size;
+-                    if (x < px - 0.5f && std::fabs(ny - py) < size_here && nx - px < 0.2f * size_here) continue;
++                    if (x < px - 0.5f && std::fabs(ny - py) < size_here && nx - px < 0.2f * size_here) {
++                        double ox = 0, oy = 0; FPDFText_GetCharOrigin(tp, i + 1, &ox, &oy);
++                        float a = 0, b2 = 0; to_display.apply(static_cast<float>(ox), static_cast<float>(oy), a, b2);
++                        std::string before, after;
++                        for (int k = i - 1, n = 0; k >= 0 && n < 6; --k) { const unsigned c = FPDFText_GetUnicode(tp, k); if (c > 0x20) { std::string one; text::append_utf8(one, c); before = one + before; ++n; } }
++                        for (int k = i + 1, n = 0; k < count && n < 6; ++k) { const unsigned c = FPDFText_GetUnicode(tp, k); if (c > 0x20) { text::append_utf8(after, c); ++n; } }
++                        std::fprintf(stderr, "SPACE\t%.3f\t%.3f\t%.3f\t%.2f\t%.2f\t%s\t%s\n", static_cast<double>((a - x) / size_here), static_cast<double>((nx - px) / size_here), static_cast<double>((x - px) / size_here), static_cast<double>(size_here), static_cast<double>(FPDFText_GetFontSize(tp, i + 1)), before.c_str(), after.c_str());
++                        continue;
++                    }
+                 }
+             }
+             Glyph space;

@@ -1,0 +1,18 @@
+sure is less sure	kSure = 0.8f	kSure = 0.6f
+without a code is less sure	kSureWithoutCode = 0.6f	kSureWithoutCode = 0.3f
+without a code as sure as with one	kSureWithoutCode = 0.6f	kSureWithoutCode = 0.8f
+the claimed one may be possible	kImpossible = 0.02f	kImpossible = 0.3f
+look-alikes do not count	std::u32string as_said = alike(known);	std::u32string as_said(1, known);
+an unknown claim is not believed	return l.first == known; })) return reading;	return l.first == known; }) && claimed == 0) return reading;
+no Greek for keys of Symbol	kLikelyGreek = 0.25f	kLikelyGreek = 2.0f
+Greek with nearly nothing	kLikelyGreek = 0.25f	kLikelyGreek = 0.05f
+no kinds	if (kind.contains(sign)) certain = share(kind);	if (kind.contains(sign)) certain = best;
+no good part	kGoodPart = 0.3f	kGoodPart = 0.01f
+a letter is written	p > best && kSigns.contains(character)	p > best && character != 0
+letter when unlikely	reading.letter = as_claimed > 0.5f	reading.letter = as_claimed > 0.005f
+letter without a code when unlikely	reading.letter = p > 0.5f	reading.letter = p > 0.005f
+every letter is clear	return letter && alike(c).find_first_of(kSigns) == std::u32string::npos;	return letter;
+no group for the claim	const char32_t known = stands_for(claimed);	const char32_t known = claimed;
+no group for the Greek letter	stands = stands_for(greek);	stands = greek;
+control	---- The rules.	---- Rules.
+small capitals are not the letter	if (known >= U'a' && known <= U'z') as_said += known - U'a' + U'A';	;

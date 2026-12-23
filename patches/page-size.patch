@@ -1,0 +1,13 @@
+--- a/src/pdf_reader_pdfium.cpp
++++ b/src/pdf_reader_pdfium.cpp
+@@ -1098,10 +1098,6 @@
+     out.width = FPDF_GetPageWidthF(page.get());
+     out.height = FPDF_GetPageHeightF(page.get());
+     out.user_to_display = page_affine(page.get(), out.width, out.height);
+-    // The size above is the size before /Rotate; a quarter turn swaps it.
+-    if (std::fabs(out.user_to_display.a) < 0.5f && std::fabs(out.user_to_display.b) > 0.5f) {
+-        std::swap(out.width, out.height);
+-    }
+ 
+     // Picture objects, in display space as the page is drawn (before any turn
+     // of the text below): the places where OCR may find text.

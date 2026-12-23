@@ -1,0 +1,13 @@
+no bar after the number	if (rest.size() > 2 && rest[0] == '|' &&	if (false &&
+a second bar is a title too	 && !rest.substr(1).contains('|')	
+entries of the references are headings	    drop_reference_entries(numbered, lines);	
+a title at the start of the document counts	lines.subspan(lines.size() * 3 / 10)	lines.subspan(0)
+a long line can be the title	if (line.text.size() > 40) return false;	
+the number of the title is not skipped	title.erase(0, title.find_first_not_of("0123456789"));	
+numbers that go on are entries too	(number && is_successor(number->parts, first->number->parts))	false
+entries like 2.1 go too	 && c.number->parts.size() == 1;	;
+registers go too	 && !c.number->keyword	 
+a heading set like the title goes too	std::vector<std::int64_t> heading_styles = {style_key(lines[title])};	std::vector<std::int64_t> heading_styles;
+headings before the list are not looked at	if (c.line < title && emphasised(c)) heading_styles	if (false) heading_styles
+a heading in another style stays	emphasised(c) && std::ranges::contains(heading_styles, style_key(lines[c.line]))	emphasised(c)
+an entry in the style of a plain title stays	!(emphasised(c) && std::ranges::contains	!(std::ranges::contains

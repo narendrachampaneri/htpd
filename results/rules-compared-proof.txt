@@ -1,0 +1,10 @@
+today {'claim right': 647, 'lost right': 363, 'claim unchecked': 351, 'lost unchecked': 121, 'lost wrong': 7}
+   new: []
+kappa, chi {'claim right': 651, 'lost right': 363, 'claim unchecked': 351, 'lost unchecked': 121, 'lost wrong': 7}
+   new: [('k→κ is κ right', 4)]
+dash, prime {'claim right': 651, 'lost right': 363, 'claim unchecked': 351, 'lost unchecked': 121, 'lost wrong': 7}
+   new: [('k→κ is κ right', 4)]
+keys .25 {'claim right': 669, 'lost right': 363, 'claim unchecked': 351, 'lost unchecked': 121, 'lost wrong': 7}
+   new: [('d→δ is δ right', 17), ('k→κ is κ right', 4), ('e→ε is ε right', 1)]
+keys .15 {'claim right': 669, 'lost right': 363, 'claim unchecked': 351, 'lost unchecked': 121, 'lost wrong': 7}
+   new: [('d→δ is δ right', 17), ('k→κ is κ right', 4), ('e→ε is ε right', 1)]

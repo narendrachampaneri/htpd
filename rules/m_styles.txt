@@ -1,0 +1,1 @@
+a font name is cut inside a letter	while (cut > 0 && (static_cast<unsigned char>(name[cut]) & 0xC0) == 0x80) --cut;	

@@ -1,0 +1,5 @@
+articles.py	signs of figures count as found	s["art_signs_ok"] = (want_signs & have_signs).total()	s["art_signs_ok"] = have_signs.total()
+articles.py	extra signs are not counted	s["art_signs_extra"] = (have_signs - want_signs).total()	s["art_signs_extra"] = 0
+articles.py	no other code of a sign	text.translate(SAME)	text
+articles.py	no NFKC	unicodedata.normalize("NFKC", text.translate(SAME)) if c in SIGNS	text.translate(SAME) if c in SIGNS
+articles.py	missing signs are not listed	(want_signs - have_signs).most_common()	()

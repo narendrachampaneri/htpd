@@ -1,0 +1,10 @@
+crops are not looked at	if (box.x0 <= box.x1) area = common_part(area, box);	
+text of the page itself is judged too	if (FPDFPageObj_GetType(object) == FPDF_PAGEOBJ_FORM) find_crops	find_crops
+a form as large as the page is a crop too	> 0.75f *	> 75.0f *
+a page with only hidden text loses it	if (!page_shows_text) std::ranges::fill(hidden, false);	
+a line is not split where the crop changes	if (own != crop) {	if (false) {
+lines are not told apart	if (cp == U'\r' || cp == U'\n') end_piece(i);	
+the starting point is not looked at	seen |= !cut_away(display_box(left, bottom, right, top)) ||	seen |= !cut_away(display_box(left, bottom, right, top)) || false &&
+the place of a form is not looked at	const Affine inside = then(Affine{m.a, m.b, m.c, m.d, m.e, m.f}, to_display);	const Affine inside = to_display;
+the wrong size of a turned page	const Box whole = display_box(edges.left, edges.bottom, edges.right, edges.top);	const Box whole{0, 0, 595, 842};
+a partly visible line is dropped	if (has_text && !seen) std::fill	if (has_text) std::fill

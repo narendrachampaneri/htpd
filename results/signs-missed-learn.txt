@@ -1,0 +1,35 @@
+{'need': 609, 'done': 540}
+170 - − alike | PMC6411273.1:dvTir_symb −0.80 —0.12 -0.05 claim 0.970 ; PMC6949346.1:dvTir_symb −0.78 —0.13 -0.05 claim 0.964 ; PMC8035924.1:AdvPSSym −0.91 —0.07 -0.01 claim 0.996
+57 e – not sure | PMC6346372.1:dvPS44A44B −0.65 —0.28 -0.06 claim 0.000
+43 9 ′ other best | PMC8403770.1:AdvPS7DED ’0.46 ′0.40 '0.13 claim 0.000 ; PMC8403770.1:AdvPS7DA6 ’0.52 ′0.36 '0.12 claim 0.000 ; PMC9795038.1:AdvPS7DA6 ’0.52 ′0.36 '0.12 claim 0.000
+35 p ∗ not sure | PMC10433901.1:AdvPS7DC6 *0.33 other0.27 ÷0.11 claim 0.000 ; PMC9004796.2:AdvPS7DC6 *0.33 other0.27 ÷0.11 claim 0.000
+33 d δ not sure | PMC6346372.1:AdvP4721B4 δ0.38 ô0.31 ò0.27 claim 0.000 ; PMC9215113.1:94be8fa4.B δ0.29 60.26 ô0.19 claim 0.000
+25 k κ alike | PMC10591331.1:OT3f84ef53 κ0.93 x0.01 r0.01 claim 0.947 ; PMC11456522.1:OT3f84ef53 κ0.93 x0.01 r0.01 claim 0.947 ; PMC8256167.1:OT3f84ef53 κ0.93 x0.01 r0.01 claim 0.947
+18 lost − font of text | PMC10139775.1:AdvP4C4E74 −0.83 —0.08 -0.07
+18 d • not sure | PMC6287978.1:AdvPSMPi6 θ0.33 other0.22 •0.19 claim 0.000 ; PMC6547018.1:AdvPSMPi6 θ0.33 other0.22 •0.19 claim 0.000
+17 ′ ″ claim possible | PMC11203460.1:CMSY10 ′0.83 ı0.09 r0.04 claim 0.831 ; PMC10972510.1:CMSY10 ′0.83 ı0.09 r0.04 claim 0.831 ; PMC9825410.1:MTSYN29 ′0.91 r0.04 ·0.01 claim 0.915
+14 Ω Ω claim not known | PMC7700373.1:PazoMath Ω0.92 Q0.04 other0.03 claim 1.000 ; PMC8072751.1:PazoMath Ω0.92 Q0.04 other0.03 claim 1.000 ; PMC9788501.1:PazoMath Ω0.92 Q0.04 other0.03 claim 1.000
+13 lost ) other best | PMC10780604.1:CMEX10 .0.11 )0.08 ¸0.08 ; PMC7758998.1:MTEX ¸0.34 )0.20 (0.05
+13 lost ) not sure | PMC6918467.1:Pxex )0.24 ¸0.23 ,0.04 ; PMC7758998.1:MTEX )0.27 ¸0.16 ¿0.05
+13 lost ( not sure | PMC9506037.1:CMEX10 (0.58 °0.04 `0.03 ; PMC7758998.1:MTEX (0.59 `0.04 °0.03
+13 （ ( claim not known | PMC9520368.1:BCDEE+E-FZ (0.96 [0.02 {0.01 claim 1.000
+13 ） ) claim not known | PMC9520368.1:BCDEE+E-FZ )0.95 ⟩0.02 }0.01 claim 1.000
+11 P ∑ other best | PMC7758998.1:MTEX other0.33 ↓0.18 ¿0.17 claim 0.000
+10 lost ( other best | PMC11864168.1:ns-Regular ¸0.44 ,0.13 (0.09 ; PMC7758998.1:MTEX ¸0.48 ,0.13 (0.08
+6 2 ∈ font of text | PMC10139775.1:AdvP4C4E74 ∈0.94 other0.03 G0.02 claim 0.000
+6 lost ] other best | PMC8552517.1:nionMathEx |0.60 ]0.30 j0.02 ; PMC7758998.1:MTEX ,0.53 q0.12 .0.04 ; PMC8242994.1:nionMathEx |0.99 ]0.00 ¦0.00
+5 e ~ other best | PMC8409701.1:AdvP4C4E46 ¯0.80 ~0.10 ¨0.09 claim 0.000 ; PMC9719477.1:AdvP4C4E46 ¯0.80 ~0.10 ¨0.09 claim 0.000
+4 Ŵ Γ claim not known | PMC10901865.1:MTMI18 Γ0.97 other0.02 ~0.00 claim 1.000 ; PMC9825410.1:MTMI75 Γ0.97 other0.02 ~0.00 claim 1.000 ; PMC9825410.1:MTMI113 Γ0.97 other0.02 ~0.00 claim 1.000
+4 ＝ = claim not known | PMC9520368.1:BCDEE+E-HZ =1.00 other0.00 −0.00 claim 1.000
+3 lost ° not sure | PMC10946486.1:AdvP4C4E74 °0.57 o0.23 other0.05
+2 e ϵ claim possible | PMC6155666.1:ath-Italic ε0.86 e0.07 c0.03 claim 0.073
+2 e ε not sure | PMC6807510.1:AdvPSMP10 ε0.39 c0.18 t0.07 claim 0.001
+2 Z ∫ not sure | PMC7758998.1:MTEX ∫0.57 »0.05 _0.03 claim 0.001
+1 x χ alike | PMC10691290.1:AdvMathPi1 χ0.99 γ0.01 ×0.00 claim 0.991
+1 ʹ ′ claim not known | PMC11265883.1:wRomanPSMT ′0.47 ’0.31 '0.22 claim 1.000
+1 & ≈ not sure | PMC6949346.1:AdvPi1 ≈0.79 other0.17 ~0.01 claim 0.001
+1 ǫ ϵ claim not known | PMC7263278.1:RMTMIB ε0.99 €0.01 ∈0.00 claim 1.000
+1 • ∙ alike | PMC7528769.1:MTSYN •0.91 other0.04 °0.04 claim 0.907
+1 lost [ not sure | PMC9028025.1:CMEX10 (0.36 ↓0.20 ,0.19
+1 lost ν other best | PMC11299205.1:ath_Italic v0.95 υ0.04 other0.00
+1 # ] other best | PMC7758998.1:MTEX .0.38 _0.26 ζ0.16 claim 0.000

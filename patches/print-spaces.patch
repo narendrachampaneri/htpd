@@ -1,0 +1,25 @@
+--- a/src/pdf_reader_pdfium.cpp
++++ b/src/pdf_reader_pdfium.cpp
+@@ -6,6 +6,7 @@
+ #include "htpd/pdf_reader.hpp"
+ 
+ #include <algorithm>
++#include <cstdio>
+ #include <cmath>
+ #include <format>
+ #include <functional>
+@@ -1060,7 +1061,13 @@
+                     to_display.apply(static_cast<float>(pr), static_cast<float>(pb), px, py);
+                     to_display.apply(static_cast<float>(nl), static_cast<float>(nb), nx, ny);
+                     const float size_here = out.glyphs.back().size;
+-                    if (x < px - 0.5f && std::fabs(ny - py) < size_here && nx - px < 0.2f * size_here) continue;
++                    if (x < px - 0.5f && std::fabs(ny - py) < size_here && nx - px < 0.2f * size_here) {
++                        double ox = 0, oy = 0, pox = 0, poy = 0;
++                        FPDFText_GetCharOrigin(tp, i + 1, &ox, &oy); FPDFText_GetCharOrigin(tp, i - 1, &pox, &poy);
++                        float a = 0, b2 = 0, c2 = 0, d2 = 0; to_display.apply(static_cast<float>(ox), static_cast<float>(oy), a, b2); to_display.apply(static_cast<float>(pox), static_cast<float>(poy), c2, d2);
++                        std::fprintf(stderr, "SPACE\t%X\t%X\t%.3f\t%.3f\t%.3f\t%.3f\n", static_cast<unsigned>(FPDFText_GetUnicode(tp, i - 1)), static_cast<unsigned>(FPDFText_GetUnicode(tp, i + 1)), static_cast<double>((nx - px) / size_here), static_cast<double>((x - px) / size_here), static_cast<double>((a - c2) / size_here), static_cast<double>(size_here));
++                        continue;
++                    }
+                 }
+             }
+             Glyph space;

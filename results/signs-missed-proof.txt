@@ -1,0 +1,10 @@
+{'need': 135, 'done': 123}
+26 - − alike | PMC7676072.1:dvTir_symb −0.80 —0.12 -0.05 claim 0.970 ; PMC7676072.1:dvTir_symb −0.78 —0.13 -0.05 claim 0.964
+17 d δ not sure | PMC9059819.1:dvPS4721B4 δ0.51 ò0.30 ô0.15 claim 0.000 ; PMC9059819.1:dvPS4721B4 δ0.50 ò0.30 ô0.15 claim 0.000
+4 k κ alike | PMC10160627.1:OT3f84ef53 κ0.93 x0.01 r0.01 claim 0.946
+2 ’ ′ alike | PMC10953372.1:PI_chars_1 ’0.51 ′0.41 '0.07 claim 0.995
+2 P ∑ other best | PMC11482859.1:10-Regular other0.47 ¿0.15 Σ0.12 claim 0.000
+2 Ω Ω claim not known | PMC6082259.1:PazoMath Ω0.92 Q0.04 other0.03 claim 1.000 ; PMC8066787.1:PazoMath Ω0.92 Q0.04 other0.03 claim 1.000
+1 e ε not sure | PMC8566246.1:AdvPSMP10 ε0.39 c0.18 t0.07 claim 0.001
+1 √ ) claim possible | PMC8640954.1:MTSY `0.14 other0.11 »0.07 claim 0.033
+1 s ≠ not sure | PMC9059819.1:dvPS3FDD77 ≠0.63 other0.12 ÷0.08 claim 0.000

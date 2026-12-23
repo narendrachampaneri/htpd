@@ -1,0 +1,19 @@
+no limit of 20 characters	kCharactersOfText = 20	kCharactersOfText = 2000
+a font of text without a letter	c.font->text |= c.reading.letter;	;
+a font of text is not kept over the pages	if (used->font == nullptr) used->font = &fonts[font_name(pdf_font)];	if (used->font == nullptr) { used->font = &fonts[font_name(pdf_font)]; *used->font = {}; }
+hidden text counts	hidden[static_cast<std::size_t>(i)] || is_space_like(cp) || is_invisible(cp) ||	is_space_like(cp) || is_invisible(cp) ||
+a hyphen at the end of a line is no hyphen	FPDFText_IsGenerated(tp, i) == 1 || FPDFText_IsHyphen(tp, i) == 1) {	FPDFText_IsGenerated(tp, i) == 1) {
+rotated text is read	!FPDFText_GetMatrix(tp, c.i, &m) || is_rotated(m, to_display)) continue;	!FPDFText_GetMatrix(tp, c.i, &m)) continue;
+what shows nothing is counted	if (!look.seen) continue;	;
+a part of a sign is read	result.whole = result.seen && fits;	result.whole = result.seen;
+one picture for all of a code	sign = look.whole ? signs::read(look.picture, c.code).sign : U'\0';	;
+text fonts change	char32_t sign = c.font->text ? U'\0' : c.reading.sign;	char32_t sign = c.reading.sign;
+ActualText is changed	sign != signs.end() && !from_span)	sign != signs.end())
+a repaired sign is unmapped	== 1 && !from_shape) ++out.unmapped;	== 1) ++out.unmapped;
+neighbours in the picture	if (u < u0 - kNextTo || u > u1 + kNextTo) continue;	;
+private codes have a meaning	(cp >= 0xE000 && cp <= 0xF8FF) || 	
+U+FFFD has a meaning	(cp >= 0xFFF0 && cp <= 0xFFFF)	cp == 0xFFFF
+all dropped are counted	} else if (cp < 0x20 || cp == 0x7F || cp > 0xFFFD) {	} else if (cp != 0) {
+training: every picture	.second || c.code == 0) {	.second || true) {
+training: only the first without a code	.second || c.code == 0) {	.second) {
+control	// With the tag of the subset	// With the tag of a subset

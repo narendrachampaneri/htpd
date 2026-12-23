@@ -1,0 +1,16 @@
+cffi==2.1.1
+fonttools==4.69.1
+lxml==6.2.1
+numpy==2.5.5
+onnxruntime==1.32.0
+pdfminer.six==20260107
+pdfplumber==0.11.11
+pillow==13.0.0
+pymupdf==2.3
+pymupdf4llm==2.3
+pymupdf_layout==2.3
+PyYAML==6.0.5
+reportlab==5.2.0
+scikit-learn==1.10.0
+scipy==1.18.1
+tokenizers==1.0.0

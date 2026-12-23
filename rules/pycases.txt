@@ -1,0 +1,27 @@
+articles.py	a row of the file is used twice	for r in rows_with.get(cell, ()) if r not in used}	for r in rows_with.get(cell, ())}
+articles.py	short paragraphs count	>= 12:	>= 2:
+articles.py	a part of a paragraph is enough	< 0.85 * len(wanted):	< 0.4 * len(wanted):
+articles.py	made-up titles are judged	if not SYNTHETIC.match(title) and not PART.search(title))	)
+articles.py	parts cut by pages are judged	 and not PART.search(title))	)
+articles.py	numbers of titles matter	NUMBER.sub("", unicodedata.normalize("NFKC", title))	unicodedata.normalize("NFKC", title)
+articles.py	a single letter is a number	|[A-Z])\\.|	|[A-Z])\\.?|
+articles.py	marks matter in titles	if c.isalnum())	)
+articles.py	printed names are false	(*truth["titles"], *PRINTED)}	truth["titles"]}
+articles.py	a longer title is false	any(len(other) > 12 and (	any(False and (
+articles.py	tall cells are not counted	covered |= {(r + k	_ = {(r + k
+articles.py	wide cells are not counted	 + [""] * (wide - 1)	
+articles.py	formulas count as text	"disp-formula", "disp-formula-group", "inline-formula", "tex-math"}	"disp-formula"}
+articles.py	tables count as text	NOT_TEXT = {"table-wrap", 	NOT_TEXT = {
+articles.py	lists are not text	kind in ("sec", "list", "list-item",	kind in ("sec",
+articles.py	lines over the whole table count	if wanted.total() < 2:	if wanted.total() < 1:
+articles.py	a table with half of its cells is right	found >= 0.9 * cells	found >= 0.5 * cells
+articles.py	the form of a dash matters	re.sub(r"[\u2010-\u2015\u2212]", "-", cell)	cell
+articles.py	marks of wide cells matter	plain(cell)).lower()	cell).lower()
+articles.py	a wrong file is kept	if hashlib.sha256(data).hexdigest() != sha:	if False:
+articles.py	a missing file stops everything	except OSError as error:	except ValueError as error:
+articles.py	files are downloaded again	if path.exists() and hashlib	if False and hashlib
+run_bench.py	the test part shows what was not found	if pdf.parent.name != "test":	if True:
+run_bench.py	the order of pdftotext counts	no_measure = (*ORDER_KEYS, "toc_pdf"	no_measure = ("toc_pdf"
+run_bench.py	titles must stand in one piece	is_on_page = subsequence if publisher.exists() else subsequence_run	is_on_page = subsequence_run
+run_bench.py	any words make a title	is_on_page = subsequence if publisher.exists() else subsequence_run	is_on_page = subsequence
+run_bench.py	pictures are drawn for articles	extra + SET_ARGS.get(s, []))	extra)

@@ -1,0 +1,5 @@
+no rule for Indian scripts	text::is_indic(before) || is_accent(before)	is_accent(before)
+no rule for accents	|| is_accent(before) ||	||
+no rule for signs set back	 || nx < x;	;
+the rule is for everything	if (one_word && x	if (x
+control	leans over the gap.	leans over a gap.

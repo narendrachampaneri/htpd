@@ -1,0 +1,16 @@
+today            docs 324 | headings recall 0.813 (d1 0.80 d2 0.83 d3+ 0.79) false 0.141 of 5827 | paras whole 0.717 words 0.940 lost 0.002 | cells 0.788 of 65607 rows exact 0.583 of 11563; tables >=90% 0.479, not found 0.063 of 751
+2 rule fixes     docs 324 | headings recall 0.874 (d1 0.87 d2 0.90 d3+ 0.81) false 0.112 of 6055 | paras whole 0.717 words 0.940 lost 0.002 | cells 0.790 of 65607 rows exact 0.585 of 11563; tables >=90% 0.481, not found 0.064 of 751
+settings from 324 training articles: model threshold 0.55, judge (0.2, 0.7, 0.1)
+TRAINING articles (each unseen by its model) 324
+   rules only (today)   found 0.874  false 0.112 of 6055  F1 0.881  collapsed docs 18
+   tiny model only      found 0.830  false 0.133 of 5780  F1 0.848  collapsed docs 17
+   rules + judge        found 0.866  false 0.057 of 5317  F1 0.903  collapsed docs 18
+      F1 change, tiny model only minus rules: 95% range -0.055 .. -0.011
+      F1 change, rules + judge minus rules: 95% range +0.006 .. +0.039
+TEST articles 102
+   rules only (today)   found 0.860  false 0.119 of 1889  F1 0.871  collapsed docs 4
+   tiny model only      found 0.821  false 0.150 of 1776  F1 0.835  collapsed docs 3
+   rules + judge        found 0.846  false 0.055 of 1595  F1 0.893  collapsed docs 2
+      F1 change, tiny model only minus rules: 95% range -0.077 .. +0.003
+      F1 change, rules + judge minus rules: 95% range -0.000 .. +0.046
+43s

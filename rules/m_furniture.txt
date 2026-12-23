@@ -1,0 +1,4 @@
+one side of the pages does not count	 || one_side) &&	) &&
+both sides count as one side	[&](std::size_t p) { return p % 2 == side; }	[&](std::size_t) { return true; }
+two pages are enough for one side	kMinPagesOneSide = 4	kMinPagesOneSide = 2
+a few pages of a side are enough	kMinCoverageOneSide = 0.6	kMinCoverageOneSide = 0.2
