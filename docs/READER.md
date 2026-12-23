@@ -17,7 +17,7 @@ without any download. `docs/FORMAT.md` is the contract it reads.
 2. **Measured.** Every part of the reader shows in `eval/report.md` that it
    helps; a part that does not help is removed.
 3. **Light.** No GPU, no internet, no model download. The one learned part
-   (the re-ranker) is 5 small networks of 16 units in a JSON file.
+   (the re-ranker) is 5 networks of 2 hidden units in a JSON file.
 4. **Free and open.** Apache-2.0, like the rest of HTPD.
 5. **Test data stays apart.** Questions for testing and data for training
    come from different documents (section 4).
@@ -37,26 +37,31 @@ question
 
 1. **Read** (`bundle.py`, `check.py`): the folder form and the single-file
    form, exactly as FORMAT.md says - fields, blocks, page marks, the
-   backslash rule, the tree, the order, the links, the OCR pages. `check`
-   lists every problem of a file.
+   backslash rule, the tree, the order, the links, the OCR pages. In a table
+   a merged cell stands once, where it starts (FORMAT.md 4.6): the rows it
+   covers know its words, the names of the columns may take two rows, and a
+   page mark inside a joined table is no row. `check` lists every problem of
+   a file.
 2. **Retrieve** (`retriever.py`): two ranked lists merged by reciprocal
    rank fusion:
    * **words** - BM25 over the title (counted twice) and the text of each
      section, with a tokenizer that keeps technical words whole: register
      and field names (`dmcontrol`, `__arm_sme_state`), hex numbers
      (`0x7a1`), section numbers (`3.14.2`), and raised numbers as typed
-     (`2^31` finds `2³¹`);
+     (`2^31` finds `2³¹`). Words that only phrase a question ("what", "is",
+     "the") are not searched, except in capitals: `CAN` and `OR` are names;
    * **tree** - BM25 over the path of titles of each section (chapter >
      section > subsection), at a hundredth of the weight of the words: it
      only decides between sections the words rank alike.
 
    A section number in the question ("section 3.14.2") puts that section
    first.
-3. **Re-rank** (`rerank.py`, weights in `rerank.json`): 14 numbers a person
+3. **Re-rank** (`rerank.py`, weights in `rerank.json`): 19 numbers a person
    would look at - the ranks, how much of the question the section and its
-   best single line or table row hold, the specific terms and word pairs
-   of the question, the title, length and depth - go through 5 small
-   neural networks; their average orders the first 20 sections. Trained by
+   best single line or table row hold (word for word and by word stems), a
+   table cell that is just what is asked for, the specific terms and word
+   pairs of the question, the title, length and depth - go through 5 very
+   small neural networks; their average orders the first 20 sections. Trained by
    `model/train_reranker.py` on training documents only
    ([`model/README.md`](../model/README.md)). It never changes the "not
    found" rule, and a section the question names stays first.
@@ -72,8 +77,8 @@ question
    most 8 sections. A long section gives its best blocks. Text read by OCR
    is marked.
 6. **Answer** (`answer.py`): the few exact lines that answer the question
-   - a table row with its header row, a sentence, a code line, a figure -
-   each with its page and section.
+   - a table row with its header row and the merged cells above it, a
+   sentence, a code line, a figure - each with its page and section.
 
 Figures stand in the text as `![F12: caption]` lines; `htpd-read figure`
 writes the picture of one to a PNG file, and the MCP tool `figure` returns
@@ -96,7 +101,8 @@ how to use it.
   * test: RISC-V Debug Specification, Arm AAPCS64;
   * tuning: RISC-V privileged manual, Arm ELF manual (the "not found"
     threshold and every default of the reader are chosen here);
-  * training: RISC-V unprivileged manual (and documents in `private/`).
+  * training: RISC-V unprivileged manual, and the eleven manuals of
+    `model/docs.list`.
 * **Questions** (`eval/questions/*.jsonl`): a fact, a value from a table, an
   answer that needs two sections, and a question the document does not
   answer. A question is kept only when its answer stands in its section on

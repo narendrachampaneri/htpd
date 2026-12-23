@@ -8,23 +8,23 @@
     "aaelf64",
     "riscv-priv"
   ],
-  "when": "2026-12-22",
+  "when": "2026-12-23",
   "machine": "Linux x86_64, Python 3.13.18",
   "metrics": {
     "questions": 121,
     "answerable": 97,
     "not_in_document": 24,
-    "recall@1": 0.8762886597938144,
+    "recall@1": 0.9072164948453608,
     "recall@5": 0.979381443298969,
     "recall@10": 0.979381443298969,
-    "mrr": 0.9199154458310724,
-    "page_accuracy": 0.8041237113402062,
+    "mrr": 0.9377617318474616,
+    "page_accuracy": 0.845360824742268,
     "not_found_accuracy": 0.9583333333333334,
     "false_not_found": 0.0,
-    "answer_in_text": 0.9484536082474226,
-    "tokens_mean": 2343.371900826446,
-    "tokens_vs_whole": 0.061077785485535135,
-    "ms_per_question": 18.99356250413998,
+    "answer_in_text": 0.9587628865979382,
+    "tokens_mean": 2277.190082644628,
+    "tokens_vs_whole": 0.05790761836571972,
+    "ms_per_question": 28.279293181824396,
     "by_kind": {
       "1": {
         "n": 72,
@@ -43,11 +43,11 @@
   "misses": [
     {
       "id": "elf-001",
-      "rank": 16,
+      "rank": 13,
       "top": [
-        "sections/0016-2-2-references",
         "sections/0003-1-1-ilp32-beta",
-        "sections/0017-2-3-terms-and-abbreviations"
+        "sections/0016-2-2-references",
+        "sections/0005-1-3-keywords"
       ]
     },
     {
@@ -55,8 +55,8 @@
       "rank": 19,
       "top": [
         "sections/0128-10-4-1-addressing-and-memory-protection",
-        "sections/0183-18-5-1-guest-physical-address-translation",
-        "sections/0004-preface"
+        "sections/0006-1-1-risc-v-privileged-software-stack-terminology",
+        "sections/0191-chapter-19-risc-v-privileged-instruction-set-listings"
       ]
     }
   ]

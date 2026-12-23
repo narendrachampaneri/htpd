@@ -8,23 +8,23 @@
     "aapcs64",
     "riscv-debug"
   ],
-  "when": "2026-12-22",
+  "when": "2026-12-23",
   "machine": "Linux x86_64, Python 3.13.18",
   "metrics": {
     "questions": 133,
     "answerable": 111,
     "not_in_document": 22,
     "recall@1": 0.6576576576576577,
-    "recall@5": 0.8918918918918919,
-    "recall@10": 0.9279279279279279,
-    "mrr": 0.7567109317109317,
-    "page_accuracy": 0.6216216216216216,
+    "recall@5": 0.9279279279279279,
+    "recall@10": 0.972972972972973,
+    "mrr": 0.7709399621164327,
+    "page_accuracy": 0.6126126126126126,
     "not_found_accuracy": 0.9545454545454546,
     "false_not_found": 0.009009009009009009,
-    "answer_in_text": 0.8378378378378378,
-    "tokens_mean": 2462.9172932330825,
-    "tokens_vs_whole": 0.0598474308469677,
-    "ms_per_question": 7.459150263157528,
+    "answer_in_text": 0.8918918918918919,
+    "tokens_mean": 2440.503759398496,
+    "tokens_vs_whole": 0.059156623083559304,
+    "ms_per_question": 8.570123345833094,
     "by_kind": {
       "1": {
         "n": 66,
@@ -32,76 +32,58 @@
       },
       "2": {
         "n": 29,
-        "recall@5": 0.9310344827586207
+        "recall@5": 1.0
       },
       "3": {
         "n": 16,
-        "recall@5": 0.875
+        "recall@5": 1.0
       }
     }
   },
   "misses": [
     {
       "id": "aapcs-001",
-      "rank": 14,
+      "rank": 7,
       "top": [
-        "sections/0125-15-footnotes",
         "sections/0015-2-1-3-references",
-        "sections/0074-6-7-1-pstate-sm-interfaces"
+        "sections/0052-6-4-3-tpidr2-el0",
+        "sections/0011-2-about-this-document"
       ]
     },
     {
       "id": "aapcs-003",
-      "rank": null,
+      "rank": 9,
       "top": [
-        "sections/0027-5-6-scalable-vectors",
+        "sections/0118-12-appendix-support-for-scalable-vectors",
         "sections/0092-8-1-5-arm-get-current-vg",
-        "sections/0118-12-appendix-support-for-scalable-vectors"
+        "sections/0022-5-1-fundamental-data-types"
       ]
     },
     {
-      "id": "aapcs-005",
-      "rank": 12,
+      "id": "aapcs-004",
+      "rank": 6,
       "top": [
-        "sections/0047-6-2-sme-state",
-        "sections/0125-15-footnotes",
-        "sections/0094-8-1-7-arm-sme-save"
-      ]
-    },
-    {
-      "id": "aapcs-029",
-      "rank": 8,
-      "top": [
-        "sections/0024-5-3-half-precision-floating-point",
-        "sections/0017-3-scope",
-        "sections/0040-6-the-base-procedure-call-standard"
-      ]
-    },
-    {
-      "id": "aapcs-038",
-      "rank": 10,
-      "top": [
-        "sections/0024-5-3-half-precision-floating-point",
-        "sections/0082-7-1-half-precision-format-compatibility",
-        "sections/0036-5-10-5-homogeneous-aggregates"
+        "sections/0102-10-1-2-types-varying-by-data-model",
+        "sections/0040-6-the-base-procedure-call-standard",
+        "sections/0017-3-scope"
       ]
     },
     {
       "id": "debug-003",
-      "rank": null,
+      "rank": 7,
       "top": [
         "sections/0089-4-9-3-debug-scratch-register-0-dscratch0-at-0x7b2",
         "sections/0090-4-9-4-debug-scratch-register-1-dscratch1-at-0x7b3",
-        "sections/0106-5-7-1-trigger-select-tselect-at-0x7a0"
+        "sections/0108-5-7-3-trigger-data-2-tdata2-at-0x7a2"
       ]
     },
     {
-      "id": "debug-004",
-      "rank": 6,
+      "id": "debug-018",
+      "rank": 9,
       "top": [
-        "sections/0116-5-7-11-match-control-mcontrol-at-0x7a1",
-        "sections/0117-5-7-12-match-control-type-6-mcontrol6-at-0x7a1",
-        "sections/0106-5-7-1-trigger-select-tselect-at-0x7a0"
+        "sections/0156-b-2-8-1-using-system-bus-access",
+        "sections/0152-b-2-7-1-using-system-bus-access",
+        "sections/0102-5-5-4-address-matches"
       ]
     },
     {
@@ -109,8 +91,8 @@
       "rank": null,
       "top": [
         "sections/0086-4-9-core-debug-registers",
-        "sections/0106-5-7-1-trigger-select-tselect-at-0x7a0",
-        "sections/0081-4-5-1-step-bit-in-dcsr"
+        "sections/0081-4-5-1-step-bit-in-dcsr",
+        "sections/0115-5-7-10-machine-supervisor-context-mscontext-at-0x7aa"
       ]
     },
     {
@@ -124,29 +106,11 @@
     },
     {
       "id": "debug-033",
-      "rank": null,
+      "rank": 17,
       "top": [
-        "sections/0163-b-3-1-single-step",
         "sections/0025-3-3-selecting-harts",
-        "sections/0106-5-7-1-trigger-select-tselect-at-0x7a0"
-      ]
-    },
-    {
-      "id": "debug-055",
-      "rank": 11,
-      "top": [
-        "sections/0130-6-1-5-debug-module-interface-access-dmi-at-0x11",
-        "sections/0023-3-1-debug-module-interface-dmi",
-        "sections/0106-5-7-1-trigger-select-tselect-at-0x7a0"
-      ]
-    },
-    {
-      "id": "debug-059",
-      "rank": 6,
-      "top": [
-        "sections/0144-b-2-2-checking-for-halted-harts",
-        "sections/0020-1-5-supported-features",
-        "sections/0056-3-14-14-abstract-data-0-data0-at-0x04"
+        "sections/0163-b-3-1-single-step",
+        "sections/0096-5-3-priority"
       ]
     }
   ]

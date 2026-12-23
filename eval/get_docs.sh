@@ -3,6 +3,7 @@
 #
 #   eval/get_docs.sh                 download what is missing (needs the URLs in eval/docs.list)
 #   eval/get_docs.sh --from DIR      take <name>.pdf from DIR instead of downloading
+#   eval/get_docs.sh --list FILE     another list (model/docs.list: the training documents)
 #
 # Every PDF is checked against the SHA-256 in eval/docs.list, so every run and
 # every agent tests on the same files. A line with "-" as SHA-256 is not pinned
@@ -15,9 +16,14 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(dirname "$here")"
 from=""
-if [[ "${1:-}" == "--from" ]]; then
-  from="${2:?--from needs a folder}"
-fi
+list="$here/docs.list"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --from) from="${2:?--from needs a folder}"; shift 2 ;;
+    --list) list="${2:?--list needs a file}"; shift 2 ;;
+    *) echo "unknown option $1" >&2; exit 2 ;;
+  esac
+done
 
 mkdir -p "$here/docs" "$here/bundles"
 status=0
@@ -39,9 +45,9 @@ while read -r name split sha url _; do
   fi
   got="$(sha256sum "$pdf" | cut -d' ' -f1)"
   if [[ "$sha" == "-" ]]; then
-    echo "NOT PINNED $name: write $got into eval/docs.list"
+    echo "NOT PINNED $name: write $got into $list"
   elif [[ "$got" != "$sha" ]]; then
-    echo "WRONG FILE $name: SHA-256 is $got, eval/docs.list wants $sha" >&2
+    echo "WRONG FILE $name: SHA-256 is $got, $list wants $sha" >&2
     status=1
     continue
   fi
@@ -51,5 +57,5 @@ while read -r name split sha url _; do
   fi
   "$root/build/htpd" convert "$pdf" -o "$here/bundles/$name.htpd" --force >/dev/null
   (cd "$root" && PYTHONPATH=reader python3 -m htpd_reader check "eval/bundles/$name.htpd" --pdf "$pdf" | tail -1) || status=1
-done < "$here/docs.list"
+done < "$list"
 exit $status

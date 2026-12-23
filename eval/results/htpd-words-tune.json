@@ -8,23 +8,23 @@
     "aaelf64",
     "riscv-priv"
   ],
-  "when": "2026-12-22",
+  "when": "2026-12-23",
   "machine": "Linux x86_64, Python 3.13.18",
   "metrics": {
     "questions": 121,
     "answerable": 97,
     "not_in_document": 24,
-    "recall@1": 0.8041237113402062,
-    "recall@5": 0.9278350515463918,
-    "recall@10": 0.9690721649484536,
-    "mrr": 0.862461135657012,
-    "page_accuracy": 0.7731958762886598,
+    "recall@1": 0.845360824742268,
+    "recall@5": 0.9484536082474226,
+    "recall@10": 1.0,
+    "mrr": 0.8933398789068893,
+    "page_accuracy": 0.8041237113402062,
     "not_found_accuracy": 0.9583333333333334,
     "false_not_found": 0.0,
-    "answer_in_text": 0.9175257731958762,
-    "tokens_mean": 2330.1322314049585,
-    "tokens_vs_whole": 0.06044858069445616,
-    "ms_per_question": 21.460309735537273,
+    "answer_in_text": 0.9484536082474226,
+    "tokens_mean": 2260.2396694214876,
+    "tokens_vs_whole": 0.05705828174587875,
+    "ms_per_question": 14.562901082641956,
     "by_kind": {
       "1": {
         "n": 72,
@@ -32,7 +32,7 @@
       },
       "2": {
         "n": 15,
-        "recall@5": 0.8
+        "recall@5": 0.9333333333333333
       },
       "3": {
         "n": 10,
@@ -43,65 +43,47 @@
   "misses": [
     {
       "id": "elf-001",
-      "rank": 12,
+      "rank": 9,
       "top": [
         "sections/0003-1-1-ilp32-beta",
-        "sections/0054-5-7-3-relocation-types",
+        "sections/0016-2-2-references",
         "sections/0017-2-3-terms-and-abbreviations"
       ]
     },
     {
       "id": "elf-004",
-      "rank": 6,
+      "rank": 7,
       "top": [
+        "sections/0032-5-2-1-elf-identification",
         "sections/0020-3-1-1-64-bit-pointers-elf64",
-        "sections/0021-3-1-2-32-bit-pointers-elf32-beta",
-        "sections/0032-5-2-1-elf-identification"
+        "sections/0021-3-1-2-32-bit-pointers-elf32-beta"
       ]
     },
     {
       "id": "elf-006",
-      "rank": 14,
+      "rank": 6,
       "top": [
-        "sections/0075-5-7-16-private-and-platform-specific-relocations",
         "sections/0032-5-2-1-elf-identification",
-        "sections/0027-4-1-2-2-overview-of-plt-entry-code-generation"
+        "sections/0064-5-7-10-proxy-generating-relocations",
+        "sections/0037-5-3-3-1-merging-of-objects-in-sections-with-shf-merge"
       ]
     },
     {
       "id": "priv-015",
-      "rank": 9,
-      "top": [
-        "sections/0128-10-4-1-addressing-and-memory-protection",
-        "sections/0031-3-1-6-4-endianness-control-in-mstatus-and-mstatush-registers",
-        "sections/0004-preface"
-      ]
-    },
-    {
-      "id": "priv-020",
       "rank": 10,
       "top": [
-        "sections/0121-10-1-11-supervisor-address-translation-and-protection-satp-r",
-        "sections/0164-18-2-10-hypervisor-guest-address-translation-and-protection-r",
-        "sections/0190-18-6-4-trap-return"
+        "sections/0128-10-4-1-addressing-and-memory-protection",
+        "sections/0004-preface",
+        "sections/0183-18-5-1-guest-physical-address-translation"
       ]
     },
     {
       "id": "priv-022",
-      "rank": 12,
+      "rank": 10,
       "top": [
         "sections/0164-18-2-10-hypervisor-guest-address-translation-and-protection-r",
         "sections/0175-18-3-2-hypervisor-memory-management-fence-instructions",
         "sections/0185-18-5-3-memory-management-fences"
-      ]
-    },
-    {
-      "id": "priv-023",
-      "rank": 7,
-      "top": [
-        "sections/0120-10-1-10-supervisor-environment-configuration-register-senvcf",
-        "sections/0154-18-2-hypervisor-and-virtual-supervisor-csrs",
-        "sections/0002-table-of-contents"
       ]
     }
   ]
