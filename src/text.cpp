@@ -116,6 +116,12 @@ std::string sanitize_utf8(std::string_view s) {
     return out;
 }
 
+std::size_t cut_at(std::string_view s, std::size_t most) {
+    if (s.size() <= most) return s.size();
+    while (most > 0 && (static_cast<unsigned char>(s[most]) & 0xC0) == 0x80) --most;
+    return most;
+}
+
 std::string to_lower_ascii(std::string_view s) {
     std::string out(s);
     for (char& c : out) c = lower(c);

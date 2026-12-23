@@ -4471,6 +4471,7 @@ TEST(end_to_end_awkward_font_names_give_valid_text) {
     std::istringstream in(notes);
     for (std::string line; std::getline(in, line);) CHECK_EQ(line, text::sanitize_utf8(line));
     CHECK(!notes.contains("\u671D\uFFFD"));                     // cut between two characters
+    CHECK(notes.contains("* Made by: Microsoft Word" + std::string(45, '.') + ", read as "));
 }
 
 TEST(end_to_end_figures_are_stored_with_their_caption) {
@@ -5107,6 +5108,18 @@ void add_body(std::vector<Line>& lines, int page, float& y, int count = 5) {
 }
 
 }  // namespace
+
+TEST(styles_a_size_beyond_all_paper_is_no_small_print) {
+    std::vector<Line> lines;
+    for (int p = 0; p < 4; ++p) {
+        lines.push_back(make_line(p, "A line of a damaged PDF", 100, 9e7f));   // 90 million points
+        float y = 130;
+        add_body(lines, p, y);
+    }
+    const StyleSheet sheet = sheet_of(lines, 4);
+    REQUIRE(sheet.body >= 0);
+    CHECK_EQ(std::ranges::max(sheet.styles, {}, &Style::size2).size2, 4095);
+}
 
 TEST(styles_a_heading_that_differs_only_by_colour_is_found) {
     std::vector<Line> lines;

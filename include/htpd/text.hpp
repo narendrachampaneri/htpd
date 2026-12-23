@@ -22,6 +22,9 @@ std::string utf16le_to_utf8(std::span<const unsigned char> bytes);
 // Used for text that does not come from the PDF text layer, e.g. file names.
 std::string sanitize_utf8(std::string_view s);
 
+// Where to cut `s` so that `most` bytes stay at most and no character is cut in two.
+std::size_t cut_at(std::string_view s, std::size_t most);
+
 std::string to_lower_ascii(std::string_view s);
 
 // Trim and collapse every run of whitespace to one space.

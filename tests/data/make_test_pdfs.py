@@ -294,7 +294,7 @@ def links(path):
     c.save()
 
 
-def raw_pdf(path, objects):
+def raw_pdf(path, objects, trailer=b''):
     """Writes a PDF file from the bodies of its objects (object 1 is the catalog)."""
     out = bytearray(b'%PDF-1.4\n')
     offsets = []
@@ -305,7 +305,7 @@ def raw_pdf(path, objects):
     out += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objects) + 1)
     for offset in offsets:
         out += b'%010d 00000 n \n' % offset
-    out += b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(objects) + 1, xref)
+    out += b'trailer\n<< /Size %d /Root 1 0 R%s >>\nstartxref\n%d\n%%%%EOF\n' % (len(objects) + 1, trailer, xref)
     with open(path, 'wb') as f:
         f.write(out)
 
@@ -363,6 +363,8 @@ def font_names(path):
 
       F1 body     a Japanese name in UTF-8, 42 bytes: byte 40, where the notes cut a name, is inside a character.
       F2 heading  the name of a Japanese font as an old program stores it: in Shift-JIS, which is not UTF-8.
+
+    The name of the program that made the file is cut in the notes as well: byte 60 is inside its copyright sign.
     """
     def name(raw):
         return ''.join('#%02X' % b for b in raw).encode('ascii')
@@ -386,7 +388,8 @@ def font_names(path):
         font(('\u660e\u671d' * 7).encode('utf-8')),
         font('\uff2d\uff33 \u30b4\u30b7\u30c3\u30af'.encode('shift_jis')),
         b'<< /Length %d >>\nstream\n' % len(stream) + stream + b'endstream',
-    ])
+        b'<< /Producer (' + b'Microsoft Word'.ljust(59, b'.') + b'\xa92018) >>',
+    ], b' /Info 7 0 R')
 
 
 def hidden_text(path):

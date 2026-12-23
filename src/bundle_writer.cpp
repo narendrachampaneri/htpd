@@ -51,8 +51,7 @@ std::string snippet(const Section& s) {
     }
     if (flat.size() <= kSnippetBytes) return flat;
 
-    std::size_t cut = kSnippetBytes;
-    while (cut > 0 && (static_cast<unsigned char>(flat[cut]) & 0xC0) == 0x80) --cut;   // UTF-8 boundary
+    std::size_t cut = text::cut_at(flat, kSnippetBytes);
     const std::size_t space = flat.rfind(' ', cut);
     if (space != std::string::npos && space > kSnippetBytes / 2) cut = space;
     flat.resize(cut);
@@ -79,8 +78,7 @@ std::string contents_hint(const Section& s) {
         if (c == '\n') c = ' ';
     }
     if (flat.size() > kHintBytes) {
-        std::size_t cut = kHintBytes;
-        while (cut > 0 && (static_cast<unsigned char>(flat[cut]) & 0xC0) == 0x80) --cut;   // UTF-8 boundary
+        std::size_t cut = text::cut_at(flat, kHintBytes);
         const std::size_t space = flat.rfind(' ', cut);
         if (space != std::string::npos && space > kHintBytes / 2) cut = space;
         flat.resize(cut);
@@ -457,7 +455,7 @@ std::string conversion_notes(const BundleInfo& info) {
             break;   // never the source of the whole document
     }
     if (info.producer != Producer::Unknown) {
-        std::string made_by = info.producer_text.substr(0, 60);
+        std::string made_by = info.producer_text.substr(0, text::cut_at(info.producer_text, 60));
         std::erase_if(made_by, [](char c) { return c == '`' || c == '\n' || c == '*'; });
         md += std::format("* Made by: {}, read as {}.\n", made_by.empty() ? "(no producer named)" : made_by,
                           to_string(info.producer));

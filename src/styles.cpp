@@ -16,8 +16,11 @@ bool contains_any(std::string_view haystack, std::initializer_list<std::string_v
     return std::ranges::any_of(needles, [&](std::string_view n) { return haystack.contains(n); });
 }
 
+// Half points: 2,048 points and all above count as one size.
+int size2_of(const Line& line) { return static_cast<int>(std::lround(std::clamp(line.size * 2.0f, 0.0f, 4095.0f))); }
+
 std::uint64_t pack(std::uint16_t font, int size2, bool bold, bool italic, std::uint32_t color) {
-    return std::uint64_t{font} | (std::uint64_t(std::clamp(size2, 0, 4095)) << 16) | (std::uint64_t{bold} << 28) |
+    return std::uint64_t{font} | (static_cast<std::uint64_t>(size2) << 16) | (std::uint64_t{bold} << 28) |
            (std::uint64_t{italic} << 29) | (std::uint64_t{color & 0xFFFFFFu} << 32);
 }
 
@@ -35,8 +38,7 @@ bool counts(const Line& line) {
 }
 
 std::uint64_t key_of(const Line& line, std::span<const FontFacts> fonts) {
-    return pack(line.font, static_cast<int>(std::lround(line.size * 2.0f)), line.bold, italic_font(fonts, line.font),
-                line.color);
+    return pack(line.font, size2_of(line), line.bold, italic_font(fonts, line.font), line.color);
 }
 
 // One run of lines of a style on a page: a heading, a paragraph, a table row ...
@@ -178,7 +180,7 @@ StyleSheet build_style_sheet(std::span<const std::vector<Line>> pages, std::span
             if (fresh) {
                 Style s;
                 s.font = line.font;
-                s.size2 = static_cast<int>(std::lround(line.size * 2.0f));
+                s.size2 = size2_of(line);
                 s.bold = line.bold;
                 s.italic = italic_font(fonts, line.font);
                 s.color = line.color;
@@ -377,11 +379,7 @@ std::vector<std::string> StyleSheet::describe(std::span<const FontFacts> fonts) 
     const auto name_of = [&](const Style& st) {
         std::string name = st.font < fonts.size() && !fonts[st.font].name.empty() ? fonts[st.font].name : "unnamed font";
         std::erase_if(name, [](char c) { return c == '`' || c == '*' || c == '|' || c == '\n'; });
-        if (name.size() > 40) {
-            std::size_t cut = 40;
-            while (cut > 0 && (static_cast<unsigned char>(name[cut]) & 0xC0) == 0x80) --cut;   // UTF-8 boundary
-            name.resize(cut);
-        }
+        name.resize(text::cut_at(name, 40));
         const std::string lower = text::to_lower_ascii(name);
         if (st.bold && !lower.contains("bold") && !lower.contains("black")) name += " bold";
         if (st.italic && !lower.contains("italic") && !lower.contains("oblique")) name += " italic";

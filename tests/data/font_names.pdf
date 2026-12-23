@@ -28,8 +28,11 @@ BT /F1 10 Tf 72 516 Td (The controller supervises the power stage and the vehicl
 BT /F1 10 Tf 72 503 Td (It samples the bus voltage and the output current every ten milliseconds.) Tj ET
 endstream
 endobj
+7 0 obj
+<< /Producer (Microsoft Word.............................................©2018) >>
+endobj
 xref
-0 7
+0 8
 0000000000 65535 f 
 0000000009 00000 n 
 0000000058 00000 n 
@@ -37,8 +40,9 @@ xref
 0000000251 00000 n 
 0000000465 00000 n 
 0000000592 00000 n 
+0000001376 00000 n 
 trailer
-<< /Size 7 /Root 1 0 R >>
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
 startxref
-1376
+1474
 %%EOF
