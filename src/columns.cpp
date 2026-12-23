@@ -290,6 +290,14 @@ std::size_t mark_table_columns(std::vector<Line>& lines, std::span<const char> s
             end = i + 1;
         }
         for (std::size_t i = begin; i < end; ++i) lines[i].table = true;
+        // In a row of a table a space wider than any between two words is a column gap, also where another
+        // row crosses the strip ("<0.01   0.95 (0.92-0.98)" under a long header).
+        for (std::size_t i = top; i < end; ++i) {
+            const float wide = o.sure_in_row * std::max(lines[i].size, 1.0f);
+            for (std::size_t k = 0; k < lines[i].space_begin.size(); ++k) {
+                if (lines[i].space_end[k] - lines[i].space_begin[k] >= wide) count += mark_gap(lines[i], k);
+            }
+        }
         {
             // Which lines only hold the rest of cells of a row next to them.
             std::vector<float> cuts;

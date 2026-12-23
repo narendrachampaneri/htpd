@@ -279,6 +279,8 @@ How the converter decides:
   cells is written as a plain paragraph. (A table that the tags of the PDF
   describe is the exception: section 4.6.) A line of justified text - every
   space wide, all about equally wide, mostly ordinary words - is not a row.
+  Between rows whose columns are certain a gap may be narrower: where the
+  rows leave the same strip of the page free, or wider than 1.2 font sizes.
 * **A table drawn with lines** (the page draws a grid of horizontal and vertical rules, or thin bars as
   borders): the cells are the boxes the lines make. A row has one entry per column of the grid; a cell
   that spans columns or rows is written in the cell it starts in with the same marks as for tags
@@ -306,7 +308,9 @@ How the converter decides:
   keep to the columns. Each row has one entry per column; an empty cell is empty, also the first one
   (` | Men | 7`). A line above the first line of a row, in its first cell, is a title and a row of its own
   (`Gender |  | ` over `Men | 52.3 | 51.9`). Rows stored as one block, column by column, are one row for each
-  line. Text that runs over several columns stays whole, in the column it begins in. The table ends before a
+  line. Two columns set tight are split where the space between them is wider than one between words and at
+  least as many rows have it there as words stand across it. Text that runs over several columns stays whole,
+  in the column it begins in. The table ends before a
   caption, a figure, a larger line (a heading) and a paragraph across the columns.
 * **Another table stored cell by cell** (the name, then every line of a long
   description, then the short cells beside it) is put together by the

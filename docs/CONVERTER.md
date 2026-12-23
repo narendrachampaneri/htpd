@@ -240,8 +240,9 @@ with as many lines at the same heights ("Level 1..4 falling | 2.62 | 2.70 | 2.78
 lines of a cell follow each other downwards, the next cell stands to the right, a row begins to the left of the last
 cell and below the row before. So the order of the lines tells a cell of several lines from several rows, which their
 positions do not when all lines have the same distance (most tables of scientific articles). The step reads a run of
-lines that goes on like that, takes the places between the columns from the spaces between the cells (the places most
-rows agree on), and accepts the table when all of it is true: a cell begins back up beside one of several lines, or a
+lines that goes on like that, takes the places between the columns from the spaces between the cells and from the wide
+spaces inside them (the places most rows agree on, and no more words stand across), and accepts the table when all of
+it is true: a cell begins back up beside one of several lines, or a
 cell of several lines follows one that stands in the middle beside it (else the lines may be stored line by line, and
 the order says nothing), three rows or more fill three columns or
 more, at most one row in five does not keep to the columns, and every line of the run is in a row. Titles above the
@@ -251,7 +252,10 @@ row from 82.1 % to 90.8 %, and the tables with at least 90 % of their cells from
 
 **Stream** (no tags, no lines): `src/columns.cpp` finds the columns from the strips the rows leave free - also
 through one or two lines between the rows that keep to the columns (the rest of a wrapped cell); a line of
-another size or weight between two tables (a heading) or text across a strip ends the block.
+another size or weight between two tables (a heading) or text across a strip ends the block. In the rows it found, a
+space wider than 1.2 font sizes is a column gap as well, also where another row crosses the strip: of the spaces
+that wide which the strips had not found, 1,119 stood between two cells and 2 inside one (340 articles with the
+tables of their publisher).
 `mark_row_continuations` (`src/tables.cpp`) then decides, for the lines with nothing in the first column, which
 are the rest of cells (`Line::continues` 1: of the row above, 2: of the row below). All of it is needed: the
 first column is filled in at least half of the lines that have cells (and in three), the rows are set apart
@@ -559,7 +563,7 @@ One PDF goes through seven steps. Each step is one small file.
 | 2b. Styles | `src/styles.cpp` | The style sheet: every line into a style, the styles into roles (body, headings, captions, table text, code, header/footer, footnote), and the producer of the PDF. See "Styles and producers" above. |
 | 3. Headers and footers | `src/furniture.cpp` | Lines that repeat at the page edge on many pages are taken out and reported (in a document of two or three pages: on every page; a header of the left pages only, or of the right pages only: on many of those). A running header is set apart from the text: a line that stands right on top of the text below it (closer than 2.5 of its font sizes) stays in the text - a heading or the header row of a table at the top of the page - unless it holds the number of its page or stands on almost every page. |
 | 3a. Ruled tables | `src/tables.cpp` | Tables drawn with lines: the cells the rules make, spans, stacked values, names broken in a cell. See "Tables". The rules of a page come from `src/pdf_reader_pdfium.cpp`. |
-| 3b. Columns | `src/columns.cpp` | A table set tight (LaTeX, web pages, slides) has column gaps narrower than two font sizes. Its rows leave the same strips of the page free; the spaces on those strips become column gaps, also in the header row. Running text crosses the strips and is left alone. |
+| 3b. Columns | `src/columns.cpp` | A table set tight (LaTeX, web pages, slides) has column gaps narrower than two font sizes. Its rows leave the same strips of the page free; the spaces on those strips become column gaps, also in the header row, and so does every space of its rows wider than 1.2 font sizes. Running text crosses the strips and is left alone. |
 | 3b. Stored order | `src/tables.cpp` | A table stored cell by cell: the order of the lines tells which of them are one cell and where a row begins. See "Tables". |
 | 3c. Reading order | `src/order.cpp` | Pages with columns, boxes, pull quotes, margin notes or a stored order that is clearly wrong are put into reading order (XY-cut into blocks). See "Reading order" above. A page in good order is not touched. |
 | 4. Headings | `src/headings.cpp` | From the bookmarks of the PDF (each found as its heading line on its page - the line in the largest font, so not a running header with the same words - or at the top of the next page); or from a table of contents printed in the document, whose titles are looked for in the text after it, in order (also when the text shows them without their number); or from the text: section numbers (also `1 | Introduction`, and `Register 30.2.43: ...`, one level below its section), font size, bold, another font, and a heading style of the style sheet (a colour or a weight of its own). A numbered cell of a table row (another cell beside it on its line) is no heading, nor is a numbered entry of the list of references at the end of the document. Large titles in a smaller style than the numbered headings, used three times or more, are headings one level below them. |

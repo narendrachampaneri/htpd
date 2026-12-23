@@ -898,15 +898,21 @@ std::vector<StoredRow> split_stacks(std::vector<StoredRow> rows) {
     return out;
 }
 
-// The places between the columns: where the rows have the space between two of their cells, the place most
-// rows agree on first, and there where the fewest words stand. A place only one row knows is none.
-std::vector<float> column_cuts(std::span<const StoredRow> rows) {
+// The places between the columns: where the rows have the space between two of their cells, or a space wider
+// than one between words (two columns set tight), the place most rows agree on first, and there where the
+// fewest words stand. A place only one row knows is none, and none that more words cross.
+std::vector<float> column_cuts(std::span<const StoredRow> rows, float size) {
     std::vector<std::pair<float, float>> spaces;
     std::vector<Word> words;
     for (const StoredRow& r : rows) {
         for (std::size_t k = 0; k < r.cells.size(); ++k) {
             if (k > 0 && r.cells[k].x0 > r.cells[k - 1].x1) spaces.emplace_back(r.cells[k - 1].x1, r.cells[k].x0);
-            for (const Part& p : r.cells[k].parts) words.insert(words.end(), p.words.begin(), p.words.end());
+            for (const Part& p : r.cells[k].parts) {
+                words.insert(words.end(), p.words.begin(), p.words.end());
+                for (std::size_t w = 1; w < p.words.size(); ++w) {
+                    if (p.words[w].x0 - p.words[w - 1].x1 >= size) spaces.emplace_back(p.words[w - 1].x1, p.words[w].x0);
+                }
+            }
         }
     }
     std::vector<float> cuts;
@@ -940,7 +946,7 @@ std::vector<float> column_cuts(std::span<const StoredRow> rows) {
             width = next->first - at->first;
             cut = (at->first + next->first) / 2;
         }
-        cuts.push_back(cut);
+        if (fewest <= static_cast<int>(most)) cuts.push_back(cut);
         std::erase_if(spaces, [&](const auto& s) { return s.first <= cut && s.second >= cut; });
     }
     std::ranges::sort(cuts);
@@ -1010,7 +1016,7 @@ std::optional<StoredTable> stored_table(const std::vector<Line>& lines, std::vec
     while (true) {
         while (!t.rows.empty() && single(t.rows.back())) t.rows.pop_back();
         if (t.rows.empty()) return std::nullopt;
-        t.cuts = column_cuts(t.rows);
+        t.cuts = column_cuts(t.rows, t.size);
         t.placed.clear();
         for (const StoredRow& r : t.rows) t.placed.push_back(place_row(r, t.cuts, t.size));
         // The table ends before a heading (larger than its text) or a paragraph (lines that run across the columns) ...

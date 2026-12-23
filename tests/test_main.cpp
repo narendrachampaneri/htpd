@@ -768,6 +768,20 @@ TEST(columns_of_a_tight_table_are_found_from_its_rows) {
     CHECK(!list[0].table && !list[1].table && !list[2].table);
 }
 
+TEST(a_wide_space_in_a_row_is_a_column_gap_also_where_another_row_crosses_it) {
+    // 13.5 points between "0.5" and "32": no sure gap, and "not measured" stands across the place. In the line of
+    // text above the table the same space means nothing.
+    std::vector<Line> lines = {placed_line(80, {{72, "All"}, {102, "values"}, {140.5f, "with"}, {168, "their"}, {201, "limits."}}),
+                               placed_line(116, {{72, "VIN"}, {150, "0.5"}, {180, "32"}, {300, "V"}}),
+                               placed_line(130, {{72, "VIO"}, {150, "not"}, {172, "measured"}, {300, "V"}}),
+                               placed_line(144, {{72, "TSTG"}, {150, "-40"}, {180, "85"}, {300, "C"}})};
+    mark_table_columns(lines, {});
+    CHECK_EQ(row_text(lines[1]), std::string("VIN | 0.5 | 32 | V"));
+    CHECK_EQ(row_text(lines[2]), std::string("VIO | not measured | V"));
+    CHECK_EQ(row_text(lines[3]), std::string("TSTG | -40 | 85 | C"));
+    CHECK(lines[0].gaps.empty());
+}
+
 
 // ---- the table engine: the text of a cell, and tables drawn with lines ------------
 
@@ -1110,6 +1124,25 @@ TEST(stored_order_splits_two_columns_set_tight_where_the_other_rows_have_the_spa
                                placed_line(148, {{72, "On"}, {88.5f, "stairs"}, {128, "up"}, {148, "0.4"}, {220, "0.1"}, {300, "0-1"}}),
                                placed_line(160, {{72, "Deaths"}, {148, "0.2"}, {220, "0.1"}, {300, "0-1"}})};
     CHECK(stored_order(lines) == (Rows{" | Given as numbers: |  | Given as:", " | Mean and deviation |  | Range", "Falls indoors | 4.1 | 0.3 | 2-9", "At any time | 1.9 | 0.2 | 1-4", "On stairs up | 0.4 | 0.1 | 0-1", "Deaths | 0.2 | 0.1 | 0-1"}));
+}
+
+TEST(stored_order_splits_two_columns_set_tight_in_every_row) {
+    // 12 points between the two numbers, in no row a sure gap; "not measured" stands across the place.
+    std::vector<Line> lines = {placed_line(100, {{72, "Study"}, {195, "Before"}, {240, "After"}, {330, "Range"}}),
+                               text_in(72, 112, "First"),
+                               text_in(72, 124, "trial"),
+                               placed_line(112, {{200, "0.51"}, {234, "0.53"}, {330, "2-9"}}),
+                               placed_line(136, {{72, "Second"}, {200, "0.63"}, {234, "0.58"}, {330, "1-4"}}),
+                               placed_line(148, {{72, "Third"}, {200, "not"}, {222, "measured"}, {330, "none"}}),
+                               placed_line(160, {{72, "Fourth"}, {200, "1.10"}, {234, "1.22"}, {330, "0-1"}})};
+    CHECK(stored_order(lines) == (Rows{"Study | Before | After | Range", "First trial | 0.51 | 0.53 | 2-9", "Second | 0.63 | 0.58 | 1-4", "Third | not measured |  | none", "Fourth | 1.10 | 1.22 | 0-1"}));
+
+    // Two rows of text set wide have the same space by chance: more words stand across it than rows have it.
+    lines = trials();
+    lines.push_back(placed_line(172, {{72, "Fourth"}, {200, "Peru"}, {330, "no"}, {352, "change"}}));
+    lines.push_back(placed_line(184, {{72, "Fifth"}, {200, "Cuba"}, {330, "at"}, {352, "most"}}));
+    lines.push_back(placed_line(196, {{72, "Sixth"}, {200, "Iran"}, {330, "twice"}, {363, "again"}}));
+    CHECK(stored_order(lines) == with(kTrials, {"Fourth | Peru | no change", "Fifth | Cuba | at most", "Sixth | Iran | twice again"}));
 }
 
 TEST(stored_order_ends_a_table_before_the_text_under_it) {
