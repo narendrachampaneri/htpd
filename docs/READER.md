@@ -101,7 +101,8 @@ how to use it.
   * test: RISC-V Debug Specification, Arm AAPCS64;
   * tuning: RISC-V privileged manual, Arm ELF manual (the "not found"
     threshold and every default of the reader are chosen here);
-  * training: RISC-V unprivileged manual (and documents in `private/`).
+  * training: RISC-V unprivileged manual, and the eleven manuals of
+    `model/docs.list`.
 * **Questions** (`eval/questions/*.jsonl`): a fact, a value from a table, an
   answer that needs two sections, and a question the document does not
   answer. A question is kept only when its answer stands in its section on

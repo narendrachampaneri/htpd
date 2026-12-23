@@ -105,8 +105,12 @@ From `eval/report.md`, 133 test questions on two public manuals:
 
 | | R@1 | R@5 | MRR | Page | Answer in the text |
 |---|---|---|---|---|---|
-| without the re-ranker (`htpd-words`) | 0.658 | 0.892 | 0.757 | 0.622 | 0.838 |
-| with the re-ranker (`htpd-rerank`, the default) | 0.721 | 0.928 | 0.822 | 0.640 | 0.856 |
+| without the re-ranker (`htpd-words`) | 0.658 | 0.928 | 0.771 | 0.613 | 0.892 |
+| with the re-ranker (`htpd-rerank`, the default) | 0.766 | 0.955 | 0.850 | 0.676 | 0.919 |
+
+111 of the questions have an answer in the manuals, so one question is 0.009,
+and chance alone moves such a value: the 95 % range is about 0.08 up and down
+for the first column and 0.04 for the second.
 
 "Not found" is the same with and without it.
 

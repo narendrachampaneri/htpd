@@ -26,10 +26,10 @@ Bundles: aapcs64, riscv-debug. Run on 2026-12-22, Linux x86_64, Python 3.13.18.
 
 | System | Questions | R@1 | R@5 | R@10 | MRR | Page | Not found | False not found | Answer in text | Tokens | Of whole | ms/question |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| HTPD reader (words, tree, re-ranker) | 133 | 0.721 | 0.928 | 0.955 | 0.822 | 0.640 | 0.955 | 0.009 | 0.856 | 2468 | 6.0 % | 19.1 |
-| HTPD reader without the re-ranker | 133 | 0.658 | 0.892 | 0.928 | 0.757 | 0.622 | 0.955 | 0.009 | 0.838 | 2463 | 6.0 % | 7.5 |
+| HTPD reader (words, tree, re-ranker) | 133 | 0.766 | 0.955 | 0.982 | 0.850 | 0.676 | 0.955 | 0.009 | 0.919 | 2454 | 5.9 % | 18.1 |
+| HTPD reader without the re-ranker | 133 | 0.658 | 0.928 | 0.973 | 0.771 | 0.613 | 0.955 | 0.009 | 0.892 | 2441 | 5.9 % | 8.6 |
 
-Bundles: aapcs64, riscv-debug. Run on 2026-12-22, Linux x86_64, Python 3.13.18.
+Bundles: aapcs64, riscv-debug. Run on 2026-12-23, Linux x86_64, Python 3.13.18.
 
 ## Split: tune
 
@@ -47,7 +47,7 @@ Bundles: aaelf64, riscv-priv. Run on 2026-12-22, Linux x86_64, Python 3.13.18.
 
 | System | Questions | R@1 | R@5 | R@10 | MRR | Page | Not found | False not found | Answer in text | Tokens | Of whole | ms/question |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| HTPD reader (words, tree, re-ranker) | 121 | 0.876 | 0.979 | 0.979 | 0.920 | 0.804 | 0.958 | 0.000 | 0.948 | 2343 | 6.1 % | 19.0 |
-| HTPD reader without the re-ranker | 121 | 0.804 | 0.928 | 0.969 | 0.862 | 0.773 | 0.958 | 0.000 | 0.918 | 2330 | 6.0 % | 21.5 |
+| HTPD reader (words, tree, re-ranker) | 121 | 0.907 | 0.979 | 0.979 | 0.938 | 0.845 | 0.958 | 0.000 | 0.959 | 2277 | 5.8 % | 28.3 |
+| HTPD reader without the re-ranker | 121 | 0.845 | 0.948 | 1.000 | 0.893 | 0.804 | 0.958 | 0.000 | 0.948 | 2260 | 5.7 % | 14.6 |
 
-Bundles: aaelf64, riscv-priv. Run on 2026-12-22, Linux x86_64, Python 3.13.18.
+Bundles: aaelf64, riscv-priv. Run on 2026-12-23, Linux x86_64, Python 3.13.18.
