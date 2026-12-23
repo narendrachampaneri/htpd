@@ -1,0 +1,3 @@
+fonts: 214648 right characters, 27 would be changed: [('\xad→−', 13, ['AnonymousPro', 'AnonymousPro-Bold']), ('р→ρ', 9, ['Comfortaa-Bold', 'MontserratAlternates-BlackItalic']), ('ª→°', 3, ['Comfortaa-Bold', 'Comfortaa-Light']), ('p→ρ', 1, ['Comfortaa-Bold']), ('ø→∅', 1, ['Comfortaa-Light'])]
+learn: 224208 different right characters, 1 would be changed: [('r→η', 1, ['Times-Roman'])]
+check: 60685 different right characters, 0 would be changed: []

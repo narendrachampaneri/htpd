@@ -51,6 +51,17 @@ They expect the project in `/home/user/htpd` and this branch in `/tmp/htpd-work`
 | `asan_dir.sh PDF` | converts one PDF with a build that finds memory errors |
 | `readme_numbers.py` | writes the numbers of the evaluation into the README files (never by hand) |
 
+| `score_pmc2.py DATA NAME FILE` | one count for HTPD and another program (`other_tool.py` runs it): `a.htpd` or `layout.md` |
+| `row_loss.py DOC OLD NEW` | which rows of the publisher's tables are found less in NEW, with both rows |
+| `false_rows.py OLD NEW` | rows of the files that stand in no table of the publisher |
+| `text_as_table.py OLD NEW` | running text that became rows of a table: the score does not see this |
+| `signs_docs.sh BINARY NAME` | only the 180 articles with signs (19 s) |
+| `make_flyers.py`, `flyers.sh BINARY` | headings in 259 decorative fonts: how many are damaged (27 s) |
+| `cpu.py ROUNDS BINARY...` | processor time for 100 articles |
+| `py_tests.sh [DIR]` | all Python tests, three parts at once |
+| `asan_build.sh SOURCE`, `fuzz_mutate.py SEED COUNT PDF` | the build that finds memory errors, and damaged PDFs for it |
+| `show_eval.py FILE...` | one line for each result of the evaluation of the reader |
+
 **Does every rule have a test?**
 
 | Script | What it does |

@@ -1,0 +1,3 @@
+fonts: 214648 right characters, 23 would be changed: [('\xad→−', 16, ['AnonymousPro', 'AnonymousPro-Bold']), ('ð→∂', 2, ['CMUBright-Bold', 'CMUBright-BoldOblique']), ('ª→°', 2, ['Comfortaa-Light', 'Comfortaa-Regular']), ('ı→ι', 1, ['Monofuritalic']), ('р→ρ', 1, ['MontserratAlternates-BlackItalic']), ('*→°', 1, ['NotoSansSymbols2-Regular'])]
+learn: 224208 different right characters, 3 would be changed: [('[→β', 1, ['*Calibri-Italic-10229']), ('3→β', 1, ['*Calibri-Italic-10229']), ('r→η', 1, ['Times-Roman'])]
+check: 60685 different right characters, 0 would be changed: []
