@@ -71,6 +71,16 @@ class Examples(unittest.TestCase):
         x, _y, _classes = train_signs.examples([(many + other, "a")], [])
         self.assertEqual(len(x), train_signs.PER_FONT + 1)
 
+    def test_characters_that_the_network_need_not_name_are_shown_less(self) -> None:
+        fonts = [[shape("\u2262", "\u2262", font=f"Font {k}") for k in range(train_signs.PER_OTHER + 20)]]
+        x, _y, classes = train_signs.examples([], fonts)
+        self.assertEqual((len(x), classes), (train_signs.PER_OTHER, [train_signs.OTHER]))
+
+    def test_letters_that_look_like_a_greek_one_are_not_printed(self) -> None:
+        # The network would learn that the picture of a kappa is a kappa one time and something else the next.
+        self.assertIn("\u03ba", signs_data.PRINTED)
+        self.assertFalse(set("\u043a\u0138\u0413\u041f\u0424\u0444") & set(signs_data.PRINTED))
+
     def test_signs_of_formulas_are_learned_when_the_first_network_does_not_object(self) -> None:
         class First:
             classes = ["\u2264", "x", ""]

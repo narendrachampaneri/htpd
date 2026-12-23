@@ -29,20 +29,21 @@ CUT = ROOT / "build" / "cut_signs"
 SOURCE = "https://pmc-oa-opendata.s3.amazonaws.com/{name}/{name}.{kind}"
 
 # Characters that are drawn the same: for the network they are one, named by the first of them.
-SAME = ("μµ", "°º˚∘◦", "·∙⋅", "~∼˜", "Δ∆", "Ω\u2126", "Σ∑", "Π∏", "βß", "εɛϵ", "φϕ", "-‐‑", "−–‒", "‘ʻ", "’ʼ", "AΑА", "BΒВ",
+SAME = ("μµ", "°º˚∘◦", "·∙⋅‧", "~∼˜", "Δ∆", "Ω\u2126", "Σ∑", "Π∏", "βß", "εɛϵ", "∈∊", "φϕ", "-‐‑", "−–‒", "—―", "‘ʻ", "’ʼ", "AΑА", "BΒВ",
         "EΕЕ", "HΗН", "KΚК", "MΜМ", "NΝ", "OΟО", "PΡР", "TΤТ", "XΧХ", "ZΖ", "IΙІ", "oοо", "aа", "eе", "cс", "pр", "xх", "vν",
-        "*∗", "/∕⁄", "|∣", "⟨\u2329〈", "⟩\u232a〉", "•●", "→⟶", "≤⩽", "≥⩾", "×✕", "∥‖", "γɣ")
+        "*∗", "/∕⁄", "|∣", "⟨\u2329〈", "⟩\u232a〉", "•●", "→⟶", "←⟵", "↔⟷", "≤⩽", "≥⩾", "×✕", "∥‖", "γɣ")
 STANDS_FOR = {c: group[0] for group in SAME for c in group}
 # Two texts are also the same when they differ in the form of a dash or of a quotation mark.
 COMPARED = str.maketrans(STANDS_FOR | dict.fromkeys("‐‑‒–—−", "-") | dict.fromkeys("’‘ʼʻ", "'") | dict.fromkeys("“”", '"'))
 AROUND = 8          # characters before and behind a character that must be the same in both texts
 AGREED = 0.8        # of the places of a picture must show the same character
 
-# What is printed of a font: Latin, Greek and Cyrillic letters, and the signs of text and of mathematics.
+# What is printed of a font: Latin, Greek and Cyrillic letters, and the signs of text and of mathematics. Not the
+# letters that look like a Greek one: one picture cannot be learned under two names.
 PRINTED = [chr(c) for first, last in ((0x21, 0x7E), (0xA1, 0x17F), (0x391, 0x3F6), (0x410, 0x44F), (0x2010, 0x2044),
                                       (0x2190, 0x21D4), (0x2200, 0x22A5), (0x2308, 0x230B), (0x25A0, 0x2666),
                                       (0x2713, 0x2718), (0x27E8, 0x27F7), (0x2A7D, 0x2A7E), (0xFB00, 0xFB04))
-           for c in range(first, last + 1)]
+           for c in range(first, last + 1) if chr(c) not in "ĸГПФкфϴ"]
 
 
 class Shape(NamedTuple):

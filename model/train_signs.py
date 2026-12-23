@@ -36,6 +36,7 @@ INNER = 96                      # numbers of the third layer
 ROUNDS, BATCH, SPEED = 9, 128, 2e-3
 PER_FONT, PER_CHARACTER = 6, 2500   # pictures at most: a font with many must not decide alone
 OTHER = ""                      # the last class: any character that is not one of the others
+PER_OTHER = 60                  # pictures of one of those: there are hundreds, and each is rare in a document
 
 # What a font with codes of one byte can say.
 ONE_BYTE = {bytes([b]).decode(encoding, "ignore") for encoding in ("cp1252", "mac_roman") for b in range(33, 256)} - {""}
@@ -203,7 +204,7 @@ def examples(articles: list[tuple[list[Shape], str]], fonts: list[list[Shape]], 
                      if len(seen_in[c]) >= 8 or c in known and len(found) >= 3 or c in one_byte and len(found) >= 30)
     x, y = [], []
     for c, found in pictures.items():
-        chosen = rng.permutation(len(found))[:PER_CHARACTER]
+        chosen = rng.permutation(len(found))[:PER_CHARACTER if c in classes else PER_OTHER]
         x += [found[k] for k in chosen]
         y += [classes.index(c) if c in classes else len(classes)] * len(chosen)
     return np.array(x), np.array(y), [*classes, OTHER]
