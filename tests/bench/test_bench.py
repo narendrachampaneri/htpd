@@ -537,6 +537,13 @@ class ArticleScore(unittest.TestCase):
         h.table_blocks = [[(1, "a | b")]]
         self.assertEqual(ar.score(truth, h, rb.tokens)[0]["art_cells_ok"], 2)
 
+    def test_a_lost_row_does_not_take_the_row_of_another(self):
+        # The header was not found as a row ("Group" and "Dose" in one cell): it may not take the row of "Dose".
+        truth = {**self.truth, "tables": [[["Group", "Dose"], ["Dose", "11", "12"], ["Rest", "21", "22"]]]}
+        h = rb.Htpd()
+        h.table_blocks = [[(1, "Group Dose | All"), (1, "Dose | 11 | 12"), (1, "Rest | 21 | 22")]]
+        self.assertEqual(ar.score(truth, h, rb.tokens)[0]["art_cells_ok"], 6)
+
 
 class ArticleFiles(unittest.TestCase):
     def setUp(self):

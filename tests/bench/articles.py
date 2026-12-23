@@ -209,29 +209,27 @@ def score(truth: dict, h, tokens) -> tuple[dict, dict]:
     s["art_paras"] = len(truth["paragraphs"])
     s["art_paras_ok"] = s["art_paras"] - len(cut)
 
-    # tables: each row of the truth takes the row of the file that shares most of its cells
+    # tables: the rows of the truth and of the file in pairs, the pair that shares the most cells first
     rows = [Counter(filter(None, map(cell_key, split_row(line)))) for block in h.table_blocks for _page, line in block]
     rows_with = defaultdict(set)
     for r, row in enumerate(rows):
         for cell in row:
             rows_with[cell].add(r)
-    used: set[int] = set()
-    for table in truth["tables"]:
-        cells = found = 0
-        for row in table:
-            wanted = Counter(filter(None, map(cell_key, row)))
-            if wanted.total() < 2:
-                continue   # one cell over the whole table: a line of text
-            cells += wanted.total()
-            shared = {r: (wanted & rows[r]).total() for cell in wanted for r in rows_with.get(cell, ()) if r not in used}
-            if shared:
-                best = max(shared, key=lambda r: (shared[r], -r))
-                used.add(best)
-                found += shared[best]
+    tables = [[Counter(filter(None, map(cell_key, row))) for row in table] for table in truth["tables"]]
+    tables = [[row for row in table if row.total() > 1] for table in tables]   # one cell over the whole table: a line of text
+    pairs = sorted((-(row & rows[r]).total(), t, k, r) for t, table in enumerate(tables) for k, row in enumerate(table)
+                   for r in set().union(*(rows_with[cell] for cell in row)))
+    paired, found = set(), Counter()
+    for shared, t, k, r in pairs:
+        if (t, k) not in paired and r not in paired:
+            paired |= {(t, k), r}
+            found[t] -= shared
+    for t, table in enumerate(tables):
+        cells = sum(row.total() for row in table)
         s["art_cells"] += cells
-        s["art_cells_ok"] += found
+        s["art_cells_ok"] += found[t]
         s["art_tables"] += cells > 0
-        s["art_tables_ok"] += cells > 0 and found >= 0.9 * cells
+        s["art_tables_ok"] += cells > 0 and found[t] >= 0.9 * cells
 
     # signs
     want_signs = truth["signs"]
