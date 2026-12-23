@@ -17,7 +17,7 @@ without any download. `docs/FORMAT.md` is the contract it reads.
 2. **Measured.** Every part of the reader shows in `eval/report.md` that it
    helps; a part that does not help is removed.
 3. **Light.** No GPU, no internet, no model download. The one learned part
-   (the re-ranker) is 5 small networks of 16 units in a JSON file.
+   (the re-ranker) is 5 networks of 2 hidden units in a JSON file.
 4. **Free and open.** Apache-2.0, like the rest of HTPD.
 5. **Test data stays apart.** Questions for testing and data for training
    come from different documents (section 4).
@@ -56,11 +56,12 @@ question
 
    A section number in the question ("section 3.14.2") puts that section
    first.
-3. **Re-rank** (`rerank.py`, weights in `rerank.json`): 14 numbers a person
+3. **Re-rank** (`rerank.py`, weights in `rerank.json`): 19 numbers a person
    would look at - the ranks, how much of the question the section and its
-   best single line or table row hold, the specific terms and word pairs
-   of the question, the title, length and depth - go through 5 small
-   neural networks; their average orders the first 20 sections. Trained by
+   best single line or table row hold (word for word and by word stems), a
+   table cell that is just what is asked for, the specific terms and word
+   pairs of the question, the title, length and depth - go through 5 very
+   small neural networks; their average orders the first 20 sections. Trained by
    `model/train_reranker.py` on training documents only
    ([`model/README.md`](../model/README.md)). It never changes the "not
    found" rule, and a section the question names stays first.

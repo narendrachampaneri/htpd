@@ -1,19 +1,31 @@
 """Train the re-ranker (reader/htpd_reader/rerank.py) on TRAINING documents only.
 
-    python -m model.train_reranker eval/bundles/riscv-isa.htpd private/bundles/more.htpd ...
-                                   [--out reader/htpd_reader/rerank.json]
+    python -m model.train_reranker eval/bundles/riscv-isa.htpd eval/bundles/riscv-sbi.htpd ...
+                                   [--questions model/train_questions/*.jsonl]
+                                   [--out reader/htpd_reader/rerank.json] [--seed 0]
+    python -m model.train_reranker --leave-one-out eval/bundles/riscv-isa.htpd ...
 
-For each question made by rules from a training bundle (model/questions.py:
-section titles, table cells, rare terms), the retriever finds its 20
-candidates, and each candidate gets the features of rerank.py. A few small
-neural networks (numpy only; one hidden layer of 16 units each, started from
-different seeds) learn to give the right section the highest score among the
-candidates of its question (a softmax over the candidates: the "listwise"
-loss). Their scores are averaged, which keeps the result steady.
+The questions are the ones written for the training documents
+(model/train_questions/) and the ones made from them by rules
+(model/questions.py: section titles, table cells, rare terms). For each, the
+retriever finds its 20 candidates, and each candidate gets the features of
+rerank.py. A few very small neural networks (numpy only; one hidden layer of
+2 units each, started from different seeds) learn to give the right section
+the highest score among the candidates of its question (a softmax over the
+candidates: the "listwise" loss). Their scores are averaged, which keeps the
+result steady.
 
 Questions whose right section is not among the 20 teach nothing and are left
 out. Title questions count less: their answer is in the title, which makes
-them too easy and would teach the model to trust titles too much.
+them too easy and would teach the model to trust titles too much. A written
+question counts more than one made by a rule. A section that holds the same
+words of the answer as the right one is neither right nor wrong: it is left
+out of the candidates.
+
+--leave-one-out writes nothing: each document in turn is held back, the
+networks learn from the others, and the written questions of the document held
+back are measured. That tells whether a change helps on a manual the networks
+have never seen.
 
 Test and tuning documents are refused by name and by the SHA-256 of their PDF
 (AGENTS.md rule 10). The settings (network size, which training manuals) were
@@ -33,13 +45,14 @@ from htpd_reader import open_bundle
 from htpd_reader.rerank import FEATURES, WEIGHTS, Features
 from htpd_reader.retriever import Retriever, Settings
 
-from .questions import refuse_test_documents, rule_questions
+from .questions import TRAIN_QUESTIONS, file_questions, refuse_test_documents, rule_questions
 
-SOURCE_WEIGHT = {"title": 0.3, "table": 1.0, "term": 1.0}
+SOURCE_WEIGHT = {"title": 0.3, "table": 1.0, "term": 1.0, "file": 3.0}
 KEEP = 20
-HIDDEN = 16
+HIDDEN = 2  # more units (4, 16) were worse on manuals held back from training
 NETS = 5
-EPOCHS = 60
+EPOCHS = 20
+FAMILIES = ({"pulpino", "pulpissimo"},)  # manuals that share text are held back together
 
 
 class Data:
@@ -47,25 +60,34 @@ class Data:
         self.x: list[np.ndarray] = []  # one (candidates x features) array per question
         self.y: list[np.ndarray] = []  # 1 for the right section
         self.w: list[float] = []  # weight of the question
+        self.doc: list[str] = []  # its document
+        self.file: list[bool] = []  # a written question
+        self.lost: dict[str, int] = {}  # document -> written questions whose right section is not among the candidates
 
 
-def examples(paths: list[Path]) -> Data:
+def examples(paths: list[Path], questions: list[Path] | None = None) -> Data:
     bundles = {p.name.removesuffix(".htpd"): open_bundle(p) for p in paths}
     refuse_test_documents(bundles)
     d = Data()
     for name, b in bundles.items():
         r = Retriever(b, Settings(rerank=False))
         feats = Features(r)
-        qs = rule_questions(b)
+        qs = [*rule_questions(b), *file_questions(b, name, questions or [])]
         used = 0
         for q in qs:
             cands = r.retrieve(q.question, k=KEEP).candidates
-            labels = np.array([1.0 if c.node.id == q.gold else 0.0 for c in cands])
-            if not labels.any() or len(cands) < 2:
+            rows = feats.of(q.question, cands)  # of all candidates: some features compare them with each other
+            keep = [i for i, c in enumerate(cands) if c.node.id not in q.same]
+            labels = np.array([1.0 if cands[i].node.id in (q.gold, *q.also) else 0.0 for i in keep])
+            if not labels.any() or len(keep) < 2:
+                if q.source == "file":
+                    d.lost[name] = d.lost.get(name, 0) + 1
                 continue
-            d.x.append(np.array(feats.of(q.question, cands)))
+            d.x.append(np.array([rows[i] for i in keep]))
             d.y.append(labels)
             d.w.append(SOURCE_WEIGHT.get(q.source, 1.0))
+            d.doc.append(name)
+            d.file.append(q.source == "file")
             used += 1
         print(f"{name}: {used} of {len(qs)} questions have the right section among {KEEP}", file=sys.stderr)
     return d
@@ -113,16 +135,54 @@ def scores(nets: list[dict[str, list]], x: np.ndarray, mean: np.ndarray, scale: 
     return sum(np.maximum(z @ np.array(n["w1"]) + np.array(n["b1"]), 0) @ np.array(n["w2"]) for n in nets) / len(nets)
 
 
-def top1(d: Data, idx: list[int], score) -> float:
-    return sum(float(d.y[q][int(np.argmax(score(d.x[q])))] == 1) for q in idx) / max(len(idx), 1)
+def places(d: Data, idx: list[int], score) -> list[int]:
+    """The place of the first right section of each question, from 1."""
+    out = []
+    for q in idx:
+        order = np.argsort(-score(d.x[q]), kind="stable")
+        out.append(1 + int(np.argmax(d.y[q][order])))
+    return out
 
 
-def train(d: Data, idx: list[int], nets: int = NETS) -> tuple[list[dict[str, list]], np.ndarray, np.ndarray]:
+def measured(ranks: list[int], lost: int = 0) -> str:
+    n = max(len(ranks) + lost, 1)
+    return (f"R@1 {sum(r == 1 for r in ranks) / n:.3f}  R@5 {sum(r <= 5 for r in ranks) / n:.3f}  "
+            f"MRR {sum(1 / r for r in ranks) / n:.3f}")
+
+
+def train(d: Data, idx: list[int], nets: int = NETS, seed: int = 0) -> tuple[list[dict[str, list]], np.ndarray, np.ndarray]:
     allx = np.vstack([d.x[q] for q in idx])
     mean = allx.mean(axis=0)
     scale = allx.std(axis=0)
     scale[scale == 0] = 1.0
-    return [train_net(d, idx, mean, scale, seed) for seed in range(nets)], mean, scale
+    return [train_net(d, idx, mean, scale, seed + k) for k in range(nets)], mean, scale
+
+
+def leave_one_out(d: Data, nets: int = NETS, seed: int = 0) -> tuple[list[int], list[int]]:
+    """Places of the right sections of the written questions, each by networks
+    that never saw its document: (word search, re-ranked)."""
+    fused = FEATURES.index("fused_rank")
+    before: list[int] = []
+    after: list[int] = []
+    done: set[str] = set()
+    for name in dict.fromkeys(d.doc):
+        if name in done:
+            continue
+        group = next((f for f in FAMILIES if name in f), {name})
+        done |= group
+        held = [q for q in range(len(d.x)) if d.doc[q] in group and d.file[q]]
+        rest = [q for q in range(len(d.x)) if d.doc[q] not in group]
+        if not held or not rest:
+            continue
+        ws, mean, scale = train(d, rest, nets, seed)
+        b = places(d, held, lambda x: x[:, fused])
+        a = places(d, held, lambda x: scores(ws, x, mean, scale))
+        lost = sum(d.lost.get(n, 0) for n in group)
+        print(f"{'+'.join(sorted(group)):20} {len(held) + lost:3} questions  word search {measured(b, lost)}"
+              f"   re-ranked {measured(a, lost)}", flush=True)
+        before += b
+        after += a
+    return before, after
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -130,20 +190,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("bundles", nargs="+", type=Path)
     ap.add_argument("--out", type=Path, default=WEIGHTS)
     ap.add_argument("--nets", type=int, default=NETS)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--questions", nargs="*", type=Path, default=sorted(TRAIN_QUESTIONS.glob("*.jsonl")))
+    ap.add_argument("--leave-one-out", action="store_true")
     a = ap.parse_args(argv)
-    d = examples(a.bundles)
+    d = examples(a.bundles, a.questions)
+    if a.leave_one_out:
+        before, after = leave_one_out(d, a.nets, a.seed)
+        lost = sum(d.lost.values())
+        print(f"{'all, each held back':20} {len(after) + lost:3} questions  word search {measured(before, lost)}"
+              f"   re-ranked {measured(after, lost)}")
+        return 0
     every = list(range(len(d.x)))
-    # hold out one question in five to see that the model learned something general
-    held = [q for q in every if q % 5 == 0]
-    rest = [q for q in every if q % 5]
-    nets, mean, scale = train(d, rest, a.nets)
-    fused = FEATURES.index("fused_rank")
-    print(f"held-out top-1: retriever {top1(d, held, lambda x: x[:, fused]):.3f}"
-          f"  re-ranker {top1(d, held, lambda x: scores(nets, x, mean, scale)):.3f}", file=sys.stderr)
-    nets, mean, scale = train(d, every, a.nets)
+    nets, mean, scale = train(d, every, a.nets, a.seed)
     out = {"features": list(FEATURES), "mean": [round(float(v), 6) for v in mean],
            "scale": [round(float(v), 6) for v in scale], "nets": nets,
-           "trained_on": [p.name for p in a.bundles], "questions": len(every)}
+           "trained_on": [p.name for p in a.bundles], "questions": len(every), "written": sum(d.file)}
     a.out.write_text(json.dumps(out) + "\n", encoding="utf-8")
     print(f"wrote {a.out}", file=sys.stderr)
     return 0

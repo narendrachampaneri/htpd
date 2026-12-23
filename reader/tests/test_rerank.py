@@ -12,6 +12,8 @@ from htpd_reader import open_bundle
 from htpd_reader.rerank import FEATURES, WEIGHTS, Features, Reranker
 from htpd_reader.retriever import Retriever, Settings
 
+from reader.tests.bundlegen import P, Sec, T, make_bundle
+
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE = ROOT / "examples" / "sample.htpd"
 
@@ -37,6 +39,41 @@ class RerankTest(unittest.TestCase):
         rows = Features(self.off).of(q, cands)
         self.assertEqual(len(rows), len(cands))
         self.assertTrue(all(len(r) == len(FEATURES) for r in rows))
+
+    def features(self, question: str, *sections: Sec) -> dict[str, dict[str, float]]:
+        """title of a section -> its features by name, in a small manual of these sections"""
+        with tempfile.TemporaryDirectory() as t:
+            r = Retriever(open_bundle(make_bundle(Path(t) / "s.htpd", list(sections))), Settings(rerank=False))
+            cands = r.retrieve(question).candidates
+            return {c.node.title: dict(zip(FEATURES, row)) for c, row in zip(cands, Features(r).of(question, cands))}
+
+    def test_other_forms_of_a_word_count(self) -> None:
+        f = self.features("clearing pending interrupts", Sec("1 A", blocks=[P(1, "A write clears the pending interrupt.")]),
+                          Sec("2 B", blocks=[P(1, "A pending job waits.")]))
+        self.assertLess(f["1 A"]["line_cover"], 0.7)  # word for word only "pending"
+        self.assertAlmostEqual(f["1 A"]["stem_line"], 1.0)
+        self.assertAlmostEqual(f["1 A"]["stem_cover"], 1.0)
+        self.assertLess(f["2 B"]["stem_line"], 0.7)
+
+    def test_a_long_line_counts_less(self) -> None:
+        long = "MODE | The mode bit chooses the clock divider. " + "It has more words that say other things. " * 12 + "| 0"
+        f = self.features("mode of the clock divider", Sec("1 Long", blocks=[T(1, "Name | Meaning | Reset\n" + long)]),
+                          Sec("2 Short", blocks=[P(1, "The mode of the clock divider is fixed.")]))
+        self.assertAlmostEqual(f["1 Long"]["stem_line"], f["2 Short"]["stem_line"])  # both hold every word
+        self.assertAlmostEqual(f["2 Short"]["passage"], 1.0)  # the best line of all candidates
+        self.assertLess(f["1 Long"]["passage"], 0.5)
+
+    def test_a_cell_that_is_what_the_question_names(self) -> None:
+        f = self.features("What is the VMID?", Sec("1 Terms", blocks=[T(1, "Term | Long | Note\nVMID | Machine number | -")]),
+                          Sec("2 Use", blocks=[T(1, "Step | Do | Why\n1 | Write the VMID first | order")]))
+        self.assertAlmostEqual(f["1 Terms"]["cell_match"], 1.0)
+        self.assertEqual(f["2 Use"]["cell_match"], 0.0)
+
+    def test_how_much_of_the_title_is_asked_for(self) -> None:
+        f = self.features("How is the watchdog reset?", Sec("1 Watchdog", blocks=[P(1, "It is reset by a write.")]),
+                          Sec("2 Watchdog of the secure display bridge", blocks=[P(1, "It is reset by a write.")]))
+        self.assertAlmostEqual(f["1 Watchdog"]["title_asked"], 1.0)  # its number and "the" are no words of a title
+        self.assertLess(f["2 Watchdog of the secure display bridge"]["title_asked"], 0.4)
 
     def test_only_reorders(self) -> None:
         for q in ("What is the reset value of the READY bit?", "How is the charger started?",

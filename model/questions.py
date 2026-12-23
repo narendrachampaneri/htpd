@@ -47,6 +47,8 @@ class Q:
     question: str
     gold: str  # section ID
     source: str  # title, table, term, file
+    also: tuple[str, ...] = ()  # more right sections: a question that needs two
+    same: tuple[str, ...] = ()  # sections that hold the same words of the answer: neither right nor wrong
 
 
 def h(text: str) -> int:
@@ -164,15 +166,19 @@ def term_questions(b: Bundle, per_section: int = 3, max_sections: int = 3) -> It
 
 
 def file_questions(b: Bundle, name: str, paths: list[Path]) -> Iterator[Q]:
-    from eval.questions import load, validate
+    from eval.questions import load, norm, validate
 
+    texts: dict[str, str] = {}
     for q in load(paths):
         if q.bundle != name or q.kind == 4:
             continue
         if validate(b, q):
             continue
-        for g in q.gold_sections:
-            yield Q(q.question, g, "file")
+        if not texts:
+            texts = {s.id: norm(s.text) for s in b.sections}
+        answers = [norm(a) for a in q.answers]
+        same = tuple(i for i, t in texts.items() if i not in q.gold_sections and all(a in t for a in answers))
+        yield Q(q.question, q.gold_sections[0], "file", tuple(q.gold_sections[1:]), same)
 
 
 def rule_questions(b: Bundle) -> list[Q]:
