@@ -308,7 +308,7 @@ How the converter decides:
   keep to the columns. Each row has one entry per column; an empty cell is empty, also the first one
   (` | Men | 7`). A line above the first line of a row, in its first cell, is a title and a row of its own
   (`Gender |  | ` over `Men | 52.3 | 51.9`). Rows stored as one block, column by column, are one row for each
-  line. Two columns set tight are split where the space between them is wider than one between words and at
+  line, unless two of the cells hold running text (four words or more in a line): the columns of a page. Two columns set tight are split where the space between them is wider than one between words and at
   least as many rows have it there as words stand across it. Text that runs over several columns stays whole,
   in the column it begins in. The table ends before a
   caption, a figure, a larger line (a heading) and a paragraph across the columns.

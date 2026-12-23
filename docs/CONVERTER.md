@@ -246,9 +246,10 @@ it is true: a cell begins back up beside one of several lines, or a
 cell of several lines follows one that stands in the middle beside it (else the lines may be stored line by line, and
 the order says nothing), three rows or more fill three columns or
 more, at most one row in five does not keep to the columns, and every line of the run is in a row. Titles above the
-first cell of a row and rows stored as one block (column by column) are taken apart. Otherwise the lines stay as they
-are for the stream method. On 340 articles with the tables of their publisher this step raised the cells in the right
-row from 82.1 % to 90.8 %, and the tables with at least 90 % of their cells from 60.1 % to 75.0 %.
+first cell of a row and rows stored as one block (column by column) are taken apart, but not a block with running
+text in two cells: the columns of a page. Otherwise the lines stay as they are for the stream method. On 427 articles
+with the tables of their publisher this step, with the one for columns set tight (below), raised the cells in the right
+row from 85.7 % to 93.8 %, and the tables with at least 90 % of their cells from 64.0 % to 79.4 %.
 
 **Stream** (no tags, no lines): `src/columns.cpp` finds the columns from the strips the rows leave free - also
 through one or two lines between the rows that keep to the columns (the rest of a wrapped cell); a line of

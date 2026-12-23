@@ -875,11 +875,16 @@ std::vector<StoredRow> split_titles(std::vector<StoredRow> rows, float size) {
 
 // Rows stored as one block, column by column ("0x100" over "0x104" over "0x105" beside "sstatus" over "sie"
 // over "stvec"): every cell has the same number of lines. Three lines or more in three cells or more mean
-// that each line is a row; with such a block in the table, two lines do too.
+// that each line is a row; with such a block in the table, two lines do too. Two cells with four words or
+// more in a line are running text: the columns of a page (they have 5.5 to 7 words, the values of a table
+// at most 2.5, in the 13 blocks of this kind in 546 PDFs).
 std::vector<StoredRow> split_stacks(std::vector<StoredRow> rows) {
     const auto stacked = [](const StoredRow& row) -> std::size_t {
         const std::size_t n = row.cells.front().parts.size();
-        return std::ranges::all_of(row.cells, [&](const StoredCell& c) { return c.parts.size() == n; }) ? n : 0;
+        const auto text = std::ranges::count_if(row.cells, [&](const StoredCell& c) {
+            return std::accumulate(c.parts.begin(), c.parts.end(), std::size_t{0}, [](std::size_t words, const Part& p) { return words + p.words.size(); }) >= 4 * n;
+        });
+        return text < 2 && std::ranges::all_of(row.cells, [&](const StoredCell& c) { return c.parts.size() == n; }) ? n : 0;
     };
     if (std::ranges::none_of(rows, [&](const StoredRow& r) { return r.cells.size() >= 3 && stacked(r) >= 3; })) return rows;
     std::vector<StoredRow> out;
