@@ -1,6 +1,6 @@
 // HTPD - the table engine.
 //
-// Three ways to know where the cells of a table are, used in this order:
+// Four ways to know where the cells of a table are, used in this order:
 //
 //   Tags     the structure tree of a tagged PDF (tags.hpp) - exact, when it can be trusted.
 //   Lattice  the lines drawn on the page: a grid of horizontal and vertical rules and the
@@ -8,12 +8,14 @@
 //            the cells by position. It is used only when the grid is consistent (every
 //            word lies inside one cell, most cells hold text); otherwise the page is left
 //            to the next method.
+//   Stored   the order in which the PDF stores the lines: a table is mostly written one cell after
+//            the other, so the order tells a cell of several lines from several rows.
 //   Stream   the positions of the text alone: columns from the strips the rows leave free
 //            (columns.cpp), rows from bands across the page (sections.cpp, using
 //            `Line::continues`, set here: a line that holds only the rest of cells of the
 //            row above).
 //
-// Whenever neither method is certain, the lines stay as they stand (nothing is moved into a
+// Whenever no method is certain, the lines stay as they stand (nothing is moved into a
 // cell it does not stand in, nothing is left out).
 #pragma once
 
@@ -83,6 +85,18 @@ LatticeReport find_lattice_tables(std::vector<Line>& lines, std::span<const Rule
 // them have a stretch of the page in common. `mono[i]` tells the monospace lines. Returns a mask
 // of the lines that are table rows (the others are left to the listing rules).
 std::vector<char> monospace_table_rows(const std::vector<Line>& lines, std::span<const char> mono);
+
+// ---- stored order ---------------------------------------------------------------------------
+
+// Finds the tables of one page whose lines the PDF stores cell by cell (the lines of a cell go down,
+// the next cell stands to the right, a row begins to the left of the last cell and below the row
+// before) and replaces their lines with one line per row, like find_lattice_tables. A table needs
+// evidence for that order (a cell begins back up beside one of several lines, or a cell of several
+// lines follows one that stands in the middle beside it), three rows with three cells or more, and
+// columns that at least four rows in five keep to; everything else stays as it is. Runs
+// after mark_table_columns (columns.hpp), which finds the gaps of columns set tight. `next_id` is the
+// id for the next table. Returns the number of tables.
+std::size_t find_stored_tables(std::vector<Line>& lines, std::int32_t& next_id);
 
 // ---- stream ---------------------------------------------------------------------------------
 

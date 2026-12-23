@@ -459,6 +459,7 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
         const std::vector<char> rows = monospace_table_rows(page, code);
         for (std::size_t i = 0; i < code.size(); ++i) code[i] = code[i] && !rows[i];
         a.table_gaps += mark_table_columns(page, code);
+        find_stored_tables(page, lattice_id);   // the tables the PDF stores cell by cell
     }
 
     // 3c. Reading order: the pages with columns, boxes or a stored order that is clearly wrong (order.hpp). The lines
