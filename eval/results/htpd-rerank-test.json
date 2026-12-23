@@ -14,17 +14,17 @@
     "questions": 133,
     "answerable": 111,
     "not_in_document": 22,
-    "recall@1": 0.7657657657657657,
+    "recall@1": 0.7837837837837838,
     "recall@5": 0.954954954954955,
     "recall@10": 0.9819819819819819,
-    "mrr": 0.8501465751465751,
-    "page_accuracy": 0.6756756756756757,
+    "mrr": 0.8621585871585871,
+    "page_accuracy": 0.6846846846846847,
     "not_found_accuracy": 0.9545454545454546,
     "false_not_found": 0.009009009009009009,
     "answer_in_text": 0.918918918918919,
-    "tokens_mean": 2453.6691729323306,
-    "tokens_vs_whole": 0.0593728489460755,
-    "ms_per_question": 18.14802602254866,
+    "tokens_mean": 2454.503759398496,
+    "tokens_vs_whole": 0.05942204626822411,
+    "ms_per_question": 10.384439270660037,
     "by_kind": {
       "1": {
         "n": 66,
@@ -54,8 +54,8 @@
       "id": "debug-003",
       "rank": 8,
       "top": [
-        "sections/0089-4-9-3-debug-scratch-register-0-dscratch0-at-0x7b2",
         "sections/0090-4-9-4-debug-scratch-register-1-dscratch1-at-0x7b3",
+        "sections/0089-4-9-3-debug-scratch-register-0-dscratch0-at-0x7b2",
         "sections/0088-4-9-2-debug-pc-dpc-at-0x7b1"
       ]
     },
@@ -83,7 +83,7 @@
       "top": [
         "sections/0023-3-1-debug-module-interface-dmi",
         "sections/0130-6-1-5-debug-module-interface-access-dmi-at-0x11",
-        "sections/0127-6-1-2-jtag-dtm-registers"
+        "sections/0143-b-2-1-debug-module-interface-access"
       ]
     }
   ]

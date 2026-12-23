@@ -49,7 +49,7 @@ PYTHONPATH=reader:. python3 -m model.train_reranker $(for n in riscv-isa riscv-s
   (`model/questions.py`: a section title, a row and column of a table, a
   technical term that stands in few sections); a rule makes no question that
   two sections answer alike. A written question counts three times a rule
-  question, a title question a third. The 4 382 whose right section is among
+  question, a title question a third. The 4 396 whose right section is among
   the 20 candidates teach;
 * test and tuning documents are refused by name and by the SHA-256 of their
   PDF;
@@ -106,7 +106,7 @@ From `eval/report.md`, 133 test questions on two public manuals:
 | | R@1 | R@5 | MRR | Page | Answer in the text |
 |---|---|---|---|---|---|
 | without the re-ranker (`htpd-words`) | 0.658 | 0.928 | 0.771 | 0.613 | 0.892 |
-| with the re-ranker (`htpd-rerank`, the default) | 0.766 | 0.955 | 0.850 | 0.676 | 0.919 |
+| with the re-ranker (`htpd-rerank`, the default) | 0.784 | 0.955 | 0.862 | 0.685 | 0.919 |
 
 111 of the questions have an answer in the manuals, so one question is 0.009,
 and chance alone moves such a value: the 95 % range is about 0.08 up and down

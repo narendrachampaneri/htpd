@@ -22,9 +22,9 @@
     "not_found_accuracy": 0.9545454545454546,
     "false_not_found": 0.009009009009009009,
     "answer_in_text": 0.8918918918918919,
-    "tokens_mean": 2440.503759398496,
-    "tokens_vs_whole": 0.059156623083559304,
-    "ms_per_question": 8.570123345833094,
+    "tokens_mean": 2440.5413533834585,
+    "tokens_vs_whole": 0.059154708148452965,
+    "ms_per_question": 6.1411709623986726,
     "by_kind": {
       "1": {
         "n": 66,

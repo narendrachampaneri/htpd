@@ -8,27 +8,27 @@
     "aaelf64",
     "riscv-priv"
   ],
-  "when": "2026-12-22",
+  "when": "2026-12-23",
   "machine": "Linux x86_64, Python 3.13.18",
   "metrics": {
     "questions": 121,
     "answerable": 97,
     "not_in_document": 24,
-    "recall@1": 0.3711340206185567,
-    "recall@5": 0.8762886597938144,
-    "recall@10": 0.9587628865979382,
-    "mrr": 0.5652537611300498,
-    "page_accuracy": 0.7010309278350515,
+    "recall@1": 0.38144329896907214,
+    "recall@5": 0.8865979381443299,
+    "recall@10": 0.9484536082474226,
+    "mrr": 0.5755128555890546,
+    "page_accuracy": 0.6907216494845361,
     "not_found_accuracy": 0.0,
     "false_not_found": 0.0,
-    "answer_in_text": 0.9072164948453608,
-    "tokens_mean": 2687.380165289256,
-    "tokens_vs_whole": 0.07031435251955595,
-    "ms_per_question": 0.575267752068131,
+    "answer_in_text": 0.9278350515463918,
+    "tokens_mean": 2668.2314049586776,
+    "tokens_vs_whole": 0.0699516409448421,
+    "ms_per_question": 0.3244213884206771,
     "by_kind": {
       "1": {
         "n": 72,
-        "recall@5": 0.8888888888888888
+        "recall@5": 0.9027777777777778
       },
       "2": {
         "n": 15,
@@ -97,7 +97,7 @@
     },
     {
       "id": "priv-003",
-      "rank": 26,
+      "rank": 23,
       "top": [
         "sections/0189-18-6-3-transformed-instruction-or-pseudoinstruction-for-mtin",
         "sections/0190-18-6-4-trap-return",
@@ -106,16 +106,16 @@
     },
     {
       "id": "priv-015",
-      "rank": 9,
+      "rank": 11,
       "top": [
         "sections/0128-10-4-1-addressing-and-memory-protection",
-        "sections/0004-preface",
-        "sections/0031-3-1-6-4-endianness-control-in-mstatus-and-mstatush-registers"
+        "sections/0031-3-1-6-4-endianness-control-in-mstatus-and-mstatush-registers",
+        "sections/0004-preface"
       ]
     },
     {
       "id": "priv-022",
-      "rank": 24,
+      "rank": 21,
       "top": [
         "sections/0180-18-4-4-machine-second-trap-value-register-mtval2",
         "sections/0181-18-4-5-machine-trap-instruction-register-mtinst",
@@ -124,29 +124,20 @@
     },
     {
       "id": "priv-023",
-      "rank": 7,
+      "rank": 8,
       "top": [
         "sections/0119-10-1-9-supervisor-trap-value-stval-register",
         "sections/0120-10-1-10-supervisor-environment-configuration-register-senvcf",
-        "sections/0074-4-2-state-enable-0-registers"
-      ]
-    },
-    {
-      "id": "priv-056",
-      "rank": 6,
-      "top": [
-        "sections/0007-1-2-privilege-levels",
-        "sections/0008-1-3-debug-mode",
-        "sections/0009-chapter-2-control-and-status-registers-csrs"
+        "sections/0121-10-1-11-supervisor-address-translation-and-protection-satp-r"
       ]
     },
     {
       "id": "priv-065",
-      "rank": 9,
+      "rank": 10,
       "top": [
-        "sections/0052-3-3-3-wait-for-interrupt",
-        "sections/0053-3-3-4-custom-system-instructions",
-        "sections/0054-3-4-reset"
+        "sections/0068-3-7-1-1-address-matching",
+        "sections/0067-3-7-1-physical-memory-protection-csrs",
+        "sections/0069-3-7-1-2-locking-and-privilege-mode"
       ]
     }
   ]
