@@ -72,6 +72,52 @@ class Questions(unittest.TestCase):
         got = {q.question for q in file_questions(self.b, "sample", [qf])}
         self.assertEqual(got, {"When is the current lowered?"})   # a question whose answer is not in the file is left out
 
+    def test_check_finds_a_wrong_section_and_a_test_document(self) -> None:
+        import shutil
+
+        from eval.questions import Question, save
+
+        from model.check_questions import check, main
+
+        bundles = self.t / "bundles"
+        shutil.copytree(SAMPLE, bundles / "sample.htpd", dirs_exist_ok=True)
+        good = Question("g", "sample", 1, "When does it slow down?", "If the temperature exceeds 85 °C",
+                        ["sections/0011-3-1-thermal-derating"], [3])
+        ok, bad = self.t / "ok.jsonl", self.t / "bad.jsonl"
+        save(ok, [good])
+        self.assertEqual(check([ok], bundles), (1, [], []))
+        self.assertEqual(main([str(ok), "--bundles", str(bundles)]), 0)
+        save(bad, [Question("w", "sample", 1, "Where?", "If the temperature exceeds 85 °C", ["sections/0099-none"], [3]),
+                   Question("t", "riscv-debug", 1, "What?", "words", ["sections/0001-x"], [1]),
+                   Question("m", "not-there", 1, "What?", "words", ["sections/0001-x"], [1])])
+        n, wrong, missing = check([bad], bundles)
+        self.assertEqual((n, len(wrong), missing), (0, 2, ["not-there"]))
+        self.assertIn("is not in the bundle", wrong[0])
+        self.assertIn("riscv-debug: a test or tuning document", wrong[1])
+        self.assertEqual(main([str(bad), "--bundles", str(bundles)]), 1)
+
+    def test_the_written_questions_belong_to_listed_training_documents(self) -> None:
+        from eval.harness import doc_splits
+        from eval.questions import load
+
+        from model.questions import TRAIN_QUESTIONS, test_documents
+
+        files = sorted(TRAIN_QUESTIONS.glob("*.jsonl"))
+        qs = load(files)  # refuses a line that is no question, and an ID used twice
+        self.assertGreaterEqual(len(qs), 250)
+        listed = {n for path in (ROOT / "eval" / "docs.list", ROOT / "model" / "docs.list")
+                  for n, split in doc_splits(path).items() if split == "train"}
+        self.assertLessEqual({q.bundle for q in qs}, listed)
+        self.assertEqual({q.bundle for q in qs}, {f.stem for f in files})
+        names, shas = test_documents()
+        for line in (ROOT / "model" / "docs.list").read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.startswith("#"):
+                name, split, sha, url, licence, version = line.split()
+                self.assertEqual((split, len(sha)), ("train", 64), name)
+                self.assertNotIn(name, names)
+                self.assertNotIn(sha, shas)
+                self.assertTrue(url.startswith("https://") and licence and version, name)
+
 
 if __name__ == "__main__":
     unittest.main()

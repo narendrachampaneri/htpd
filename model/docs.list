@@ -1,0 +1,26 @@
+# The public documents the re-ranker is trained on, besides "riscv-isa" (split
+# "train" in eval/docs.list). Same form as eval/docs.list, plus licence and version.
+#
+#   eval/get_docs.sh --list model/docs.list     downloads them into eval/docs/, checks the
+#                                               SHA-256 and converts them into eval/bundles/
+#
+# The PDFs and their bundles are never committed. No document here is a test or
+# tuning document, and none shares its text with one: at most 0.5 % of its runs of
+# 8 words stand in one of them too (a sentence of a licence or a preamble).
+# Left out for that reason: the RISC-V AIA and IOMMU manuals (whole paragraphs of
+# riscv-priv), the VeeR EL2 and EH1 manuals (register texts of riscv-debug), the
+# other Arm ABI manuals (text of aapcs64 and aaelf64). Left out because the licence
+# is not clear: TileLink 1.8.0, AIB 2.0.
+#
+# name          split  sha256                                                            url  licence  version
+riscv-sbi       train  ae407195083fff6d71c33d72a9c32cea4cdf08ca054afc6907550b1cda218e5e  https://github.com/riscv-non-isa/riscv-sbi-doc/releases/download/v2.0/riscv-sbi.pdf  CC-BY-4.0  2.0
+riscv-psabi     train  a8d06bdcaa82a6a4567a1904dc27ef1ca1043ebaa1f523558c927a9d72bc23d9  https://github.com/riscv-non-isa/riscv-elf-psabi-doc/releases/download/v1.0/riscv-abi.pdf  CC-BY-4.0  1.0
+riscv-plic      train  82644c7701601baad8abe8b8c194a6aa89d0c1c26029f590f20818e319ccb21a  https://github.com/riscv/riscv-plic-spec/releases/download/1.0.0/riscv-plic-1.0.0.pdf  CC-BY-4.0  1.0.0
+devicetree      train  c141dd78af0971fffed19433f84af5beab6aa058cfff2e33076805cef9f92e02  https://github.com/devicetree-org/devicetree-specification/releases/download/v0.4/devicetree-specification-v0.4.pdf  Apache-2.0  0.4
+openrisc        train  97027ef5967cdf8e8336db64619da089d3c4130da35c48d446242f5e9099ede7  https://raw.githubusercontent.com/openrisc/doc/3c839e1ed231ebeb32a17a900eaa1168414b29ee/openrisc-arch-1.4-rev0.pdf  GPL-2.0-or-later  1.4-rev0
+pulpino         train  9eb2cf5d66fd88eb6e4d16c02fa8b8715d384815e1701f0bb3a75b95ca476bff  https://raw.githubusercontent.com/pulp-platform/pulpino/6631c49ba38a9258da44d6b120d902f7b81f9233/doc/datasheet/datasheet.pdf  SHL-0.51  commit-6631c49
+pulpissimo      train  ffdb84aac105b4689108963373a77483e64134492a38bb726e23bbd60e58095b  https://raw.githubusercontent.com/pulp-platform/pulpissimo/bfc3d9a1ef72443464509a22d948f0a6f5b65b4c/doc/datasheet/datasheet.pdf  SHL-0.51  commit-bfc3d9a
+neorv32         train  909043051508d538235d412c09a3e7677b6f4482e0ccbb1e4129f27112ddfdbb  https://raw.githubusercontent.com/stnolting/neorv32/a2e306ebfd8be0ad19212703fd24e9a4b2caa9bc/docs/NEORV32.pdf  BSD-3-Clause  1.5.5.0
+zipcpu          train  b74db787e2b0dd5f890ddaa50c770afbef44ab81380d5463c55a08c6c588aa0d  https://raw.githubusercontent.com/ZipCPU/zipcpu/42606d2d6ef55df313772232977621b2d72f0159/doc/spec.pdf  GPL-3.0-or-later  3.0
+wishbone        train  d712d61fe7f363b671e6b821b7b0259f43ec0b4ce8f3b2072172b2878f347a5a  https://raw.githubusercontent.com/ZipCPU/zipcpu/42606d2d6ef55df313772232977621b2d72f0159/doc/wbspec_b4.pdf  public-domain  B4
+bbb-srm         train  57be93ee222ec7cb44e070f699b337e24905d4dd68f8831a0cdcb769f252f9bb  https://raw.githubusercontent.com/beagleboard/beaglebone-black/c7bbdb9676c0cacc8dd9a2f656ee2dab34d98fca/docs/OLD_BBB_SRM.pdf  CC-BY-SA-3.0  C.3

@@ -44,6 +44,30 @@ python -m model.train_reranker eval/bundles/riscv-isa.htpd private/bundles/more.
 * the loss is listwise: the right section must get the highest score among
   the candidates of its question.
 
+### Questions in people's own words
+
+Real questions do not use the words of a title. `model/train_questions/`
+holds 374 questions written for the training documents only, one file per
+document, in the form of `eval/questions/` (the answer word for word, its
+sections and pages; `eval/questions.py`). They were written by an AI model
+(`author` is `claude`) after it read the section, as an engineer would ask -
+a fact, a value of a table, a symptom, a few that need two sections - and no
+person has checked them (`checked` is false).
+
+`model/docs.list` names the documents: ten public manuals of hardware and
+software interfaces and one board manual, each with its link, SHA-256,
+licence and version; `riscv-isa` stands in `eval/docs.list`. Get them and
+check the questions:
+
+```sh
+eval/get_docs.sh --list model/docs.list   # PDFs and bundles, never committed
+PYTHONPATH=reader:. python3 -m model.check_questions
+```
+
+The check opens every bundle and wants the section of every question to
+exist and to hold the exact words of its answer. A question about a test or
+tuning document is refused.
+
 Chosen on the tuning split: the network size, the training manuals (a C
 book and a Python book made it worse on hardware manuals and were left
 out), the weight of title questions (0.3). Then the test split was measured

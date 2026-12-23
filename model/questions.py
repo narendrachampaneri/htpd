@@ -27,6 +27,7 @@ from htpd_reader import Bundle
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS_LIST = ROOT / "eval" / "docs.list"
+TRAIN_QUESTIONS = ROOT / "model" / "train_questions"  # written for training documents, one file per document
 
 _TERM = re.compile(r"\b(?:[A-Za-z]+_[A-Za-z0-9_]+|[a-z]+[A-Z][A-Za-z0-9]*|[A-Z]{3,}[0-9]*|[a-z]{2,}[0-9]+[a-z0-9]*)\b")
 _NUMBER_PREFIX = re.compile(r"^(?:appendix\s+)?[A-Z]?\d+(?:\.\d+)*\s+|^[A-Z](?:\.\d+)+\s+", re.IGNORECASE)
