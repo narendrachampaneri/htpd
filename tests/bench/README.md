@@ -198,16 +198,22 @@ as lost and one as invented.
 python3 tests/bench/run_bench.py --fetch --set articles,articles-test --tag articles
 ```
 
-2026-12-22, the converter before and after the corrections of that day (branch `claude/intelligent-euler-v8ycip`):
+2026-12-23, the converter before the work of these two days (main, f2f3fd7) and after each part of it. `articles` are
+there to learn from, `articles-test` are only measured:
 
-| | headings found | false headings | paragraphs whole | cells in their row | tables 90 % right |
-|---|---:|---:|---:|---:|---:|
-| `articles`, before | 83.6 % | 216 | 72.6 % | 78.8 % | 61.9 % |
-| `articles`, after | 87.3 % | 195 | 75.0 % | 78.7 % | 61.9 % |
-| `articles-test`, before | 77.9 % | 163 | 67.6 % | 83.8 % | 55.3 % |
-| `articles-test`, after | 86.7 % | 135 | 73.9 % | 83.8 % | 55.3 % |
+| `articles` (100) | headings found | false headings | paragraphs whole | cells in their row | tables 90 % right | signs found |
+|---|---:|---:|---:|---:|---:|---:|
+| before | 83.6 % | 216 | 72.6 % | 81.3 % | 64.0 % | 83.9 % |
+| headings, hidden text, lost spaces | 87.3 % | 195 | 75.0 % | 81.3 % | 64.0 % | 83.9 % |
+| signs read from their shape | 87.3 % | 195 | 76.3 % | 81.9 % | 66.5 % | 98.4 % |
+| tables stored cell by cell | 87.3 % | 195 | 76.3 % | 94.4 % | 84.9 % | 98.4 % |
 
-(Nine cells had only been found in the hidden copy of an older version, which is left out now.)
+| `articles-test` (65) | headings found | false headings | paragraphs whole | cells in their row | tables 90 % right | signs found |
+|---|---:|---:|---:|---:|---:|---:|
+| before | 77.9 % | 163 | 67.6 % | 85.5 % | 59.7 % | 83.1 % |
+| headings, hidden text, lost spaces | 86.7 % | 135 | 73.9 % | 85.5 % | 59.7 % | 83.1 % |
+| signs read from their shape | 86.7 % | 135 | 74.8 % | 87.8 % | 64.8 % | 98.0 % |
+| tables stored cell by cell | 86.7 % | 135 | 74.8 % | 93.0 % | 79.2 % | 98.0 % |
 
 ## How far to trust the numbers
 

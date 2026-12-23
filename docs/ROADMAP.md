@@ -240,3 +240,18 @@ Each session adds one line: date, part, branch and commit, the main numbers.
     `reader_gives_the_size_of_a_rotated_page_as_shown` expects 792 x 612 for a
     page that is shown 612 x 792, and `read_page` swaps the size once too often.
     The question debug-052 expects a table row as it was written before S3.
+- 2026-12-23 - Outside the series, the same 546 PDFs. Branches `claude/step-3-wrong-symbols`, `claude/step-4-tables`
+  and `claude/step-4-reader`, all together on `claude/intelligent-euler-v8ycip`. The numbers are those of the 65
+  articles that are only measured (`tests/bench/README.md`).
+  - Signs with a wrong code or none (`±` stored as `6`) are read from their shape by a small network that is part
+    of the program: 83 % of the signs of the articles were in the files, 98 % are now. Every one is listed in the
+    notes (CONVERTER.md, FORMAT.md 7).
+  - Tables stored cell by cell are read in that order, and columns set close together are told apart: 88 % of the
+    cells in the right row before, 93 % now; 65 % of the tables at least 90 % right, 79 % now. The table of CSRs in
+    riscv-priv was in pieces and is one table now.
+  - Reader (S8, points 1 and 2): it understands merged cells and tables over several pages, and the re-ranker
+    learned again, also from 374 questions written by an AI for 12 public manuals that no person has checked.
+    R@1 0.721 -> 0.784, R@5 0.928 -> 0.955: the target is reached. Open in S8: `--table-pages join`, the release.
+  - Time: the public bench as before (-0.2 %); a short article takes 0.09 s of the processor for 0.08 s.
+  - Not done: words broken at the end of a line keep their hyphen (`docs/CONVERTER.md`). For most of them the same
+    document shows the whole word: 2,991 of 3,030 cases right and none wrong in 100 articles. The owner decides.
