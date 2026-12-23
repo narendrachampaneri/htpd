@@ -409,8 +409,11 @@ decide:
   Characters that look nearly the same (`x` and `×`, `v` and `ν`) are never changed into each other.
 * Where the PDF has no code, 60 % is enough: there is nothing right to lose.
 * A letter that is impossible and whose place in the font Symbol holds a Greek letter needs only 25 % for that one.
-* Nothing is changed in a font of text: one that shows 20 different characters on a page, or one letter or digit that
-  is what the PDF says and that no sign looks like.
+* A private code (Word stores the characters of Symbol so: `±` as U+F0B1) is read only as the sign that Symbol has
+  there, when the picture can show it. Icons and the parts of tall brackets have private codes too: they stay as they are.
+* Nothing is changed in a font of text: one that shows a word (three letters or digits side by side, not all the same)
+  or 20 different characters on a page, or one letter or digit that is what the PDF says and that no sign looks like.
+* A page made to be slow is not looked at to its end: the limit is ten times what any page of 180 articles needs.
 * Every change is judged by its own picture, and the conversion notes list all of them (FORMAT.md 7).
 
 Measured on the 165 scientific articles of `tests/bench/articles.list`: 84 % of the signs in the publishers' texts were
@@ -419,6 +422,7 @@ signs with a wrong code are read right, 3 stay as they were, and none became a w
 
 **Not done.** Letters and digits without a code are not guessed (a font whose text is all broken needs OCR); large
 brackets and roots of formulas that are drawn in pieces stay unread; a single wrong sign in a font of text stays as it is.
+What a page shows of a font counts for that page and the ones after it, not for the ones before.
 How the network was trained, on what, and how to do it again: [`model/README.md`](../model/README.md).
 
 ## Build

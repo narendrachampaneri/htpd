@@ -6,6 +6,7 @@
 #include "htpd/pdf_reader.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <format>
 #include <functional>
@@ -614,7 +615,7 @@ bool is_rotated(const FS_MATRIX& m, const Affine& to_display) {
 
 // A code without a meaning: the PDF says nothing about what the character is.
 constexpr bool is_no_character(char32_t cp) {
-    return cp < 0x20 || (cp >= 0x7F && cp < 0xA0) || (cp >= 0xE000 && cp <= 0xF8FF) || (cp >= 0xFFF0 && cp <= 0xFFFF);
+    return cp < 0x20 || (cp >= 0x7F && cp < 0xA0) || signs::is_private(cp) || (cp >= 0xFFF0 && cp <= 0xFFFF);
 }
 
 // What single characters of a page look like, cut out of the drawing of their text.
@@ -633,6 +634,10 @@ public:
     Look look(int i, bool with_picture);
 
 private:
+    // On one page no more than this many pixels are drawn, and a character that is looked at counts as so many: a
+    // page made to be slow is not read to its end. Of 1,359 pages of articles none needs a tenth of it.
+    static constexpr double kMostWork = 4e7, kWorkOfLook = 2e4;
+
     struct Drawing {
         FPDF_PAGEOBJECT object = nullptr;      // a piece of text
         BitmapPtr bitmap;
@@ -644,6 +649,7 @@ private:
     FPDF_PAGE page_;
     FPDF_TEXTPAGE tp_;
     Drawing drawing_;   // the last one: the characters come piece by piece
+    double work_ = 0;
 };
 
 constexpr int kFine = signs::kSide * 3;   // a place of the picture is measured at 3 x 3 points
@@ -659,7 +665,8 @@ const CharacterPictures::Drawing& CharacterPictures::drawing_of(FPDF_PAGEOBJECT 
     d.top = top;
     d.scale = kFine / (signs::kSpan * std::fabs(size) * std::hypot(place.c, place.d));
     constexpr double kMaxPixels = 4e6;
-    if ((right - left) * d.scale * (top - bottom) * d.scale > kMaxPixels) return d;
+    const double pixels = (right - left) * d.scale * (top - bottom) * d.scale;
+    if (pixels > kMaxPixels || (work_ += pixels) > kMostWork) return d;
     d.bitmap.reset(FPDFTextObj_GetRenderedBitmap(doc_, page_, object, static_cast<float>(d.scale)));
     return d;
 }
@@ -694,7 +701,7 @@ CharacterPictures::Look CharacterPictures::look(int i, bool with_picture) {
     const auto rounded = [](double v) { return static_cast<int>(std::lround(std::clamp(v, -9.0, 9.0) * 50)); };
     result.box = {rounded(u0), rounded(u1), rounded(v0), rounded(v1)};
     result.seen = u1 - u0 >= 0.01 && v1 - v0 >= 0.01;   // a space has no box
-    if (!with_picture || !result.seen) return result;
+    if (!with_picture || !result.seen || (work_ += kWorkOfLook) > kMostWork) return result;
     constexpr double kLeft = -signs::kLeft, kRight = kLeft + signs::kSpan, kTop = signs::kAbove, kBottom = kTop - signs::kSpan;
     constexpr double kOver = 0.05;
     const bool fits = u0 > kLeft - kOver && u1 < kRight + kOver && v0 > kBottom - kOver && v1 < kTop + kOver;
@@ -731,6 +738,19 @@ CharacterPictures::Look CharacterPictures::look(int i, bool with_picture) {
     return result;
 }
 
+// One glyph for two characters ("=" and the stroke through it): PDFium gives each of them the box of the glyph.
+bool is_part_of_glyph(FPDF_TEXTPAGE tp, int i, int count) {
+    const auto box = [&](int k) {
+        std::array<double, 4> b{};
+        FPDFText_GetCharBox(tp, k, &b[0], &b[1], &b[2], &b[3]);
+        return b;
+    };
+    const auto same = [&](int k) {
+        return k >= 0 && k < count && FPDFText_GetTextObject(tp, k) == FPDFText_GetTextObject(tp, i) && box(k) == box(i);
+    };
+    return same(i - 1) || same(i + 1);
+}
+
 // With the tag of the subset ("ABCDEF+Name").
 std::string font_name(FPDF_FONT font) {
     std::string name(FPDFFont_GetBaseFontName(font, nullptr, 0), '\0');
@@ -749,11 +769,12 @@ using SignFonts = std::unordered_map<std::string, SignFont>;   // by name
 // Signs that the PDF gives a wrong code or none, read from what they look like (signs.hpp): position in PDFium's
 // list -> the sign, or 0 for a character without a code that is not certain.
 //
-// Wrong codes stand in fonts that hold only a few signs. In a font of text the PDF is believed: one that shows 20
-// different characters on a page, or a letter or digit that is what the PDF says and that no sign looks like.
+// Wrong codes stand in fonts that hold only a few signs. In a font of text the PDF is believed: one that shows a word
+// (three letters or digits side by side, not all the same) or 20 different characters on a page, or a letter or digit
+// that is what the PDF says and that no sign looks like.
 std::unordered_map<int, char32_t> read_signs(FPDF_DOCUMENT doc, FPDF_PAGE page, FPDF_TEXTPAGE tp, int count,
                                              const Affine& to_display, SignFonts& fonts) {
-    constexpr std::size_t kCharactersOfText = 20;
+    constexpr std::size_t kCharactersOfText = 20, kLettersOfWord = 3;
     struct OnPage {
         SignFont* font = nullptr;
         std::set<char32_t> codes;
@@ -768,24 +789,31 @@ std::unordered_map<int, char32_t> read_signs(FPDF_DOCUMENT doc, FPDF_PAGE page, 
     std::vector<Character> characters;
     FPDF_PAGEOBJECT object = nullptr;   // the text around the character
     OnPage* used = nullptr;             // its font
+    std::u32string word;                // letters and digits of the font side by side
     for (int i = 0; i < count; ++i) {
         const FPDF_PAGEOBJECT own = FPDFText_GetTextObject(tp, i);
+        const char32_t cp = FPDFText_GetUnicode(tp, i);
+        const bool letter = cp < 0x80 && std::isalnum(static_cast<int>(cp));
+        if (own == nullptr || !letter) word.clear();
         if (own == nullptr) continue;
         if (own != object) {
             object = own;
             const FPDF_FONT pdf_font = FPDFTextObj_GetFont(object);
+            const OnPage* const before = used;
             used = &on_page[pdf_font];
+            if (used != before) word.clear();
             if (used->font == nullptr) used->font = &fonts[font_name(pdf_font)];
         }
-        const char32_t cp = FPDFText_GetUnicode(tp, i);
+        if (letter) word += cp;
+        used->font->text |= word.size() >= kLettersOfWord && word.find_first_not_of(word.front()) != word.npos;
         const bool no_code = is_no_character(cp);
-        if ((used->font->text && !no_code) || is_space_like(cp) || is_invisible(cp) || (cp >= 0xD800 && cp <= 0xDFFF) ||
-            FPDFText_IsGenerated(tp, i) == 1 || FPDFText_IsHyphen(tp, i) == 1) {
+        if ((used->font->text && !no_code) || is_space_like(cp) || FPDFText_IsHyphen(tp, i) == 1 ||
+            is_part_of_glyph(tp, i, count)) {
             continue;
         }
-        used->codes.insert(cp);
+        if (!signs::is_private(cp)) used->codes.insert(cp);
         used->font->text |= used->codes.size() >= kCharactersOfText;
-        characters.push_back({i, no_code ? U'\0' : cp, used->font, {}});
+        characters.push_back({i, no_code && !signs::is_private(cp) ? U'\0' : cp, used->font, {}});
     }
 
     CharacterPictures pictures(doc, page, tp);
@@ -798,10 +826,11 @@ std::unordered_map<int, char32_t> read_signs(FPDF_DOCUMENT doc, FPDF_PAGE page, 
             if (!look.seen) continue;
             if (look.whole) c.reading = signs::read(look.picture, 0);
         } else {
-            const auto [known, fresh] = c.font->seen.try_emplace({c.code, look.box});
-            if (fresh) {
+            auto known = c.font->seen.find({c.code, look.box});
+            if (known == c.font->seen.end()) {
                 look = pictures.look(c.i, true);
-                if (look.whole) known->second = signs::read(look.picture, c.code);
+                if (!look.whole) continue;
+                known = c.font->seen.emplace(std::pair{c.code, look.box}, signs::read(look.picture, c.code)).first;
             }
             c.reading = known->second;
         }
@@ -960,7 +989,7 @@ Result<std::vector<DrawnCharacter>> PdfDocument::drawn_characters(int index) con
         c.font = font_name(FPDFTextObj_GetFont(object));
         if (FPDFText_IsHyphen(tp, i) == 1) {
             c.code = U'-';   // at the end of a line: PDFium marks it with a code of its own
-        } else if (!is_no_character(cp)) {
+        } else if (!is_no_character(cp) || signs::is_private(cp)) {
             c.code = cp;
         }
         c.box = pictures.look(i, false).box;

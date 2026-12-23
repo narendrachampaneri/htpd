@@ -532,6 +532,22 @@ def bars_font(glyphs):
     return head + body
 
 
+def signs_stream(data):
+    return b'<< /Length %d >>\nstream\n' % len(data) + data + b'\nendstream'
+
+
+def signs_to_unicode(pairs):
+    chars = b' '.join(b'<%02X> <%s>' % (code, (chr(c) if isinstance(c, int) else c).encode('utf-16-be').hex().upper().encode())
+                      for code, c in pairs)
+    return signs_stream(b'/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapType 2 def '
+                        b'1 begincodespacerange <00> <FF> endcodespacerange %d beginbfchar ' % len(pairs) + chars +
+                        b' endbfchar endcmap end end')
+
+
+def signs_line(y, *parts):
+    return b'BT 72 %d Td ' % y + b' '.join(b'/%s 14 Tf (%s) Tj' % p for p in parts) + b' ET '
+
+
 def wrong_signs(path):
     """Signs that the PDF stores under the code of another character, or under none. They are drawn with the font
     Symbol, which every PDF program has; the text around them is Times.
@@ -552,18 +568,7 @@ def wrong_signs(path):
       Line 2: a plus-minus sign and a club, both under private codes (U+F0B1, U+F0A7).
       Line 3: an equals sign of two font sizes from the font that says nothing: longer than any sign.
     """
-    def stream(data):
-        return b'<< /Length %d >>\nstream\n' % len(data) + data + b'\nendstream'
-
-    def to_unicode(pairs):
-        chars = b' '.join(b'<%02X> <%04X>' % p for p in pairs)
-        return stream(b'/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapType 2 def '
-                      b'1 begincodespacerange <00> <FF> endcodespacerange %d beginbfchar ' % len(pairs) + chars +
-                      b' endbfchar endcmap end end')
-
-    def line(y, *parts):
-        return b'BT 72 %d Td ' % y + b' '.join(b'/%s 14 Tf (%s) Tj' % p for p in parts) + b' ET '
-
+    stream, to_unicode, line = signs_stream, signs_to_unicode, signs_line
     greek = b'abcdefghiklmnopqrstu'   # 20 letters
     page_1 = line(700, (b'T', b'5.0 '), (b'S', b'\\261'), (b'T', b' 0.3 '), (b'S', b'm'), (b'T', b'm at 20 '), (b'S', b'\\260'),
                 (b'T', b'C')) + \
@@ -603,6 +608,58 @@ def wrong_signs(path):
         to_unicode([(0xA3, 0x35), (0xB3, 0x35)]),
         to_unicode([(0xB1, 0xF0B1), (0xA7, 0xF0A7)]),
         b'<< /Length %d /Length1 %d >>\nstream\n' % (len(bars), len(bars)) + bars + b'\nendstream'])
+
+
+def sign_fonts(path):
+    """Fonts of signs and fonts of text, told apart. S is Symbol with a plus-minus sign as "6" and a multiplication
+    sign as "3"; what is not said to be of S is Times.
+
+    * Page 1: the word "toxic" in a font of which the "t" is a dagger; a sign looks like each other letter too.
+    * Page 2, line 1: a plus-minus sign that is not drawn, and one that is.
+      Line 2: three plus-minus signs side by side: no word, a word has different letters.
+      Line 3: a plus-minus sign, an "m" of Times and a multiplication sign: no word, it is not one font.
+      Line 4: plus-minus, a degree sign without a code, multiplication, the degree sign, plus-minus: no word either.
+    * Page 3, line 1: 20 Greek letters under the private codes that Word gives to the font Symbol (alpha as U+F061).
+      Line 2: a double prime and a plus-minus sign, both as U+F0B1, which is plus-minus in Symbol; the upper part of a
+      tall bracket (U+F8EB) and an equals sign as U+E03D, private codes that say nothing about Symbol.
+    * Page 4: a plus-minus sign that the PDF gives two characters: "6" and a stroke through it (U+0338).
+    * Page 5, line 1: an omicron as "o" and a "less or equal" as "o": one code for two shapes.
+      Line 2: "greater or equal" as U+0085, a code that says nothing. Line 3: a plus-minus sign that is drawn at double
+      size. Line 4: two of them, one string, so far from each other that its picture would have 8 million points.
+    * Pages 6 and 7: 19 and 20 Greek letters as Latin ones, with spaces between them; 20 are a font of text.
+    * Page 8: 2,100 degree signs without a code.
+    """
+    greek = b'abcdefghiklmnpqrstuw'
+    pages = [
+        signs_line(700, (b'W', b'\\206oxic')),
+        b'BT 72 740 Td 3 Tr /S 14 Tf (\\261) Tj 0 Tr /T 14 Tf ( or ) Tj /S 14 Tf (\\261) Tj ET ' +
+        signs_line(700, (b'S', b'\\261\\261\\261')) + signs_line(660, (b'S', b'\\261'), (b'T', b'm'), (b'S', b'\\264')) +
+        signs_line(620, (b'S', b'\\261\\260\\264\\260\\261')),
+        signs_line(700, (b'P', greek)) + signs_line(660, (b'P', b'\\262 \\261 \\346 =')),
+        signs_line(700, (b'T', b'a '), (b'D', b'\\261'), (b'T', b' b')),
+        signs_line(700, (b'S', b'o\\243')) + signs_line(660, (b'S', b'\\263')) +
+        b'q 2 0 0 2 0 0 cm BT 36 290 Td /S 14 Tf (\\261) Tj ET Q '
+        b'BT 72 540 Td /S 14 Tf [(\\261) -2400000 (\\261)] TJ ET',
+        signs_line(700, (b'S', b' '.join(b'%c' % c for c in greek[:19]))),
+        signs_line(700, (b'S', b' '.join(b'%c' % c for c in greek))),
+        b'BT /S 7 Tf 12 TL 40 800 Td ' + b'\n'.join(b'(' + b'\xb0' * 100 + b") '" for _ in range(21)) + b' ET']
+    # What each code of a font draws is fixed; these are the characters that the PDF names for them.
+    signs = [(0xB1, 0x36), (0xB4, 0x33), (0xB0, 0x01), (0xA3, 0x6F), (0xB3, 0x85), (0x20, 0x20)] + [(c, c) for c in b'o' + greek]
+    private = [(c, 0xF000 + c) for c in greek] + [(0xB2, 0xF0B1), (0xB1, 0xF0B1), (0xE6, 0xF8EB), (0x3D, 0xE03D), (0x20, 0x20)]
+    first_page = 3
+    fonts = first_page + 2 * len(pages)
+    raw_pdf(path, [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [' + b' '.join(b'%d 0 R' % (first_page + k) for k in range(len(pages))) +
+        b'] /Count %d >>' % len(pages)] + [
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents %d 0 R /Resources << /Font << /T %d 0 R '
+        b'/W %d 0 R /S %d 0 R /P %d 0 R /D %d 0 R >> >> >>' % (first_page + len(pages) + k, *range(fonts, fonts + 5))
+        for k in range(len(pages))] + [signs_stream(p) for p in pages] + [
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /%s >>' % f for f in (
+            b'Times-Roman', b'Helvetica /Encoding /WinAnsiEncoding /ToUnicode %d 0 R' % (fonts + 5),
+            b'Symbol /ToUnicode %d 0 R' % (fonts + 6), b'Symbol /ToUnicode %d 0 R' % (fonts + 7),
+            b'Symbol /ToUnicode %d 0 R' % (fonts + 8))] + [
+        signs_to_unicode(pairs) for pairs in ([(0x86, 0x74)] + [(c, c) for c in b'oxic'], signs, private, [(0xB1, '6\u0338')])])
 
 
 def ocr(path):
@@ -1210,6 +1267,7 @@ if __name__ == '__main__':
     hidden_text(os.path.join(OUT, 'hidden_text.pdf'))
     leaning_letters(os.path.join(OUT, 'leaning_letters.pdf'))
     wrong_signs(os.path.join(OUT, 'wrong_signs.pdf'))
+    sign_fonts(os.path.join(OUT, 'sign_fonts.pdf'))
     sideways(os.path.join(OUT, 'sideways.pdf'))
     links(os.path.join(OUT, 'links.pdf'))
     ocr(os.path.join(OUT, 'ocr.pdf'))

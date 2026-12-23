@@ -34,6 +34,9 @@ struct Reading {
     bool letter = false;   // it shows the letter or digit that the PDF says (any, when the PDF has no code for it)
 };
 
+// Such a code means something in its own font only: a sign, an icon, a part of a bracket.
+constexpr bool is_private(char32_t c) { return c >= 0xE000 && c <= 0xF8FF; }
+
 // `claimed`: the character that the PDF says it is, 0 when it has no code for it.
 Reading judge(const Likely& likely, char32_t claimed);
 

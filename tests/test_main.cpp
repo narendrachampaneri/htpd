@@ -3941,6 +3941,17 @@ TEST(signs_characters_that_look_alike_are_never_taken_for_each_other) {
     CHECK(signs::judge({{U'\u03BC', 0.01f}, {U'\u00B1', 0.99f}}, U'\u00B5').sign == U'\u00B1');
 }
 
+TEST(signs_no_character_is_changed_into_one_that_is_drawn_like_it) {
+    constexpr std::pair<char32_t, char32_t> kPairs[] = {
+        {U'1', U'['}, {U'l', U']'}, {U'O', U'°'}, {U'Q', U'°'}, {U'—', U'−'}, {U'_', U'~'}, {U'’', U'′'}, {U',', U'′'},
+        {U'”', U'″'}, {U'.', U'•'}, {U'C', U'('}, {U'X', U'×'}, {U'X', U'χ'}, {U'K', U'κ'}, {U'‹', U'<'}, {U'<', U'⟨'},
+        {U'>', U'⟩'}, {U'›', U'>'}, {U'v', U'υ'}, {U'w', U'ω'}, {U'Y', U'γ'}, {U'n', U'η'}, {U'Φ', U'φ'}, {U'Θ', U'θ'},
+        {U'ε', U'∈'}, {U'B', U'β'}};
+    for (const auto& [said, seen] : kPairs) {
+        CHECK_EQ(static_cast<unsigned>(signs::judge({{said, 0.005f}, {seen, 0.995f}}, said).sign), 0u);
+        CHECK(signs::judge({{U'5', 0.005f}, {said, 0.0f}, {seen, 0.995f}}, U'5').sign != 0);   // ... but any other is
+    }
+}
 TEST(signs_a_dash_or_a_prime_need_not_be_told_from_its_family) {
     // "59-UTR" is 5'-UTR: a prime for certain, or an apostrophe.
     CHECK(signs::judge({{U'\u2019', 0.46f}, {U'\u2032', 0.40f}, {U'\'', 0.13f}, {U'9', 0.01f}}, U'9').sign == U'\u2032');
@@ -3958,6 +3969,8 @@ TEST(signs_a_greek_letter_on_the_key_of_the_font_symbol_needs_less) {
     CHECK(signs::judge({{U'\u03B4', 0.24f}, {U'\u00F4', 0.45f}, {U'\u00F2', 0.30f}, {U'd', 0.01f}}, U'd').sign == 0);
     CHECK(signs::judge({{U'\u03B4', 0.40f}, {U'\u00F4', 0.57f}, {U'd', 0.03f}}, U'd').sign == 0);   // it can be a "d"
     CHECK(signs::judge({{U'\u03B4', 0.29f}, {U'\u00F4', 0.70f}, {U'8', 0.01f}}, U'8').sign == 0);
+    // Only for letters: in Symbol the code of a pound sign is "less or equal".
+    CHECK(signs::judge({{U'\u2264', 0.70f}, {U'\u00F4', 0.29f}, {U'\u00A3', 0.01f}}, U'\u00A3').sign == 0);
 }
 
 TEST(signs_a_small_capital_is_the_letter_that_the_pdf_says) {
@@ -4024,6 +4037,91 @@ TEST(reader_counts_characters_without_a_code_that_it_cannot_read) {
     REQUIRE(page.has_value());
     CHECK_EQ(texts(build_lines(*page)).at(3), "one wee later");
     CHECK_EQ(page->unread, std::size_t{1});
+}
+
+TEST(reader_believes_a_font_that_shows_a_word) {
+    // "toxic" in a decorative font: its "t" looks like a dagger, and a sign looks like each other letter too, so no
+    // letter proves that this is a font of text. The word does.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(0);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(0), "toxic");
+}
+
+TEST(reader_takes_signs_side_by_side_for_no_word) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(1);
+    REQUIRE(page.has_value());
+    const std::vector<std::string> lines = texts(build_lines(*page));
+    REQUIRE(lines.size() == 4);
+    CHECK_EQ(lines[1], "\u00B1\u00B1\u00B1");            // the same letter three times: "666"
+    CHECK_EQ(lines[2], "\u00B1m\u00D7");                 // of two fonts
+    CHECK_EQ(lines[3], "\u00B1\u00B0\u00D7\u00B0\u00B1");   // with characters between them that have no code
+}
+
+TEST(reader_learns_nothing_from_a_sign_that_is_not_drawn) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(1);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(0), "6 or \u00B1");
+}
+
+TEST(reader_reads_a_private_code_only_as_the_font_symbol_has_it) {
+    // Word writes the characters of Symbol as U+F000 and their code. 20 of them on a page are no text either.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(2);
+    REQUIRE(page.has_value());
+    const std::vector<std::string> lines = texts(build_lines(*page));
+    REQUIRE(lines.size() == 2);
+    CHECK_EQ(lines[0], "αβχδεφγηικλμνπθρστυω");
+    // A picture of another sign, a part of a bracket, and a sign under a code that has nothing to do with Symbol.
+    CHECK_EQ(lines[1], "\uF0B1 \u00B1 \uF8EB \uE03D");
+}
+
+TEST(reader_leaves_a_glyph_that_stands_for_two_characters) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(3);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(0), "a 6\u0338 b");
+}
+
+TEST(reader_finds_the_picture_of_a_sign_however_it_is_drawn) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(4);
+    REQUIRE(page.has_value());
+    const std::vector<std::string> lines = texts(build_lines(*page));
+    REQUIRE(lines.size() == 4);
+    CHECK_EQ(lines[0], "o\u2264");   // one code, but another shape
+    CHECK_EQ(lines[1], "\u2265");    // stored as U+0085: no code
+    CHECK_EQ(lines[2], "\u00B1");    // at double size
+    CHECK_EQ(lines[3], "6 6");       // a picture of 8 million points is not made
+}
+
+TEST(reader_takes_twenty_characters_for_text_not_less) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto less = doc->read_page(5), twenty = doc->read_page(6);
+    REQUIRE(less.has_value() && twenty.has_value());
+    // An iota can be an "i", a tau a "t": they look alike.
+    CHECK_EQ(texts(build_lines(*less)).at(0), "α β χ δ ε φ γ η i κ λ μ ν π θ ρ σ t υ");
+    CHECK_EQ(texts(build_lines(*twenty)).at(0), "a b c d e f g h i k l m n p q r s t u w");
+}
+
+TEST(reader_stops_to_look_for_signs_on_a_page_made_to_be_slow) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(7);
+    REQUIRE(page.has_value());
+    const std::size_t read = page->signs.at({U'\0', U'°'});
+    CHECK(read > 1900);
+    CHECK(page->unread > 0);
+    CHECK_EQ(read + page->unread, std::size_t{2100});
 }
 
 TEST(reader_reads_a_sign_only_where_it_sees_all_of_it) {

@@ -121,19 +121,26 @@ constexpr float kImpossible = 0.02f;
 
 // Characters that look nearly the same in one font or another: none is ever changed into the other.
 constexpr std::u32string_view kAlike[] = {
-    U"lI|1ıi![]", U"O0oQ°", U"-−—_~", U"'’‘′`´,", U"\"”“″", U"·•.", U"S5s", U"Zz2", U"Cc(", U"Vv", U"Ww", U"Xx×", U"Xχ",
-    U"Uu", U"Kk", U"Kκ", U"Pp", U"tτ", U"<‹", U"⟨<", U"⟩>", U">›", U"υv", U"wω", U":;", U"Yyγ", U"fﬁﬂﬀ", U"9g", U"6b",
-    U"nη", U"Φφ", U"Θθ", U"∈ε", U"βB",
+    U"lI|1ıi![]", U"O0oQ°", U"-−—_~", U"'’‘′`´,", U"\"”“″", U"·•.", U"Cc(", U"Xx×", U"Xχ", U"Kκ", U"tτ", U"<‹", U"⟨<",
+    U"⟩>", U">›", U"υv", U"wω", U"Yyγ", U"nη", U"Φφ", U"Θθ", U"∈ε", U"βB",
 };
 
 // Signs of one kind: it is enough to be sure that it is one of them, when a good part of that is the sign itself.
 constexpr std::u32string_view kKinds[] = {U"-−—", U"′’'‘´`"};
 constexpr float kGoodPart = 0.3f;
 
-// Wrong codes come from fonts such as Symbol, which has Greek letters under the codes of Latin ones. Where a letter
-// is impossible, the Greek letter under its code needs little to be believed.
-constexpr std::u32string_view kLatin = U"abcdefghiklmnpqrstuwxyzDFGLPQSWXY", kGreek = U"αβχδεφγηικλμνπθρστυωξψζΔΦΓΛΠΘΣΩΞΨ";
-constexpr float kLikelyGreek = 0.25f;
+// What may be written of the font Symbol, from its code 0x20 on ("." for the rest). Many wrong codes come from it: it
+// has Greek letters under the codes of Latin ones, and Word stores its characters under private codes, U+F000 and the
+// code in the font. Such a character needs little to be believed.
+constexpr std::u32string_view kSymbol =
+    U"........()*+.−..............<=>."
+    U"....Δ.ΦΓ....Λ...ΠΘ.Σ...ΩΞΨ.[.].."
+    U".αβχδεφγηι.κλμν.πθρστυ.ωξψζ...~."
+    U"................................"
+    U"..′≤.∞......←↑→↓°±″≥×∝∂•÷≠≡≈...."
+    U"..............∈..∇...Π√·........"
+    U".⟨...Σ...........⟩∫.............";
+constexpr float kLikelyInSymbol = 0.25f;
 
 // The character that stands for `c` in the network.
 char32_t stands_for(char32_t c) {
@@ -152,10 +159,19 @@ std::u32string alike(char32_t c) {
     return all;
 }
 
+bool is_latin(char32_t c) { return (c >= U'A' && c <= U'Z') || (c >= U'a' && c <= U'z'); }
+
 // A letter or digit that no sign looks like.
 bool is_clear_letter(char32_t c) {
-    const bool letter = (c >= U'0' && c <= U'9') || (c >= U'A' && c <= U'Z') || (c >= U'a' && c <= U'z');
-    return letter && alike(c).find_first_of(kSigns) == std::u32string::npos;
+    return (is_latin(c) || (c >= U'0' && c <= U'9')) && alike(c).find_first_of(kSigns) == std::u32string::npos;
+}
+
+// The sign that the font Symbol has under the code of a Latin letter or under a private code, 0 for none.
+char32_t in_symbol(char32_t claimed) {
+    const char32_t code = claimed >= 0xF020 && claimed < 0xF020 + kSymbol.size() ? claimed - 0xF000 : claimed;
+    if (code == claimed && !is_latin(claimed)) return 0;
+    const char32_t sign = kSymbol[code - 0x20];
+    return sign == U'.' ? U'\0' : sign;
 }
 
 }  // namespace
@@ -191,11 +207,20 @@ Reading judge(const Likely& likely, char32_t claimed) {
     };
     const auto less_likely = [](const auto& a, const auto& b) { return a.second < b.second; };
 
+    // The sign that Symbol has under this code, when the picture can show it.
+    const auto from_symbol = [&] {
+        const char32_t sign = in_symbol(claimed), stands = stands_for(sign);
+        return sign != 0 && share({&stands, 1}) >= kLikelyInSymbol ? sign : U'\0';
+    };
+
     Reading reading;
     float as_claimed = 0;
     if (claimed == 0) {
         const auto [character, p] = *std::ranges::max_element(likely, less_likely);
         reading.letter = p > 0.5f && is_clear_letter(character);
+    } else if (is_private(claimed)) {
+        reading.sign = from_symbol();
+        return reading;
     } else {
         const char32_t known = stands_for(claimed);
         if (std::ranges::none_of(likely, [&](const auto& l) { return l.first == known; })) return reading;   // the PDF is believed
@@ -204,12 +229,9 @@ Reading judge(const Likely& likely, char32_t claimed) {
         as_claimed = share(as_said);
         reading.letter = as_claimed > 0.5f && is_clear_letter(known);
         if (as_claimed > kImpossible) return reading;
-        if (const std::size_t key = kLatin.find(claimed); key != kLatin.npos) {
-            const char32_t greek = kGreek[key], stands = stands_for(greek);
-            if (share({&stands, 1}) >= kLikelyGreek) {
-                reading.sign = greek;
-                return reading;
-            }
+        if (const char32_t sign = from_symbol(); sign != 0) {
+            reading.sign = sign;
+            return reading;
         }
     }
     float best = 0;
