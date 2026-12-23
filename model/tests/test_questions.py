@@ -58,6 +58,37 @@ class Questions(unittest.TestCase):
         ids = {s.id for s in self.b.sections}
         self.assertTrue(all(q.gold in ids for q in rule_questions(self.b)))
 
+    def small(self, name: str, sections) -> object:
+        from reader.tests.bundlegen import make_bundle
+
+        return open_bundle(make_bundle(self.t / name, sections))
+
+    def test_table_questions_know_merged_cells(self) -> None:
+        from reader.tests.bundlegen import Sec, T
+
+        b = self.small("merged.htpd", [Sec("1 Clocks", 1, [T(1, "\n".join([
+            "Name [=] | Rates (MHz) [>] |  | Remark [=]", " | Max | Min | ",
+            "core_clk [=] | 100 | 10 | fast part", " | 80 | 20 | slow part", "bus_clk | 50 | 5 | the bus"]))])])
+        got = [(q.question, q.source) for q in table_questions(b)]
+        # no mark in a question; "core_clk" has two values, so only "bus_clk" is asked for
+        self.assertEqual(len(got), 1)
+        self.assertIn(got[0][0], {f"What is the {c} of bus_clk?" for c in ("Max", "Min", "Remark")})
+
+    def test_no_question_that_two_sections_answer_alike(self) -> None:
+        from reader.tests.bundlegen import P, Sec, T
+
+        b = self.small("twice.htpd", [
+            Sec("1 First register", 1, [T(1, "Bit | Name | Reset\nEN | Enable | 0\nDIV | Divider | 7")]),
+            Sec("2 Second register", 1, [T(2, "Bit | Name | Reset\nEN | Enable | 1\nMUX | Source | 2")]),
+            Sec("3 Encoding", 1, [P(3, "Here CFG_A stands once, and CFG_B twice: CFG_B.")]),
+            Sec("4 Encoding", 1, [P(4, "Here CFG_A stands once, and CFG_B once.")]),
+        ])
+        keys = {q.question.rsplit(" of ", 1)[1] for q in table_questions(b)}
+        self.assertEqual(keys, {"DIV?", "MUX?"})
+        self.assertEqual({q.question for q in title_questions(b) if "Encoding" in q.question}, set())
+        terms = {t: q.gold for q in term_questions(b) for t in ("CFG_A", "CFG_B") if t in q.question}
+        self.assertEqual(terms, {"CFG_B": b.sections[2].id})
+
     def test_questions_are_stable(self) -> None:
         self.assertEqual(rule_questions(self.b), rule_questions(open_bundle(SAMPLE)))
 

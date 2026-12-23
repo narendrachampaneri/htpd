@@ -9,6 +9,10 @@ AI):
 * a technical term that stands in few sections ("What is mstatus?");
 * question files written for training documents (`file_questions`).
 
+A question that two sections answer alike teaches nothing but chance, so none
+is made from a title that stands twice, from a row and column that another
+section has too, or from a term that two sections use equally often.
+
 A bundle whose name is a test or tuning document in eval/docs.list, or
 whose source SHA-256 is the one of such a document, is refused: nothing from
 them is ever used for training (AGENTS.md rule 10).
@@ -24,6 +28,7 @@ from pathlib import Path
 from typing import Iterator
 
 from htpd_reader import Bundle
+from htpd_reader.bundle import Block, cell_span
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS_LIST = ROOT / "eval" / "docs.list"
@@ -83,36 +88,58 @@ def bare_title(title: str) -> str:
 def title_questions(b: Bundle) -> Iterator[Q]:
     templates = ("What does the document say about {t}?", "Where is {t} described?",
                  "How does {t} work?", "Explain {t}.")
+    often = Counter(bare_title(s.title).lower() for s in b.sections)
     for s in b.sections:
         t = bare_title(s.title)
+        if often[t.lower()] > 1:
+            continue
         # a title the author did not write ("Page 5", "... - pages 12-13") makes no question
         if s.heading_from in ("none", "pages") or len(t) < 4 or not s.blocks or t.lower() in ("introduction", "overview"):
             continue
         yield Q(templates[h(s.id) % len(templates)].format(t=t), s.id, "title")
 
 
+def table_cells(blk: Block) -> Iterator[tuple[str, str]]:
+    """(key, name of a column) of every cell of a table that holds a value: the
+    key is the first cell of its row. A row under a merged first cell has no
+    key of its own, and a key that covers several rows has several values."""
+    rows = blk.table_rows()
+    names = [[cell_span(c)[0].strip() for c in r.text.split(" | ")] for r in rows if r.is_header]
+    if not names:
+        return
+    width = len(names[0])
+    # the lowest name of a column: "Max" below "Rates"
+    header = [next((row[j] for row in reversed(names) if j < len(row) and row[j]), "") for j in range(width)]
+    for r in rows:
+        row = r.text.split(" | ")
+        if r.is_header or len(row) != width:
+            continue
+        key, _, down = cell_span(row[0])
+        key = key.strip()
+        if down or not re.search(r"[A-Za-z]", key) or len(key) > 40:
+            continue
+        for j in range(1, width):
+            if re.search(r"[A-Za-z]", header[j]) and row[j].strip():
+                yield key, header[j]
+
+
 def table_questions(b: Bundle, per_table: int = 3) -> Iterator[Q]:
-    for s in b.sections:
-        for blk in s.blocks:
-            if blk.kind != "table":
+    where: dict[tuple[str, str], set[str]] = {}
+    tables = [(s, list(table_cells(blk))) for s in b.sections for blk in s.blocks if blk.kind == "table"]
+    for s, cells in tables:
+        for key, name in cells:
+            where.setdefault((key.lower(), name.lower()), set()).add(s.id)
+    for s, cells in tables:
+        made = 0
+        by_key: dict[str, list[str]] = {}
+        for key, name in cells:
+            by_key.setdefault(key, []).append(name)
+        for key, columns in by_key.items():
+            only_here = [c for c in columns if len(where[key.lower(), c.lower()]) == 1]
+            if made >= per_table or not only_here:
                 continue
-            rows = blk.rows()
-            if len(rows) < 2:
-                continue
-            header = rows[0]
-            made = 0
-            for row in rows[1:]:
-                if made >= per_table or len(row) != len(header):
-                    continue
-                key = row[0].strip()
-                if not re.search(r"[A-Za-z]", key) or len(key) > 40:
-                    continue
-                cols = [j for j in range(1, len(header)) if re.search(r"[A-Za-z]", header[j]) and row[j].strip()]
-                if not cols:
-                    continue
-                j = cols[h(s.id + key) % len(cols)]
-                yield Q(f"What is the {header[j].strip()} of {key}?", s.id, "table")
-                made += 1
+            yield Q(f"What is the {only_here[h(s.id + key) % len(only_here)]} of {key}?", s.id, "table")
+            made += 1
 
 
 def term_questions(b: Bundle, per_section: int = 3, max_sections: int = 3) -> Iterator[Q]:
@@ -127,8 +154,8 @@ def term_questions(b: Bundle, per_section: int = 3, max_sections: int = 3) -> It
         c = where[term]
         if len(c) > max_sections:
             continue
-        gold, n = c.most_common(1)[0]
-        if n < 2 and len(c) > 1:
+        (gold, n), *rest = c.most_common(2)
+        if rest and rest[0][1] == n:
             continue
         if per[gold] >= per_section:
             continue
