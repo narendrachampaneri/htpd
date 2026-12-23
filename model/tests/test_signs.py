@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import base64
 import re
+import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 try:
     import numpy as np
@@ -71,10 +74,11 @@ class Examples(unittest.TestCase):
         x, _y, _classes = train_signs.examples([(many + other, "a")], [])
         self.assertEqual(len(x), train_signs.PER_FONT + 1)
 
-    def test_characters_that_the_network_need_not_name_are_shown_less(self) -> None:
-        fonts = [[shape("\u2262", "\u2262", font=f"Font {k}") for k in range(train_signs.PER_OTHER + 20)]]
-        x, _y, classes = train_signs.examples([], fonts)
-        self.assertEqual((len(x), classes), (train_signs.PER_OTHER, [train_signs.OTHER]))
+    def test_a_printed_character_that_no_article_has_is_left_out(self) -> None:
+        # There are hundreds of them, and with each one the network doubts the signs that look like it more.
+        font = [shape(c, c) for c in "\u2264\u2262\u2a7d\u2603"]
+        x, _y, _classes = train_signs.examples([([], "a \u2262 b")], [font])
+        self.assertEqual(len(x), 3)   # not the snowman: <= may be written (in both its forms), and an article has the other one
 
     def test_letters_that_look_like_a_greek_one_are_not_printed(self) -> None:
         # The network would learn that the picture of a kappa is a kappa one time and something else the next.
@@ -94,6 +98,20 @@ class Examples(unittest.TestCase):
         self.assertEqual([p.any() for p in x], [True])
         x, _y, _classes = train_signs.examples([([good], "a b")], [], First())   # the article has no such sign
         self.assertEqual(len(x), 0)
+
+
+class Training(unittest.TestCase):
+    def test_without_the_articles_nothing_is_learned(self) -> None:
+        with (tempfile.TemporaryDirectory() as folder, mock.patch.object(signs_data, "fetch"),
+              mock.patch.object(signs_data, "articles", return_value=["PMC1.1", "PMC2.1"])):
+            with self.assertRaisesRegex(SystemExit, "0 of 2 articles"):
+                signs_data.read_articles("learn", Path(folder))
+
+    def test_a_missing_library_is_noticed_before_the_download(self) -> None:
+        with (mock.patch.dict(sys.modules, {"reportlab": None}),
+              mock.patch.object(train_signs, "read_articles", side_effect=AssertionError("downloaded"))):
+            with self.assertRaises(ImportError):
+                train_signs.main(["--fonts", "."])
 
 
 class Network(unittest.TestCase):
@@ -146,6 +164,10 @@ class Network(unittest.TestCase):
                          [["no", "code", "WRONG", "SIGN", "1"], ["no", "code,", "no", "sign", "left", "1"],
                           ["right", "code", "WRONG", "SIGN", "1"], ["right", "code", "left", "1"],
                           ["wrong", "code", "left", "1"], ["wrong", "code", "right", "sign", "1"]])
+
+    def test_a_private_code_counts_as_no_code(self) -> None:
+        shapes = [shape(chr(0xF041 + i), "\u00b1", sign="\u00b1") for i in range(25)]
+        self.assertEqual(train_signs.check([(shapes, "")]).split(), ["no", "code", "right", "sign", "25"])
 
 
 if __name__ == "__main__":

@@ -151,7 +151,11 @@ def read_articles(part: str, folder: Path) -> list[tuple[list[Shape], str]]:
     names = articles(part)
     fetch(names, folder)
     with ProcessPoolExecutor() as pool:
-        return list(pool.map(read_article, ((folder / f"{n}.pdf", folder / f"{n}.xml") for n in names), chunksize=4))
+        read = list(pool.map(read_article, ((folder / f"{n}.pdf", folder / f"{n}.xml") for n in names), chunksize=4))
+    found = sum(text != "" for _shapes, text in read)
+    if found < 0.9 * len(names):
+        raise SystemExit(f"only {found} of {len(names)} articles of {LIST.name} could be read (see MISSING above)")
+    return read
 
 
 def print_font(job: tuple[Path, Path]) -> list[Shape]:

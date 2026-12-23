@@ -36,7 +36,6 @@ INNER = 96                      # numbers of the third layer
 ROUNDS, BATCH, SPEED = 9, 128, 2e-3
 PER_FONT, PER_CHARACTER = 6, 2500   # pictures at most: a font with many must not decide alone
 OTHER = ""                      # the last class: any character that is not one of the others
-PER_OTHER = 60                  # pictures of one of those: there are hundreds, and each is rare in a document
 
 # What a font with codes of one byte can say.
 ONE_BYTE = {bytes([b]).decode(encoding, "ignore") for encoding in ("cp1252", "mac_roman") for b in range(33, 256)} - {""}
@@ -173,7 +172,8 @@ def examples(articles: list[tuple[list[Shape], str]], fonts: list[list[Shape]], 
     """Pictures, the numbers of their classes, and the classes. With `first`, a network that has learned already, also
     the signs of formulas."""
     rng = np.random.default_rng(seed)
-    known = {one(c) for c in signs()}
+    known, one_byte = {one(c) for c in signs()}, {one(c) for c in ONE_BYTE}
+    used = known | one_byte | {one(c) for _, text in articles for c in text}   # the others only make it doubt the signs
     pictures, seen_in, taken = defaultdict(list), defaultdict(set), Counter()
     for number, (shapes, text) in enumerate(articles):
         shapes = [s for s in shapes if s.picture is not None]
@@ -196,15 +196,15 @@ def examples(articles: list[tuple[list[Shape], str]], fonts: list[list[Shape]], 
                 pictures[c].append(s.picture)
     for shapes in fonts:
         for s in shapes:
-            if s.picture is not None:
-                pictures[one(s.shown)].append(s.picture)
+            c = one(s.shown)
+            if s.picture is not None and c in used:
+                pictures[c].append(s.picture)
 
-    one_byte = {one(c) for c in ONE_BYTE}
     classes = sorted(c for c, found in pictures.items()
                      if len(seen_in[c]) >= 8 or c in known and len(found) >= 3 or c in one_byte and len(found) >= 30)
     x, y = [], []
     for c, found in pictures.items():
-        chosen = rng.permutation(len(found))[:PER_CHARACTER if c in classes else PER_OTHER]
+        chosen = rng.permutation(len(found))[:PER_CHARACTER]
         x += [found[k] for k in chosen]
         y += [classes.index(c) if c in classes else len(classes)] * len(chosen)
     return np.array(x), np.array(y), [*classes, OTHER]
@@ -242,13 +242,14 @@ def exported(net: Net) -> str:
 
 def check(articles: list[tuple[list[Shape], str]]) -> str:
     """How the converter reads the signs of articles. Fonts with 20 characters or more are left out: it believes them."""
+    has_code = lambda s: s.code != "" and not "\ue000" <= s.code <= "\uf8ff"   # a private code says nothing
     count = Counter()
     for shapes, _text in articles:
-        codes = Counter(font for font, _code in {(s.font, s.code) for s in shapes})
+        codes = Counter(font for font, _code in {(s.font, s.code) for s in shapes if has_code(s)})
         for s in shapes:
-            if s.picture is None or not s.shown or s.code and codes[s.font] >= 20:
+            if s.picture is None or not s.shown or has_code(s) and codes[s.font] >= 20:
                 continue
-            kind = "no code" if not s.code else "right code" if one(s.code) == one(s.shown) else "wrong code"
+            kind = "no code" if not has_code(s) else "right code" if one(s.code) == one(s.shown) else "wrong code"
             if kind != "right code" and one(s.shown) not in {one(c) for c in signs()}:
                 kind += ", no sign"
             count[kind, "left" if not s.sign else "right sign" if one(s.sign) == one(s.shown) else "WRONG SIGN"] += 1
@@ -267,6 +268,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not a.fonts:
         ap.error("--fonts is needed for the training")
+    import reportlab  # noqa: F401 - read_fonts needs it: better noticed now than after the download
     articles, fonts = read_articles("learn", a.data), read_fonts(a.fonts, a.data / "fonts")
     net = None
     for _ in range(2):
