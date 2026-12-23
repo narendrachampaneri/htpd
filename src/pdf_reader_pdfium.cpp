@@ -624,17 +624,18 @@ public:
 
     struct Look {
         std::array<int, 4> box{};   // in 1/50 of the font size, from the point where the character starts
-        bool seen = false;          // it draws something
+        bool seen = false;          // it draws something (without its picture: it has a box)
         bool whole = false;         // ... and all of it is in the picture
         signs::Picture picture{};
     };
 
-    // Of the character i of PDFium's list. Without its picture: only the box.
+    // Of the character i of PDFium's list. Without its picture: only the box, which is much faster.
     Look look(int i, bool with_picture);
 
 private:
     struct Drawing {
-        BitmapPtr bitmap;                      // of one text object
+        FPDF_PAGEOBJECT object = nullptr;      // a piece of text
+        BitmapPtr bitmap;
         double left = 0, top = 0, scale = 0;   // its corner in the space of the object; pixels per unit
     };
     const Drawing& drawing_of(FPDF_PAGEOBJECT object, const FS_MATRIX& place, float size);
@@ -642,16 +643,18 @@ private:
     FPDF_DOCUMENT doc_;
     FPDF_PAGE page_;
     FPDF_TEXTPAGE tp_;
-    std::unordered_map<FPDF_PAGEOBJECT, Drawing> drawings_;
+    Drawing drawing_;   // the last one: the characters come piece by piece
 };
 
 constexpr int kFine = signs::kSide * 3;   // a place of the picture is measured at 3 x 3 points
 
 const CharacterPictures::Drawing& CharacterPictures::drawing_of(FPDF_PAGEOBJECT object, const FS_MATRIX& place, float size) {
-    const auto [it, fresh] = drawings_.try_emplace(object);
-    Drawing& d = it->second;
+    Drawing& d = drawing_;
+    if (d.object == object) return d;
+    d = {};
+    d.object = object;
     float left = 0, bottom = 0, right = 0, top = 0;
-    if (!fresh || !FPDFPageObj_GetBounds(object, &left, &bottom, &right, &top)) return d;
+    if (!FPDFPageObj_GetBounds(object, &left, &bottom, &right, &top)) return d;
     d.left = left;
     d.top = top;
     d.scale = kFine / (signs::kSpan * std::fabs(size) * std::hypot(place.c, place.d));
@@ -690,16 +693,14 @@ CharacterPictures::Look CharacterPictures::look(int i, bool with_picture) {
     }
     const auto rounded = [](double v) { return static_cast<int>(std::lround(std::clamp(v, -9.0, 9.0) * 50)); };
     result.box = {rounded(u0), rounded(u1), rounded(v0), rounded(v1)};
-    if (!with_picture || u1 - u0 < 0.01 || v1 - v0 < 0.01) return result;   // a space has no box
+    result.seen = u1 - u0 >= 0.01 && v1 - v0 >= 0.01;   // a space has no box
+    if (!with_picture || !result.seen) return result;
     constexpr double kLeft = -signs::kLeft, kRight = kLeft + signs::kSpan, kTop = signs::kAbove, kBottom = kTop - signs::kSpan;
     constexpr double kOver = 0.05;
     const bool fits = u0 > kLeft - kOver && u1 < kRight + kOver && v0 > kBottom - kOver && v1 < kTop + kOver;
 
     const Drawing& d = drawing_of(object, place, size);
-    if (!d.bitmap) {
-        result.seen = true;   // it was too large to be drawn, or it could not be
-        return result;
-    }
+    if (!d.bitmap) return result;   // it was too large to be drawn, or it could not be
     // The start of the character in the space of the object.
     const double tx = (m.d * (x - m.e) - m.c * (y - m.f)) / turn, ty = (m.a * (y - m.f) - m.b * (x - m.e)) / turn;
     const auto* pixels = static_cast<const std::uint8_t*>(FPDFBitmap_GetBuffer(d.bitmap.get()));
@@ -751,7 +752,7 @@ using SignFonts = std::unordered_map<std::string, SignFont>;   // by name
 // Wrong codes stand in fonts that hold only a few signs. In a font of text the PDF is believed: one that shows 20
 // different characters on a page, or a letter or digit that is what the PDF says and that no sign looks like.
 std::unordered_map<int, char32_t> read_signs(FPDF_DOCUMENT doc, FPDF_PAGE page, FPDF_TEXTPAGE tp, int count,
-                                             const std::vector<bool>& hidden, const Affine& to_display, SignFonts& fonts) {
+                                             const Affine& to_display, SignFonts& fonts) {
     constexpr std::size_t kCharactersOfText = 20;
     struct OnPage {
         SignFont* font = nullptr;
@@ -778,8 +779,8 @@ std::unordered_map<int, char32_t> read_signs(FPDF_DOCUMENT doc, FPDF_PAGE page, 
         }
         const char32_t cp = FPDFText_GetUnicode(tp, i);
         const bool no_code = is_no_character(cp);
-        if ((used->font->text && !no_code) || hidden[static_cast<std::size_t>(i)] || is_space_like(cp) || is_invisible(cp) ||
-            (cp >= 0xD800 && cp <= 0xDFFF) || FPDFText_IsGenerated(tp, i) == 1 || FPDFText_IsHyphen(tp, i) == 1) {
+        if ((used->font->text && !no_code) || is_space_like(cp) || is_invisible(cp) || (cp >= 0xD800 && cp <= 0xDFFF) ||
+            FPDFText_IsGenerated(tp, i) == 1 || FPDFText_IsHyphen(tp, i) == 1) {
             continue;
         }
         used->codes.insert(cp);
@@ -792,7 +793,7 @@ std::unordered_map<int, char32_t> read_signs(FPDF_DOCUMENT doc, FPDF_PAGE page, 
     for (Character& c : characters) {
         FS_MATRIX m{};
         if ((c.font->text && c.code != 0) || !FPDFText_GetMatrix(tp, c.i, &m) || is_rotated(m, to_display)) continue;
-        CharacterPictures::Look look = pictures.look(c.i, c.code == 0);
+        CharacterPictures::Look look = pictures.look(c.i, c.code == 0 && !c.font->text);
         if (c.code == 0) {
             if (!look.seen) continue;
             if (look.whole) c.reading = signs::read(look.picture, 0);
@@ -1161,7 +1162,7 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
     if (count > 0) out.glyphs.reserve(static_cast<std::size_t>(count));
     const std::vector<bool> hidden = hidden_characters(page.get(), tp, count, to_display);
     const std::unordered_map<int, char32_t> signs =
-        read_signs(impl_->doc, page.get(), tp, count, hidden, to_display, impl_->sign_fonts);
+        read_signs(impl_->doc, page.get(), tp, count, to_display, impl_->sign_fonts);
 
     // The last character that was kept, for measuring the fonts.
     struct Previous {
