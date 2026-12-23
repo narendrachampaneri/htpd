@@ -1,6 +1,6 @@
 # Where the work stands
 
-Written on 2026-12-23, 16:55 UTC. Every number here was measured. The commits of the branches and the log of
+Written on 2026-12-23, 16:25 UTC. Every number here was measured. The commits of the branches and the log of
 `docs/ROADMAP.md` say more.
 
 ## In short
@@ -44,6 +44,18 @@ HTPD and another free program (PyMuPDF4LLM 2.3) on the same 36 articles, one cou
 | Tables with 90 % of their cells | 42.3 % | 57.7 % | 56.4 % |
 | Tables not found at all | 7.7 % | 7.7 % | 2.6 % |
 
+The fair part of it: only the 22 of these articles that are only counted and that nobody looked into (40 tables, so
+one table is 2.5 %):
+
+| | HTPD, `main` | HTPD, now | PyMuPDF4LLM |
+|---|---:|---:|---:|
+| Headings found | 93.5 % | 93.5 % | 83.7 % |
+| False headings | 16.1 % | 16.1 % | 21.1 % |
+| Paragraphs whole | 78.5 % | 79.2 % | 81.8 % |
+| Cells in their row | 67.5 % | 78.8 % | 80.0 % |
+| Tables with 90 % of their cells | 37.5 % | 57.5 % | 50.0 % |
+| Tables not found at all | 7.5 % | 7.5 % | 5.0 % |
+
 Reader, 111 test questions with an answer: right section first 0.721 -> 0.784, among the first five 0.928 -> 0.955, right
 page 0.640 -> 0.685, answer in the text 0.856 -> 0.919. Chance alone moves the first number by about 0.08.
 
@@ -52,7 +64,7 @@ article took 63 s and takes 8 s.
 
 Checks of the last state: 237 tests of the converter, 190 of the reader, its evaluation and the training, 84 of the
 bench, all in a fresh copy from GitHub, built with both build systems without a warning; the memory checker on all tests, 54
-real PDFs and 1,100 damaged ones; 546 PDFs converted, 427 of them scored.
+real PDFs and 1,370 damaged ones; 546 PDFs converted, 427 of them scored.
 
 ## Questions for the owner
 
