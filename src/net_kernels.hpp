@@ -26,6 +26,15 @@ struct Kernels {
     void (*add_and_norm)(float* x, const float* y, std::size_t n, const float* scale, const float* shift);
     void (*add_scaled)(float* to, const std::int8_t* row, float step, std::size_t n);   // to += row * step
     float (*dot)(const float* a, const float* b, std::size_t n);
+
+    // The same product with whole numbers of 16 bits, where the processor does more of them at once than of the others;
+    // else all three are nullptr. The inputs go in pairs: w has x[0] and x[1] of each output side by side, then x[2] and x[3].
+    // to_whole: the row becomes whole numbers from -most to most; returns what one of them stands for.
+    float (*to_whole)(const float* x, std::size_t n, float most, std::int16_t* out);
+    void (*widen)(const std::int8_t* weights, std::size_t n, std::int16_t* w);
+    // y[r][j] = bias[j] + (sum of x[r][i] * w[i][j]) * x_steps[r] * w_steps[j]
+    void (*whole_product)(const std::int16_t* x, std::size_t x_step, const float* x_steps, std::size_t rows, std::size_t inputs, const std::int16_t* w,
+                          const float* w_steps, const float* bias, float* y, std::size_t y_step);
 };
 
 std::span<const Kernels* const> kernels();   // those that this computer can run, the fastest first

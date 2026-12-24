@@ -30,6 +30,7 @@
 #include "htpd/mcp.hpp"
 #include "htpd/passages.hpp"
 #include "htpd/search_network.hpp"
+#include "htpd/sha256.hpp"
 #include "htpd/unicode.hpp"
 #include "htpd/word_pieces.hpp"
 #include "htpd/word_search.hpp"
@@ -363,6 +364,7 @@ TEST(network_scores_are_those_of_the_reference_on_every_kind_of_processor) {
     REQUIRE(!net::kernels().empty() && net::kernels().back()->name == "plain");
     for (const net::Kernels* k : net::kernels()) {
         REQUIRE(n->use_kernels(k->name));
+        const double most = k->whole_product != nullptr ? 2e-3 : 1e-4;   // whole numbers of 16 bits are a little less exact
         for (std::size_t q = 0; q < texts.size(); ++q) {
             std::vector<std::vector<int>> pieces;
             for (const std::string& t : texts[q]) pieces.push_back(n->pieces(t));
@@ -372,8 +374,8 @@ TEST(network_scores_are_those_of_the_reference_on_every_kind_of_processor) {
                     const std::vector<float> got = n->scores(judge, pieces[0], passages, threads);
                     REQUIRE(got.size() == want[q][judge].size());
                     for (std::size_t i = 0; i < got.size(); ++i) {
-                        if (std::abs(got[i] - want[q][judge][i]) > 1e-4) std::fprintf(stderr, "    %s: %f, not %f\n", std::string(k->name).c_str(), got[i], want[q][judge][i]);
-                        CHECK(std::abs(got[i] - want[q][judge][i]) <= 1e-4);
+                        if (std::abs(got[i] - want[q][judge][i]) > most) std::fprintf(stderr, "    %s: %f, not %f\n", std::string(k->name).c_str(), got[i], want[q][judge][i]);
+                        CHECK(std::abs(got[i] - want[q][judge][i]) <= most);
                     }
                 }
             }
@@ -544,6 +546,23 @@ TEST(search_the_file_of_the_network_says_what_is_unsure_and_far_below) {
 }
 
 // ---- the cache (cache.cpp) --------------------------------------------------
+
+TEST(sha256_is_the_same_with_and_without_the_instructions_for_it) {
+    std::string bytes;
+    for (int i = 0; i < 700; ++i) bytes += static_cast<char>(i * 7 + i / 13);
+    const auto sum = [&](std::size_t size, std::size_t step, bool plain) {
+        Sha256 hash(plain);
+        for (std::size_t at = 0; at < size; at += step) {
+            const std::string_view part = std::string_view(bytes).substr(at, std::min(step, size - at));
+            hash.update({reinterpret_cast<const std::uint8_t*>(part.data()), part.size()});
+        }
+        return to_hex(hash.finish());
+    };
+    for (std::size_t size = 0; size <= bytes.size(); size += 9) {
+        CHECK_EQ(sum(size, 1000, false), sum(size, 1000, true));
+        CHECK_EQ(sum(size, 61, false), sum(size, 1000, true));
+    }
+}
 
 TEST(cache_gives_back_what_was_kept_and_nothing_damaged) {
     const fs::path folder = scratch("cache") / "a" / "htpd";

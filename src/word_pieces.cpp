@@ -99,7 +99,11 @@ std::vector<int> WordPieces::cut(std::string_view text, std::size_t most) const 
         for (std::size_t i = 0; i < text.size() && out.size() < most; ++i) {
             const auto c = static_cast<unsigned char>(text[i]);
             if (is_ascii_letter_or_digit(c)) {
-                word += static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+                const std::size_t from = i;
+                while (i + 1 < text.size() && is_ascii_letter_or_digit(static_cast<unsigned char>(text[i + 1]))) ++i;
+                const std::size_t before = word.size();
+                word += text.substr(from, i + 1 - from);
+                for (std::size_t k = before; k < word.size(); ++k) word[k] = static_cast<char>(word[k] >= 'A' && word[k] <= 'Z' ? word[k] + 32 : word[k]);
             } else if (c != 0) {   // a NUL is left out, also inside a word
                 end_word();
                 if (c > ' ' && c < 0x7F) cut_word(text.substr(i, 1), out);

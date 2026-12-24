@@ -4,7 +4,9 @@
 #include <charconv>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <format>
+#include <future>
 #include <istream>
 #include <ostream>
 
@@ -141,14 +143,14 @@ int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostre
         took += std::format("{}{} {:.1f} ms", took.empty() ? "" : ", ", what, std::chrono::duration<double, std::milli>(now - last).count());
         last = now;
     };
-    const auto network = find_network(model);
-    if (!network) {
-        err << "htpd: " << network.error().message << '\n';
-        return 1;
-    }
-    if (*network == nullptr) err << "htpd: this program was built without a search network (docs/ASK.md): only the words are compared\n";
-
-    lap("network");
+    // The network gets ready while the document is opened. What is wrong with a file that was named is said at once.
+    const auto network = std::async(std::launch::async, [&] { return find_network(model); }).share();
+    const auto network_fails = [&] {
+        if (network.get()) return false;
+        err << "htpd: " << network.get().error().message << '\n';
+        return true;
+    };
+    if ((!model.empty() || std::getenv("HTPD_MODEL") != nullptr) && network_fails()) return 1;
 
     if (isatty(STDERR_FILENO) != 0) {
         open.on_progress = [](int done, int total) {
@@ -161,7 +163,10 @@ int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostre
         return 1;
     }
     lap("document");
-    const Search search(std::move(*bundle), network->get(), threads);
+    if (network_fails()) return 1;
+    if (*network.get() == nullptr) err << "htpd: this program was built without a search network (docs/ASK.md): only the words are compared\n";
+    lap("network");
+    const Search search(std::move(*bundle), network.get()->get(), threads);
     lap(std::format("{} passages", search.passages().size()));
     if (search.passages().empty()) {
         err << std::format("htpd: '{}' has no text\n", file);

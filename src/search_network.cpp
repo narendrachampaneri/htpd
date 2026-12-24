@@ -24,22 +24,24 @@ namespace {
 constexpr std::size_t kInputsAtOnce = 256;   // of a product: with 32 outputs they fill two thirds of the nearest cache
 constexpr std::size_t kAlign = 64;   // bytes: the size of a cache line and of the widest register
 
-// Numbers that start at a cache line.
-class Floats {
+// Numbers that start at a cache line, all 0 at first.
+template <class T>
+class Room {
 public:
-    Floats() = default;
-    explicit Floats(std::size_t n) : data_(static_cast<float*>(::operator new[](std::max<std::size_t>(n, 1) * sizeof(float), std::align_val_t{kAlign}))) {
-        std::fill_n(data_.get(), n, 0.0f);
+    Room() = default;
+    explicit Room(std::size_t n) : data_(static_cast<T*>(::operator new[](std::max<std::size_t>(n, 1) * sizeof(T), std::align_val_t{kAlign}))) {
+        std::fill_n(data_.get(), n, T{});
     }
-    float* get() const { return data_.get(); }
-    float* row(std::size_t r, std::size_t step) const { return data_.get() + r * step; }
+    T* get() const { return data_.get(); }
+    T* row(std::size_t r, std::size_t step) const { return data_.get() + r * step; }
 
 private:
     struct Free {
-        void operator()(float* p) const { ::operator delete[](p, std::align_val_t{kAlign}); }
+        void operator()(T* p) const { ::operator delete[](p, std::align_val_t{kAlign}); }
     };
-    std::unique_ptr<float[], Free> data_;
+    std::unique_ptr<T[], Free> data_;
 };
+using Floats = Room<float>;
 
 std::size_t up_to(std::size_t n, std::size_t step) { return (n + step - 1) / step * step; }
 
@@ -73,6 +75,14 @@ public:
     }
 };
 
+// Some rows that go into products: as they are, and as whole numbers where the processor is faster with them.
+struct Rows {
+    const float* x = nullptr;
+    std::size_t step = 0, rows = 0;
+    const std::int16_t* whole = nullptr;
+    const float* whole_steps = nullptr;
+};
+
 // y = W x + b. A weight is one byte; every output has the step that it is multiplied with.
 class Product {
 public:
@@ -81,38 +91,54 @@ public:
         : inputs_(inputs), outputs_(outputs), table_(tables.get(name, "i8", {outputs, inputs})),
           step_table_(tables.get(name + ".step", "f32", {outputs})), bias_table_(tables.get(name + ".b", "f32", {outputs})) {}
 
-    // Puts the weights of the outputs that are computed side by side next to each other.
+    // Puts the weights of the outputs that are computed side by side next to each other: one input after the other, or
+    // for whole numbers two inputs after two.
     void pack(const Kernels& k) {
         panel_ = k.panel;
+        const std::size_t together = k.whole_product != nullptr ? 2 : 1;
+        packed_inputs_ = up_to(inputs_, together);
         const std::size_t outputs = up_to(outputs_, panel_);
-        packed_.assign(outputs * inputs_, 0);
+        packed_.assign(outputs * packed_inputs_, 0);
         const std::vector<float> steps = step_table_.floats(), bias = bias_table_.floats();
         steps_ = Floats(outputs);
         bias_ = Floats(outputs);
         std::ranges::copy(steps, steps_.get());
         std::ranges::copy(bias, bias_.get());
         for (std::size_t from = 0; from < outputs_; from += panel_) {
-            std::int8_t* const to = packed_.data() + from * inputs_;
+            std::int8_t* const to = packed_.data() + from * packed_inputs_;
             for (std::size_t o = from; o < std::min(outputs_, from + panel_); ++o) {
                 const std::int8_t* const row = table_.small() + o * inputs_;
-                for (std::size_t i = 0; i < inputs_; ++i) to[i * panel_ + (o - from)] = row[i];
+                for (std::size_t t = 0; t < together; ++t) {
+                    std::int8_t* at = to + (o - from) * together + t;
+                    for (std::size_t i = t; i < inputs_; i += together, at += panel_ * together) *at = row[i];
+                }
             }
         }
     }
 
-    // `panel`: room for some rows of one panel of weights as numbers. They stay in the nearest cache while all rows of x use them.
-    void run(const Kernels& k, const float* x, std::size_t x_step, std::size_t rows, float* y, std::size_t y_step, float* panel) const {
+    // The largest whole number for an input: so large that no sum can be too large for 32 bits.
+    static float most_whole(std::size_t inputs) { return std::min(32767.0f, std::floor(2147483647.0f / (128.0f * static_cast<float>(inputs + 1)))); }
+
+    // `panel` and `whole_panel`: room for the weights of one panel. They stay in the near cache while all rows use them.
+    void run(const Kernels& k, const Rows& in, float* y, std::size_t y_step, float* panel, std::int16_t* whole_panel) const {
         for (std::size_t from = 0; from < outputs_; from += panel_) {
+            const std::int8_t* const weights = packed_.data() + from * packed_inputs_;
+            const float *const steps = steps_.get() + from, *const bias = bias_.get() + from;
+            if (in.whole != nullptr) {
+                k.widen(weights, packed_inputs_ * panel_, whole_panel);
+                k.whole_product(in.whole, in.step, in.whole_steps, in.rows, packed_inputs_, whole_panel, steps, bias, y + from, y_step);
+                continue;
+            }
             for (std::size_t i = 0; i < inputs_; i += kInputsAtOnce) {
                 const std::size_t inputs = std::min(kInputsAtOnce, inputs_ - i);
-                k.unpack(packed_.data() + from * inputs_ + i * panel_, steps_.get() + from, inputs, panel);
-                k.product(x + i, x_step, rows, inputs, panel, panel_, i == 0 ? bias_.get() + from : y + from, i == 0 ? 0 : y_step, y + from, y_step);
+                k.unpack(weights + i * panel_, steps, inputs, panel);
+                k.product(in.x + i, in.step, in.rows, inputs, panel, panel_, i == 0 ? bias : y + from, i == 0 ? 0 : y_step, y + from, y_step);
             }
         }
     }
 
 private:
-    std::size_t inputs_ = 0, outputs_ = 0, panel_ = 0;
+    std::size_t inputs_ = 0, outputs_ = 0, panel_ = 0, packed_inputs_ = 0;
     Table table_, step_table_, bias_table_;
     std::vector<std::int8_t> packed_;
     Floats steps_, bias_;
@@ -178,15 +204,17 @@ public:
 
     // The room for the sums of one text.
     struct Work {
-        Floats x, q, k, v, mixed, y, inner, looks, turned, head, panel, zero;
+        Floats x, q, k, v, mixed, y, inner, looks, turned, head, panel, zero, whole_steps;
+        Room<std::int16_t> whole, whole_panel;
     };
 
     Work room(const Kernels& k) const {
         const std::size_t t = up_to(shape_.most, k.panel), extra = k.panel;   // a row may be read and written past its end
         const auto rows = [&](std::size_t step) { return Floats(shape_.most * step + extra); };
+        const std::size_t widest = std::max(step_, inner_step_);
         return {rows(step_), rows(step_), rows(step_), rows(step_), rows(step_), rows(step_), rows(inner_step_), rows(t),
-                Floats(t * head_width_), rows(up_to(head_width_, k.panel)), Floats(std::max({shape_.width, shape_.inner, shape_.most}) * k.panel),
-                Floats(k.panel)};
+                Floats(t * head_width_), rows(up_to(head_width_, k.panel)), Floats(widest * k.panel), Floats(k.panel), Floats(shape_.most),
+                Room<std::int16_t>(shape_.most * widest), Room<std::int16_t>(widest * k.panel)};
     }
 
     Question begin(const Kernels& k, std::span<const int> pieces, Work& w) const {
@@ -195,9 +223,10 @@ public:
         for (Floats* f : {&out.x, &out.q, &out.k, &out.v}) *f = Floats(out.rows * step_ + k.panel);
         for (std::size_t r = 0; r < pieces.size(); ++r) embed(k, pieces[r], r, 0, out.x.row(r, step_));
         const Layer& l = layers_.front();
-        l.q.run(k, out.x.get(), step_, out.rows, out.q.get(), step_, w.panel.get());
-        l.k.run(k, out.x.get(), step_, out.rows, out.k.get(), step_, w.panel.get());
-        l.v.run(k, out.x.get(), step_, out.rows, out.v.get(), step_, w.panel.get());
+        const Rows in = rows_of(k, out.x.get(), step_, out.rows, shape_.width, w);
+        run(k, l.q, in, out.q.get(), step_, w);
+        run(k, l.k, in, out.k.get(), step_, w);
+        run(k, l.v, in, out.v.get(), step_, w);
         return out;
     }
 
@@ -216,15 +245,17 @@ public:
                 std::copy_n(question.k.get(), known * step_, w.k.get());
                 std::copy_n(question.v.get(), known * step_, w.v.get());
             }
-            if (made > known) l.q.run(k, w.x.row(known, step_), step_, made - known, w.q.row(known, step_), step_, w.panel.get());
-            l.k.run(k, w.x.row(known, step_), step_, rows - known, w.k.row(known, step_), step_, w.panel.get());
-            l.v.run(k, w.x.row(known, step_), step_, rows - known, w.v.row(known, step_), step_, w.panel.get());
+            Rows in = rows_of(k, w.x.row(known, step_), step_, rows - known, width, w);
+            run(k, l.k, in, w.k.row(known, step_), step_, w);
+            run(k, l.v, in, w.v.row(known, step_), step_, w);
+            in.rows = made > known ? made - known : 0;
+            run(k, l.q, in, w.q.row(known, step_), step_, w);
             for (std::size_t h = 0; h < shape_.heads; ++h) look(k, h * head_width_, made, rows, w);
-            l.o.run(k, w.mixed.get(), step_, made, w.y.get(), step_, w.panel.get());
+            run(k, l.o, rows_of(k, w.mixed.get(), step_, made, width, w), w.y.get(), step_, w);
             for (std::size_t r = 0; r < made; ++r) k.add_and_norm(w.x.row(r, step_), w.y.row(r, step_), width, l.scale1.data(), l.shift1.data());
-            l.f1.run(k, w.x.get(), step_, made, w.inner.get(), inner_step_, w.panel.get());
+            run(k, l.f1, rows_of(k, w.x.get(), step_, made, width, w), w.inner.get(), inner_step_, w);
             for (std::size_t r = 0; r < made; ++r) k.gelu(w.inner.row(r, inner_step_), shape_.inner);
-            l.f2.run(k, w.inner.get(), inner_step_, made, w.y.get(), step_, w.panel.get());
+            run(k, l.f2, rows_of(k, w.inner.get(), inner_step_, made, shape_.inner, w), w.y.get(), step_, w);
             for (std::size_t r = 0; r < made; ++r) k.add_and_norm(w.x.row(r, step_), w.y.row(r, step_), width, l.scale2.data(), l.shift2.data());
         }
 
@@ -240,6 +271,18 @@ private:
         Product q, k, v, o, f1, f2;
         std::vector<float> scale1, shift1, scale2, shift2;
     };
+
+    // The rows for one or more products. The whole numbers stay in `w` until the next call.
+    static Rows rows_of(const Kernels& k, const float* x, std::size_t step, std::size_t rows, std::size_t inputs, Work& w) {
+        if (k.whole_product == nullptr) return {x, step, rows};
+        const float most = Product::most_whole(inputs);
+        for (std::size_t r = 0; r < rows; ++r) w.whole_steps.get()[r] = k.to_whole(x + r * step, step, most, w.whole.row(r, step));
+        return {x, step, rows, w.whole.get(), w.whole_steps.get()};
+    }
+
+    static void run(const Kernels& k, const Product& p, const Rows& in, float* y, std::size_t y_step, Work& w) {
+        if (in.rows > 0) p.run(k, in, y, y_step, w.panel.get(), w.whole_panel.get());
+    }
 
     void embed(const Kernels& k, int piece, std::size_t place, std::size_t part, float* x) const {
         const std::size_t w = shape_.width;

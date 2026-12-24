@@ -172,10 +172,12 @@ a weight is its byte times the step. The names are those of `bert.py` in short:
 ### The sums
 
 The program multiplies matrices itself, without a library. The code stands once
-in `src/net_kernels.inc` and is built three times: for processors with AVX-512, with
-AVX2 and FMA, and for all others (also Arm). When the program runs, it takes
-the best one that the processor can do. The weights stay in 8 bits in the memory
-and become numbers only where they are used. All processors work at once, at most
+in `src/net_kernels.inc` and is built five times: for processors with AVX-512 and
+with AVX2, each with and without VNNI, and for all others (also Arm). When the
+program runs, it takes the best one that the processor can do. The weights stay
+in 8 bits in the memory and are unpacked only where they are used. Where the
+processor does more whole numbers at once than others (AVX2, VNNI), a row goes
+into a product in 16 bits; the score then differs by about 0.002 from the exact one. All processors work at once, at most
 eight (`--threads`). No sum is made twice: what the first layer makes of the
 question is kept, equal passages are read once, and of the last layer only the
 row that holds the answer is computed.
