@@ -68,25 +68,32 @@ std::string head_line(const AnswerPart& p) {   // [p 18-19, OCR | 3.2. Reset Con
     return out + "]";
 }
 
-// `picked`: numbers of passages, in the order of the document. The parts come in that order, too.
+// Passages first ... end-1 of one section as one part.
+AnswerPart part_of(const Bundle& bundle, const std::vector<Passage>& passages, std::size_t first, std::size_t end) {
+    const BundleSection& section = bundle.sections[passages[first].section];
+    AnswerPart part;
+    part.first_page = passages[first].page;
+    part.last_page = passages[first].last_page;
+    for (std::size_t i = first; i < end; ++i) {
+        part.first_page = std::min(part.first_page, passages[i].page);
+        part.last_page = std::max(part.last_page, passages[i].last_page);
+    }
+    part.ocr = std::ranges::any_of(section.ocr_pages, [&](int page) { return page >= part.first_page && page <= part.last_page; });
+    part.title = shown(section.title, true);
+    part.text = shown(joined_text(std::span(passages).subspan(first, end - first)), false);
+    return part;
+}
+
+// `picked` is in the order of the document. The parts come in that order, too.
 std::vector<AnswerPart> parts_of(const Bundle& bundle, const std::vector<Passage>& passages, const std::vector<Ranked>& picked) {
     std::vector<AnswerPart> parts;
     for (std::size_t i = 0; i < picked.size();) {
         const std::size_t first = picked[i].passage;
-        const BundleSection& section = bundle.sections[passages[first].section];
-        AnswerPart part;
-        part.first_page = part.last_page = passages[first].page;
-        part.title = shown(section.title, true);
-        part.score = picked[i].score;
-        std::size_t next = first;
-        for (; i < picked.size() && picked[i].passage == next && passages[next].section == passages[first].section; ++i, ++next) {
-            part.first_page = std::min(part.first_page, passages[next].page);
-            part.last_page = std::max(part.last_page, passages[next].last_page);
-            part.score = std::max(part.score, picked[i].score);
-        }
-        part.ocr = std::ranges::any_of(section.ocr_pages, [&](int page) { return page >= part.first_page && page <= part.last_page; });
-        part.text = shown(joined_text(std::span(passages).subspan(first, next - first)), false);
-        parts.push_back(std::move(part));
+        float score = picked[i].score;
+        std::size_t end = first;
+        for (; i < picked.size() && picked[i].passage == end && passages[end].section == passages[first].section; ++i, ++end) score = std::max(score, picked[i].score);
+        parts.push_back(part_of(bundle, passages, first, end));
+        parts.back().score = score;
     }
     return parts;
 }
@@ -254,16 +261,33 @@ std::string wrong_question(std::string_view question) {
     return {};
 }
 
+std::vector<AnswerPart> parts_by_page(const Bundle& bundle, const std::vector<Passage>& passages, std::span<const std::size_t> which) {
+    std::vector<AnswerPart> parts;
+    for (std::size_t i = 0; i < which.size();) {
+        const std::size_t first = which[i];
+        std::size_t end = first;
+        while (i < which.size() && which[i] == end && passages[end].section == passages[first].section && passages[end].page == passages[first].page) ++i, ++end;
+        parts.push_back(part_of(bundle, passages, first, end));
+    }
+    return parts;
+}
+
+std::string part_as_text(const AnswerPart& part) { return head_line(part) + "\n" + part.text + "\n"; }
+
+std::string first_line(const Bundle& bundle) {
+    return std::format("{}, {} page{}\n", shown(bundle.source_file, true), bundle.pages, bundle.pages == 1 ? "" : "s");
+}
+
 std::string answers_as_text(const Bundle& bundle, std::span<const Answer> answers) {
-    std::string out = std::format("{}, {} page{}\n", shown(bundle.source_file, true), bundle.pages, bundle.pages == 1 ? "" : "s");
+    std::string out = first_line(bundle);
     for (const Answer& a : answers) {
         out += '\n';
         if (answers.size() > 1) out += "Question: " + shown(a.question, true) + "\n";
-        if (a.parts.empty()) out += "No word of the question stands in the document.\n";
+        if (a.parts.empty()) out += "No passage matches the words of the question.\n";
         else if (a.unsure) out += "The document may not answer this. The closest passages:\n";
         for (std::size_t i = 0; i < a.parts.size(); ++i) {
             if (i > 0) out += '\n';
-            out += head_line(a.parts[i]) + "\n" + a.parts[i].text + "\n";
+            out += part_as_text(a.parts[i]);
         }
     }
     return out;

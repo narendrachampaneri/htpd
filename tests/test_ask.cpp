@@ -27,6 +27,7 @@
 #include "htpd/cache.hpp"
 #include "htpd/converter.hpp"
 #include "htpd/json.hpp"
+#include "htpd/mcp.hpp"
 #include "htpd/passages.hpp"
 #include "htpd/search_network.hpp"
 #include "htpd/unicode.hpp"
@@ -472,7 +473,7 @@ TEST(answer_ends_at_the_budget_and_far_below_the_best_score) {
     CHECK_EQ(chosen(b, {{0, 5}, {2, 4}, {1, 3}}, 14, 9), "[p 1 | A]\nOne two three four five. Six.\n");   // the second is too long, the third is not
     CHECK_EQ(chosen(b, {{0, 5}, {1, 3.1f}, {3, 2.9f}}, 700, 2), "[p 1 | A]\nOne two three four five. Six.\n");
     CHECK_EQ(chosen(b, {{0, 5}, {1, 5, false}}, 700, 9), "[p 1 | A]\nOne two three four five.\n");    // its score is of another kind
-    CHECK_EQ(chosen(b, {}, 700, 9), "No word of the question stands in the document.\n");
+    CHECK_EQ(chosen(b, {}, 700, 9), "No passage matches the words of the question.\n");
 }
 
 TEST(answer_a_piece_of_a_table_keeps_its_head_row) {
@@ -733,6 +734,138 @@ TEST(ask_command_says_what_is_wrong) {
     fails({(dir / "none.htpd").string(), "a"}, 1, "has no text");
     fails({dir.string(), "a"}, 1, "document.md");
     CHECK_EQ(ask({"--help"}).code, 0);
+}
+
+// ---- the server for AI programs (mcp.cpp) -----------------------------------
+
+McpServer::Options server_options(const fs::path& root = HTPD_TEST_DATA) {
+    McpServer::Options o;
+    o.root = root;
+    o.open.ocr = OcrMode::Off;
+    return o;
+}
+
+// The text that a tool gives, with "error: " in front when it says so.
+std::string tool(McpServer& server, std::string_view name, std::string_view arguments) {
+    const auto line = server.answer(std::format(R"({{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{}","arguments":{}}}}})", name, arguments));
+    const auto v = json::parse(line.value_or(""));
+    const json::Value* const result = v ? v->find("result") : nullptr;
+    if (result == nullptr) return "no result: " + line.value_or("nothing");
+    return (result->find("isError")->flag ? "error: " : "") + result->find("content")->items.at(0).find("text")->text;
+}
+
+TEST(mcp_speaks_the_protocol) {
+    McpServer server(nullptr, server_options());
+    const auto version = [&](std::string_view asked) {
+        const auto v = json::parse(server.answer(std::format(R"({{"jsonrpc":"2.0","id":"x","method":"initialize","params":{{"protocolVersion":"{}"}}}})", asked)).value_or(""));
+        return v ? v->find("id")->text + " " + v->find("result")->find("protocolVersion")->text : "";
+    };
+    CHECK_EQ(version("2025-06-18"), "x 2025-06-18");
+    CHECK_EQ(version("2024-11-05"), "x 2024-11-05");
+    CHECK_EQ(version("2099-01-01"), "x 2025-06-18");
+    CHECK_EQ(server.answer(R"({"jsonrpc":"2.0","id":7,"method":"ping"})").value_or(""), R"({"jsonrpc":"2.0","id":7,"result":{}})");
+    const auto list = json::parse(server.answer(R"({"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}})").value_or(""));
+    REQUIRE(list.has_value());
+    const std::vector<json::Value>& tools = list->find("result")->find("tools")->items;
+    REQUIRE(tools.size() == 3);
+    std::size_t length = 0;
+    for (const json::Value& t : tools) length += count_tokens(t.find("name")->text + " " + t.find("description")->text);
+    CHECK(length < 70);   // every AI pays for these words in every chat
+    CHECK_EQ(tools[0].find("inputSchema")->find("required")->items.size(), std::size_t{2});
+    for (const char* silent : {R"({"jsonrpc":"2.0","method":"notifications/initialized"})", R"({"jsonrpc":"2.0","id":3,"result":{}})", "", "  \r",
+                               R"([{"jsonrpc":"2.0","method":"notifications/cancelled"}])"}) {
+        CHECK(!server.answer(silent).has_value());
+    }
+    CHECK_EQ(server.answer(R"([{"jsonrpc":"2.0","id":1,"method":"ping"},{"method":"x"},{"jsonrpc":"2.0","id":2,"method":"ping"}])").value_or(""),
+             R"([{"jsonrpc":"2.0","id":1,"result":{}},{"jsonrpc":"2.0","id":2,"result":{}}])");
+}
+
+TEST(mcp_wrong_messages_get_an_error_and_the_server_goes_on) {
+    McpServer server(nullptr, server_options());
+    const auto code = [&](std::string_view line) {
+        const auto v = json::parse(server.answer(line).value_or(""));
+        return v && v->find("error") != nullptr ? v->find("error")->find("code")->text + " " + json::write(*v->find("id")) : "";
+    };
+    CHECK_EQ(code("{"), "-32700 null");
+    CHECK_EQ(code("\xFF"), "-32700 null");
+    CHECK_EQ(code("[]"), "-32600 null");
+    CHECK_EQ(code("7"), "-32600 null");
+    CHECK_EQ(code(R"({"id":1})"), "-32600 1");
+    CHECK_EQ(code(R"({"id":{},"method":"ping"})"), "-32600 null");
+    CHECK_EQ(code(R"({"id":1,"method":5})"), "-32600 1");
+    CHECK_EQ(code(R"({"id":1,"method":"resources/list"})"), "-32601 1");
+    CHECK_EQ(code(R"({"id":1,"method":"tools/call"})"), "-32602 1");
+    CHECK_EQ(code(R"({"id":1,"method":"tools/call","params":{"name":"rm"}})"), "-32602 1");
+    CHECK_EQ(tool(server, "ask", "[]"), "error: 'questions' is missing");
+    CHECK_EQ(tool(server, "ask", "null"), "error: 'questions' is missing");
+    CHECK_EQ(tool(server, "ask", R"({"questions":["a"]})"), "error: 'file' is missing");
+    CHECK_EQ(tool(server, "ask", R"({"file":"sample.pdf","questions":[1]})"), "error: 'questions' must be a list of texts");
+    CHECK_EQ(tool(server, "ask", R"({"file":"sample.pdf","questions":["?"]})"), "error: the question is empty");
+    CHECK_EQ(tool(server, "ask", R"({"file":"sample.pdf","questions":["a"],"tokens":0})"), "error: 'tokens' must be a number from 1 to 100000");
+    CHECK(tool(server, "contents", R"({"file":"none.pdf"})").contains("does not exist"));
+    CHECK(tool(server, "contents", R"({"file":"."})").starts_with("error: "));
+    CHECK_EQ(tool(server, "read", R"({"file":"sample.pdf"})"), "error: give 'pages' or 'section'");
+    CHECK_EQ(tool(server, "read", R"({"file":"sample.pdf","pages":"2","section":"2"})"), "error: give 'pages' or 'section'");
+    for (const char* pages : {"x", "2-", "3-2", "0", "2,", "2 3", "-1", "99999999999"}) {
+        CHECK(tool(server, "read", std::format(R"({{"file":"sample.pdf","pages":"{}"}})", pages)).starts_with("error: 'pages' must be"));
+    }
+    CHECK(tool(server, "read", R"({"file":"sample.pdf","pages":"77"})").starts_with("error: no text on these pages; 'sample.pdf' has 5"));
+    CHECK_EQ(tool(server, "read", R"({"file":"sample.pdf","section":"9.9"})"), "error: no section '9.9'; see contents");
+}
+
+TEST(mcp_tools_give_the_text_with_its_pages) {
+    McpServer server(nullptr, server_options());
+    const std::string contents = tool(server, "contents", R"({"file":"sample.pdf"})");
+    CHECK(contents.starts_with("sample.pdf, 5 pages\nFront matter (p 1)\n"));
+    CHECK(contents.contains("\n2 Electrical characteristics (p 2-3)\n  2.1 Supply (p 2)\n    2.1.1 Limits (p 2)\n"));
+    CHECK_EQ(tool(server, "read", R"({"file":"sample.pdf","section":"2.1.1"})"),
+             "sample.pdf, 5 pages\n\n[p 2 | 2.1.1 Limits]\nParameter | Min | Typ | Max | Unit\nLogic supply voltage | 3.0 | 3.3 | 3.6 | V\n"
+             "Coil supply voltage | 10.8 | 12.0 | 13.2 | V\nBus voltage | 200 | 400 | 480 | V\nOutput current | 0 |  | 200 | A\n");
+    const std::string supply = tool(server, "read", R"({"file":"sample.pdf","section":"Section 2.1."})");
+    CHECK(supply.contains("[p 2 | 2.1 Supply]") && supply.contains("[p 2 | 2.1.1 Limits]") && !supply.contains("2.2 Contactor"));   // with the sections below it
+    for (const char* name : {"2.1 supply", "2.1 SUP", "Supply"}) CHECK_EQ(tool(server, "read", std::format(R"({{"file":"sample.pdf","section":"{}"}})", name)), supply);
+    const std::string pages = tool(server, "read", R"({"file":"sample.pdf","pages":"3 - 4, 2"})");
+    CHECK(pages.contains("[p 2 | ") && pages.contains("[p 3 | 3.1 Thermal derating]") && pages.contains("[p 4 | 3.1 Thermal derating]") && !pages.contains("[p 5"));
+    CHECK_EQ(tool(server, "read", R"({"file":"sample.pdf","pages":5})"), tool(server, "read", R"({"file":"sample.pdf","pages":"5"})"));
+    const std::string two = tool(server, "ask", R"({"file":"sample.pdf","questions":["output current","contactor coil"],"tokens":60})");
+    CHECK(two.contains("\n\nQuestion: output current\n[p 3 | ") && two.contains("\n\nQuestion: contactor coil\n[p "));
+    CHECK_EQ(tool(server, "ask", R"({"file":"sample.pdf","questions":"output current","tokens":60})"),
+             ask({data_file("sample.pdf").string(), "output current", "--tokens", "60", "--ocr", "off"}).out);   // the same as the command
+}
+
+TEST(mcp_a_long_text_comes_in_parts_and_a_changed_file_is_read_again) {
+    const fs::path dir = scratch("server");
+    std::string text, sections;
+    for (int page = 1; page <= 30; ++page) {
+        text += std::format("<!-- page {} -->\n\n", page);
+        for (int i = 0; i < 100; ++i) text += "Some words that stand here. ";
+        text += "\n\n";
+    }
+    for (int i = 0; i < 250; ++i) {
+        sections += std::format("<!-- htpd section {{\"id\":\"c{}\",\"number\":null,\"pages\":[4,4,4],\"parent\":\"s1\"}} -->\n## [S{}] Sub {}\n\n<!-- page 31 -->\n\nx\n\n", i, i + 2, i);
+    }
+    write(dir / "a.htpd", single_file(text, sections));
+    McpServer server(nullptr, server_options(dir));
+    const std::string part = tool(server, "read", R"({"file":"a.htpd","pages":"2-30"})");
+    CHECK(part.contains("[p 2, OCR | 1 First]") && part.ends_with("\nThe text goes on. Next: pages 11-30\n"));
+    CHECK(tool(server, "read", R"({"file":"a.htpd","pages":"11-30"})").contains("[p 11 | "));
+    const std::string contents = tool(server, "contents", R"({"file":"a.htpd"})");
+    CHECK(contents.contains("1 First (p 1-4)\n") && contents.ends_with("These are 1 of 251 sections: the upper levels.\n"));
+    write(dir / "a.htpd", single_file("<!-- page 1 -->\n\nNew."));
+    CHECK(tool(server, "read", R"({"file":"a.htpd","pages":"1"})").ends_with("New.\n"));
+}
+
+TEST(mcp_command_reads_line_by_line_until_the_end) {
+    std::string input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\n\n" + std::string((16 << 20) + 10, ' ') + "\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}";
+    std::istringstream in(input);
+    std::ostringstream out, err;
+    const std::string small = data_file("small_network.bin").string();
+    const std::vector<std::string_view> arguments = {"--root", HTPD_TEST_DATA, "--model", small, "--no-cache"};
+    CHECK_EQ(run_mcp(arguments, in, out, err), 0);
+    CHECK_EQ(out.str(), "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"the message is too long\"}}\n"
+                        "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{}}\n");
+    CHECK_EQ(err.str(), "");
+    for (const std::vector<std::string_view>& bad : {std::vector<std::string_view>{"--root", "/does/not/exist"}, {"--none"}, {"--root"}}) CHECK_EQ(run_mcp(bad, in, out, err), 2);
 }
 
 }  // namespace

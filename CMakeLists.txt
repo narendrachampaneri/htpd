@@ -79,6 +79,7 @@ add_library(htpd_core STATIC
   src/structure.cpp
   src/styles.cpp
   src/tables.cpp
+  src/mcp.cpp
   src/net_kernels.cpp
   src/network_data.cpp
   src/ocr.cpp

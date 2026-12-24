@@ -12,6 +12,7 @@
 
 #include "htpd/ask.hpp"
 #include "htpd/converter.hpp"
+#include "htpd/mcp.hpp"
 
 namespace {
 
@@ -22,6 +23,7 @@ Usage:
   htpd info <file.pdf> [options]      Show what would be found, write nothing
   htpd ask <file> "question" ...      Only the passages that answer a question,
                                       with their pages (htpd ask --help)
+  htpd mcp [--root DIR]               The same for AI programs, as an MCP server
   htpd --version
   htpd --help
 
@@ -286,6 +288,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     if (argv_view[0] == "ask") return htpd::run_ask(std::span(argv_view).subspan(1), std::cin, std::cout, std::cerr);
+    if (argv_view[0] == "mcp") return htpd::run_mcp(std::span(argv_view).subspan(1), std::cin, std::cout, std::cerr);
 
     Args args;
     for (std::size_t i = 0; i < argv_view.size(); ++i) {

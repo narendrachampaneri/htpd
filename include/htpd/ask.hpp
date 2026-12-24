@@ -109,6 +109,11 @@ std::string wrong_question(std::string_view question);
 std::string answers_as_text(const Bundle& bundle, std::span<const Answer> answers);
 std::string answers_as_json(const Bundle& bundle, std::span<const Answer> answers);
 
+// For reading on: these passages (their numbers, in the order of the document), one part for each page of each section.
+std::vector<AnswerPart> parts_by_page(const Bundle& bundle, const std::vector<Passage>& passages, std::span<const std::size_t> which);
+std::string part_as_text(const AnswerPart& part);    // "[p 18 | 3.2. Reset Control]" and the text
+std::string first_line(const Bundle& bundle);        // "manual.pdf, 119 pages"
+
 // The command `htpd ask`: its arguments without "ask". Returns the exit code.
 int run_ask(std::span<const std::string_view> arguments, std::istream& in, std::ostream& out, std::ostream& err);
 
