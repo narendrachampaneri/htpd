@@ -78,11 +78,14 @@ add_library(htpd_core STATIC
   src/structure.cpp
   src/styles.cpp
   src/tables.cpp
+  src/net_kernels.cpp
+  src/network_data.cpp
   src/ocr.cpp
   src/png.cpp
   src/figures.cpp
   src/passages.cpp
   src/pdf_reader_pdfium.cpp
+  src/search_network.cpp
   src/sections.cpp
   src/sha256.cpp
   src/signs.cpp
@@ -90,8 +93,20 @@ add_library(htpd_core STATIC
   src/text.cpp
   src/unicode.cpp
   src/unicode_tables.cpp
+  src/word_pieces.cpp
   src/word_search.cpp
   src/words.cpp)
+# The search network of "htpd ask" becomes a part of the program (src/network_data.cpp). Without the file the program
+# is built all the same; then "ask" compares only the words.
+set(HTPD_MODEL "${CMAKE_CURRENT_SOURCE_DIR}/model/htpd-search.bin" CACHE FILEPATH "The search network that goes into the program")
+file(GLOB HTPD_MODEL_FOUND CONFIGURE_DEPENDS "${HTPD_MODEL}")   # looked for again at every build
+if(HTPD_MODEL_FOUND)
+  set_source_files_properties(src/network_data.cpp PROPERTIES
+    COMPILE_DEFINITIONS "HTPD_MODEL_FILE=\"${HTPD_MODEL_FOUND}\"" OBJECT_DEPENDS "${HTPD_MODEL_FOUND}")
+  message(STATUS "Search network: ${HTPD_MODEL_FOUND}")
+else()
+  message(STATUS "Search network: none (htpd ask compares only the words)")
+endif()
 target_include_directories(htpd_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 # Only src/pdf_reader_pdfium.cpp uses PDFium; the HTPD headers do not show it.
 find_package(Threads REQUIRED)   # OCR runs several reader processes at once

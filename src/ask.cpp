@@ -1,6 +1,7 @@
 #include "htpd/ask.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <format>
 #include <fstream>
 #include <functional>
@@ -95,6 +96,9 @@ std::size_t length_of(const std::vector<AnswerPart>& parts) {
 }
 
 constexpr std::size_t kLongestQuestion = 2000;   // characters
+constexpr std::size_t kPart = 64;                // passages that one processor takes at once
+
+bool better(const Ranked& a, const Ranked& b) { return a.score != b.score ? a.score > b.score : a.passage < b.passage; }
 
 }  // namespace
 
@@ -148,23 +152,75 @@ std::vector<AnswerPart> choose(const Bundle& bundle, const std::vector<Passage>&
     return parts;
 }
 
-Search::Search(Bundle bundle, unsigned threads)
-    : bundle_(std::move(bundle)), passages_(cut_passages(bundle_)), words_(bundle_, passages_, processors(threads)) {}
+Result<std::unique_ptr<SearchNetwork>> find_network(const fs::path& file) {
+    const char* const named = std::getenv("HTPD_MODEL");
+    const fs::path path = !file.empty() ? file : named != nullptr ? fs::path(named) : fs::path();
+    if (path.empty() && SearchNetwork::built_in().empty()) return std::unique_ptr<SearchNetwork>();
+    auto network = path.empty() ? SearchNetwork::read(SearchNetwork::built_in()) : SearchNetwork::open(path);
+    if (!network) return std::unexpected(network.error());
+    return std::make_unique<SearchNetwork>(std::move(*network));
+}
+
+Search::Search(Bundle bundle, const SearchNetwork* network, unsigned threads)
+    : bundle_(std::move(bundle)), passages_(cut_passages(bundle_)), network_(network), threads_(processors(threads)),
+      words_(bundle_, passages_, threads_) {
+    if (network_ == nullptr) return;
+    const std::size_t width = network_->finder_width();
+    pieces_.resize(passages_.size());
+    meanings_.resize(passages_.size() * width);
+    parallel((passages_.size() + kPart - 1) / kPart, threads_, [&](std::size_t part) {
+        for (std::size_t i = part * kPart; i < std::min(passages_.size(), (part + 1) * kPart); ++i) {
+            pieces_[i] = network_->pieces(passage_for_network(bundle_, passages_[i]));
+            std::ranges::copy(network_->meaning(pieces_[i]), meanings_.begin() + static_cast<std::ptrdiff_t>(i * width));
+        }
+    });
+}
 
 std::vector<Ranked> Search::rank(std::string_view question, const AskSettings& settings) const {
-    std::vector<Ranked> out;
-    for (const Hit& hit : words_.best(question, settings.by_words)) out.push_back({hit.passage, hit.score, true});
-    return out;
+    std::vector<Ranked> ranked;
+    for (const Hit& hit : words_.best(question, settings.by_words)) ranked.push_back({hit.passage, hit.score, true});
+    if (network_ == nullptr) return ranked;
+
+    // The candidates: the best of the word search and the best of the finder.
+    const std::vector<int> pieces = network_->pieces(question);
+    const std::vector<float> asked = network_->meaning(pieces);
+    const auto close = [&](std::size_t i) { return network_->likeness(asked, std::span(meanings_).subspan(i * asked.size(), asked.size())); };
+    if (std::ranges::any_of(asked, [](float x) { return x != 0; })) {
+        std::vector<Ranked> by_meaning(passages_.size());
+        for (std::size_t i = 0; i < by_meaning.size(); ++i) by_meaning[i] = {i, close(i), true};
+        const std::size_t most = std::min(settings.by_meaning, by_meaning.size());
+        std::ranges::partial_sort(by_meaning, by_meaning.begin() + static_cast<std::ptrdiff_t>(most), better);
+        std::vector<bool> there(passages_.size());
+        for (const Ranked& r : ranked) there[r.passage] = true;
+        for (std::size_t i = 0; i < most; ++i) {
+            if (!there[by_meaning[i].passage]) ranked.push_back(by_meaning[i]);
+        }
+    }
+
+    // The judges: each one orders what the one before handed on. The others stay behind, in the order they had.
+    std::size_t reads = ranked.size();
+    for (std::size_t judge = 0; judge < network_->judges() && reads > 0; ++judge) {
+        std::vector<std::span<const int>> texts;
+        for (std::size_t i = 0; i < reads; ++i) texts.emplace_back(pieces_[ranked[i].passage]);
+        const std::vector<float> scores = network_->scores(judge, pieces, texts, threads_);
+        for (std::size_t i = 0; i < reads; ++i) ranked[i].score = scores[i];
+        for (std::size_t i = reads; i < ranked.size(); ++i) ranked[i].judged = false;
+        std::sort(ranked.begin(), ranked.begin() + static_cast<std::ptrdiff_t>(reads), better);
+        if (const std::size_t keep = network_->keep(judge); keep > 0 && judge + 1 < network_->judges()) reads = std::min(reads, keep);
+    }
+    return ranked;
 }
 
 Answer Search::ask(std::string_view question, const AskSettings& settings) const {
     Answer answer;
     answer.question = question;
     const std::vector<Ranked> ranked = rank(question, settings);
-    // Without the network the scores are those of the word search: half of the best one is far below it.
-    const float gap = settings.gap.value_or(ranked.empty() ? 0.0f : ranked.front().score / 2);
-    answer.parts = choose(bundle_, passages_, ranked, settings.tokens, gap);
-    answer.unsure = !ranked.empty() && settings.unsure_below && ranked.front().score < *settings.unsure_below;
+    if (ranked.empty()) return answer;
+    const float best = ranked.front().score;
+    // The scores of the word search have no fixed size: there, half of the best one is far below it.
+    const float usual = network_ != nullptr ? network_->gap().value_or(kGap) : best / 2;
+    answer.parts = choose(bundle_, passages_, ranked, settings.tokens, settings.gap.value_or(usual));
+    answer.unsure = network_ != nullptr && network_->unsure_below() && best < *network_->unsure_below();
     return answer;
 }
 

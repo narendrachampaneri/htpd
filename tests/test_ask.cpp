@@ -1,11 +1,14 @@
 // The tests of `htpd ask` and of what it is built from. The harness is in harness.hpp, main() in test_main.cpp.
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <initializer_list>
+#include <random>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -13,6 +16,7 @@
 
 #include <unistd.h>   // getpid
 
+#include "../src/net_kernels.hpp"
 #include "../src/unicode_tables.hpp"
 #include "harness.hpp"
 #include "htpd/ask.hpp"
@@ -20,7 +24,9 @@
 #include "htpd/converter.hpp"
 #include "htpd/json.hpp"
 #include "htpd/passages.hpp"
+#include "htpd/search_network.hpp"
 #include "htpd/unicode.hpp"
+#include "htpd/word_pieces.hpp"
 #include "htpd/word_search.hpp"
 
 namespace fs = std::filesystem;
@@ -289,6 +295,156 @@ TEST(word_search_rare_words_count_more_and_titles_count_too) {
     CHECK(std::abs(search.best("board volts", 1)[0].score - 1.28113f) < 1e-4f);
 }
 
+// ---- the search network (word_pieces.cpp, search_network.cpp) ---------------
+
+// tests/data/small_network.bin: random numbers, two judges (widths 8 and 20), made by make_small_network.py.
+const std::string& network_bytes() {
+    static const std::string bytes = read_file_bytes(data_file("small_network.bin")).value_or("");
+    return bytes;
+}
+
+// The same file with another text in its head (JSON).
+std::string changed_network(std::string_view from, std::string_view to) {
+    const std::string& b = network_bytes();
+    std::uint32_t size = 0;
+    std::memcpy(&size, b.data() + 8, 4);
+    std::string head = b.substr(12, size);
+    const std::size_t at = head.find(from);
+    if (at == std::string::npos) return {};
+    head.replace(at, from.size(), to);
+    size = static_cast<std::uint32_t>(head.size());
+    std::string out = b.substr(0, 8) + std::string(reinterpret_cast<const char*>(&size), 4) + head;
+    out.resize((out.size() + 63) / 64 * 64, '\0');
+    return out + b.substr((12 + b.find("\0", 12, 1) - 12 + 63) / 64 * 64);
+}
+
+TEST(word_pieces_are_cut_as_bert_cuts_them) {
+    const std::string list = "[PAD]\n[UNK]\n[CLS]\n[SEP]\ndm\n##con\n##tro\n##l\nreset\n.\n_\ncafe\n$\n\xE4\xB8\xAD\n##\nr\n##eset\nreset";
+    const auto pieces = WordPieces::read(list);
+    REQUIRE(pieces.has_value());
+    const auto cut = [&](std::string_view text) {
+        std::string out;
+        for (const int i : pieces->cut(text)) out += std::format("{} ", i);
+        return out;
+    };
+    CHECK_EQ(cut("dmcontrol"), "4 5 6 7 ");
+    CHECK_EQ(cut("DMcontrol._ RESET"), "4 5 6 7 9 10 17 ");   // the longest piece first; one that is there twice is the last
+    CHECK_EQ(cut("dmcontrox reset"), "1 17 ");                // no rest may stay: the whole word is unknown
+    CHECK_EQ(cut("Caf\u00E9 cafe\u0301 $\u4E2D\u4E2D."), "11 11 12 13 13 9 ");
+    CHECK_EQ(cut("re\x01set re\u00ADset r\u200Beset"), "1 1 1 1 15 1 ");   // characters that are not seen end a word
+    CHECK_EQ(cut(std::string("res\0et", 6)), "17 ");          // but a NUL is left out
+    CHECK_EQ(cut("dm" + std::string("con", 3)), "4 5 ");
+    std::string word = "dm";
+    while (word.size() < 98) word += "con";
+    CHECK(cut(word).starts_with("4 5 5 "));
+    CHECK_EQ(cut(word + "con"), "1 ");                        // more than 100 characters
+    CHECK_EQ(pieces->cut("dmcontrol", 2).size(), std::size_t{2});
+    CHECK(!WordPieces::read("a\nb").has_value());
+}
+
+TEST(network_scores_are_those_of_the_reference_on_every_kind_of_processor) {
+    auto n = SearchNetwork::read(network_bytes());
+    REQUIRE(n.has_value());
+    CHECK_EQ(n->judges(), std::size_t{2});
+    CHECK_EQ(n->keep(0) * 10 + n->keep(1), std::size_t{20});
+    CHECK(n->unsure_below() == -3.5f && n->gap() == 2.5f);
+    std::string many;
+    for (int i = 0; i < 30; ++i) many += "power ";
+    // Computed by tests/data/make_small_network.py. The second question and a passage are longer than the judges read.
+    const std::vector<std::vector<std::string>> texts = {{"how hot may it get?", "temperature | 85 \u00B0 c", "the board is work", "", "reset the volt"},
+                                                         {"a very long question that goes on and on", many, "the board is work", "the board is work"}};
+    const std::vector<std::vector<std::vector<double>>> want = {{{6.80113, 7.70876, 6.65199, 7.92167}, {6.95228, 7.60102, 8.23186, 8.12752}},
+                                                                {{7.90469, 8.29314, 8.29314}, {7.69013, 7.64018, 7.64018}}};
+    REQUIRE(!net::kernels().empty() && net::kernels().back()->name == "plain");
+    for (const net::Kernels* k : net::kernels()) {
+        REQUIRE(n->use_kernels(k->name));
+        for (std::size_t q = 0; q < texts.size(); ++q) {
+            std::vector<std::vector<int>> pieces;
+            for (const std::string& t : texts[q]) pieces.push_back(n->pieces(t));
+            const std::vector<std::span<const int>> passages(pieces.begin() + 1, pieces.end());
+            for (std::size_t judge = 0; judge < 2; ++judge) {
+                for (const unsigned threads : {1u, 3u}) {
+                    const std::vector<float> got = n->scores(judge, pieces[0], passages, threads);
+                    REQUIRE(got.size() == want[q][judge].size());
+                    for (std::size_t i = 0; i < got.size(); ++i) {
+                        if (std::abs(got[i] - want[q][judge][i]) > 1e-4) std::fprintf(stderr, "    %s: %f, not %f\n", std::string(k->name).c_str(), got[i], want[q][judge][i]);
+                        CHECK(std::abs(got[i] - want[q][judge][i]) <= 1e-4);
+                    }
+                }
+            }
+        }
+        const std::vector<float> a = n->meaning(n->pieces("hot boards?")), b = n->meaning(n->pieces("reset the volt"));
+        const std::vector<double> about = {-0.12624, 0.04413, -0.3797, 0.42662, 0.80744, -0.06302};
+        REQUIRE(a.size() == about.size());
+        for (std::size_t i = 0; i < a.size(); ++i) CHECK(std::abs(a[i] - about[i]) < 1e-5);
+        CHECK(std::abs(n->likeness(a, b) + 0.56183f) < 1e-5f);
+        CHECK_EQ(n->likeness(a, n->meaning(n->pieces("a xyz\u00FE"))), 0.0f);   // no piece that the finder knows
+    }
+    CHECK(!n->use_kernels("none"));
+    CHECK(n->scores(0, n->pieces("a"), {}, 2).empty());
+}
+
+TEST(network_a_damaged_file_is_an_error) {
+    const std::string& good = network_bytes();
+    REQUIRE(SearchNetwork::read(changed_network("\"format\":1", "\"format\":1")).has_value());   // the helper changes nothing else
+    const auto wrong = [](std::string_view from, std::string_view to, std::string_view message) {
+        const std::string bytes = changed_network(from, to);
+        REQUIRE(!bytes.empty());
+        const auto n = SearchNetwork::read(bytes);
+        if (n.has_value() || !n.error().message.contains(message)) std::fprintf(stderr, "    %s: %s\n", std::string(to).c_str(), n ? "was read" : n.error().message.c_str());
+        CHECK(!n.has_value() && n.error().message.contains(message));
+    };
+    wrong("\"format\":1", "\"format\":2", "does not know");
+    wrong("\"format\":1", "\"format\":", "not JSON");
+    wrong("\"judges\":[", "\"judges\":[{},{},{},", "one to four judges");
+    wrong("\"judges\"", "\"none\"", "one to four judges");
+    wrong("\"layers\":3", "\"layers\":4", "'judge2.3.q' is missing");
+    wrong("\"layers\":3", "\"layers\":4e18", "wrong sizes");
+    wrong("\"width\":20", "\"width\":24", "'judge2.words' has a wrong size");
+    wrong("\"heads\":4", "\"heads\":3", "wrong sizes");
+    wrong("\"heads\":4", "\"heads\":0", "wrong sizes");
+    wrong("\"inner\":37", "\"inner\":-37", "wrong sizes");
+    wrong("\"keep\":2", "\"keep\":\"2\"", "wrong sizes");
+    wrong("\"places\":24", "\"places\":25", "has a wrong size");
+    wrong("\"places\":24", "\"places\":16", "for its texts");
+    wrong("\"q_max\":6", "\"q_max\":17", "for its texts");
+    wrong("\"finder\":{\"width\":6}", "\"finder\":{}", "no finder");
+    wrong("judge.vocab", "judge.xocab", "'judge.vocab' is missing");
+    wrong("\"i8\",\"shape\":[", "\"i9\",\"shape\":[", "not inside the file");
+    wrong("\"i8\",\"shape\":[", "\"i8\",\"shape\":[4294967296,4294967296,", "not inside the file");
+    wrong("\"i8\",\"shape\":[", "\"i8\",\"shape\":[0,", "not inside the file");
+    wrong("\"at\":0", "\"at\":1e15", "not described well");
+    wrong("\"at\":0", "\"at\":-1", "not described well");
+    for (const std::string& bytes : {std::string(), std::string("HTPDNN1\n"), std::string(100, 'x'), std::string("HTPDNN1\n\xFF\xFF\xFF\xFF{}"), good.substr(0, 500),
+                                     good.substr(0, good.size() - 1), good.substr(0, good.size() / 2)}) {
+        CHECK(!SearchNetwork::read(bytes).has_value());
+    }
+    CHECK(SearchNetwork::open("/does/not/exist").error().message.contains("cannot read"));
+}
+
+TEST(network_no_byte_of_a_file_can_crash_it) {
+    std::mt19937 random(11);
+    const std::string& good = network_bytes();
+    std::uint32_t head = 0;
+    std::memcpy(&head, good.data() + 8, 4);
+    int read = 0;
+    for (int round = 0; round < 1500; ++round) {
+        std::string bytes = good;
+        for (int k = 0; k < 3; ++k) {   // digits of the head mostly: the sizes; then any byte
+            const std::size_t at = round % 3 == 0 ? random() % bytes.size() : 8 + random() % head;
+            bytes[at] = round % 3 == 1 ? static_cast<char>('0' + random() % 10) : static_cast<char>(random() % 256);
+        }
+        const auto n = SearchNetwork::read(bytes);
+        if (!n) continue;
+        ++read;
+        const std::vector<int> pieces = n->pieces("how hot may the board get? 85 \u00B0c");
+        const std::vector<std::span<const int>> passages(2, pieces);
+        for (std::size_t j = 0; j < n->judges(); ++j) CHECK(std::isfinite(n->scores(j, pieces, passages, 1)[1]));
+        CHECK(std::isfinite(n->likeness(n->meaning(pieces), n->meaning(pieces))));
+    }
+    CHECK(read > 100);
+}
+
 // ---- the choice and the answer (ask.cpp) ------------------------------------
 
 std::string chosen(const Bundle& b, std::initializer_list<Ranked> ranked, std::size_t tokens, float gap) {
@@ -333,6 +489,55 @@ TEST(answer_pages_ocr_and_marks_inside_a_table) {
              "\"ocr\":true,\"section\":\"A[31m]  b\",\"score\":1.5000,\"text\":\"N | V\\na | 1\"}]}]}\n");
 }
 
+TEST(search_the_judges_work_one_after_the_other) {
+    using enum BundleBlock::Kind;
+    const auto n = SearchNetwork::read(network_bytes());
+    REQUIRE(n.has_value());
+    std::vector<BundleBlock> blocks;
+    for (const char* t : {"power is it", "the board is hot", "temperature 85", "get the volt", "may the board work"}) blocks.push_back({Paragraph, t, 1});
+    const Bundle b = bundle_of({{"a", blocks}});
+    const Search search(b, &*n, 2);
+    AskSettings settings;
+    const std::vector<Ranked> ranked = search.rank("how hot is the board?", settings);
+    REQUIRE(ranked.size() == 5);   // two have a word of the question, the finder gives all
+    const std::vector<int> question = n->pieces("how hot is the board?");
+    const auto score = [&](std::size_t judge, std::size_t passage) {
+        const std::vector<int> pieces = n->pieces(passage_for_network(b, search.passages()[passage]));
+        const std::span<const int> one(pieces);
+        return n->scores(judge, question, std::span(&one, 1), 1)[0];
+    };
+    float worst_kept = 0;
+    for (std::size_t i = 0; i < ranked.size(); ++i) {
+        const bool kept = i < 2;   // judge1 hands on two
+        CHECK_EQ(ranked[i].judged, kept);
+        CHECK(std::abs(ranked[i].score - score(kept ? 1 : 0, ranked[i].passage)) < 1e-4f);
+        if (i != 0 && i != 2) CHECK(ranked[i].score <= ranked[i - 1].score);
+        if (kept) worst_kept = std::min(i == 0 ? 1e9f : worst_kept, score(0, ranked[i].passage));
+        else CHECK(score(0, ranked[i].passage) <= worst_kept);
+    }
+    settings.by_words = 1;
+    settings.by_meaning = 0;
+    CHECK_EQ(search.rank("how hot is the board?", settings).size(), std::size_t{1});
+    settings.by_words = 0;
+    settings.by_meaning = 3;
+    CHECK_EQ(search.rank("how hot is the board?", settings).size(), std::size_t{3});
+    CHECK_EQ(Search(b).rank("how hot is the board?", AskSettings{}).size(), std::size_t{2});   // no network: the word search alone
+}
+
+TEST(search_the_file_of_the_network_says_what_is_unsure_and_far_below) {
+    using enum BundleBlock::Kind;
+    const Bundle b = bundle_of({{"a", {{Paragraph, "power is it", 1}}}, {"b", {{Paragraph, "the board is hot", 1}}}});
+    const auto parts = [&](const char* unsure, const char* gap) {
+        const std::string bytes = changed_network("\"unsure_below\":-3.5,\"gap\":2.5", std::format("\"unsure_below\":{},\"gap\":{}", unsure, gap));
+        const auto n = SearchNetwork::read(bytes);
+        const Answer a = Search(b, &*n, 1).ask("how hot is the board?", {});
+        return std::format("{}{}", a.parts.size(), a.unsure ? " unsure" : "");
+    };
+    CHECK_EQ(parts("-50", "1000"), "2");
+    CHECK_EQ(parts("50", "0"), "1 unsure");
+    CHECK_EQ(parts("null", "1000"), "2");
+}
+
 // ---- the command `htpd ask` (ask_command.cpp) -------------------------------
 
 struct Ran {
@@ -361,6 +566,21 @@ TEST(ask_command_answers_with_the_page) {
     CHECK(json::parse(data.out).has_value());
 }
 
+TEST(ask_command_takes_the_network_that_is_asked_for) {
+    const std::string pdf = data_file("sample.pdf").string(), small = data_file("small_network.bin").string();
+    const Ran one = ask({pdf, "output current", "--ocr", "off", "--model", small, "--json"});
+    CHECK_EQ(one.code, 0);
+    CHECK_EQ(one.err, "");
+    setenv("HTPD_MODEL", small.c_str(), 1);
+    CHECK_EQ(ask({pdf, "output current", "--ocr", "off", "--json"}).out, one.out);
+    setenv("HTPD_MODEL", "/does/not/exist", 1);
+    CHECK_EQ(ask({pdf, "output current", "--ocr", "off"}).code, 1);                     // never another one in silence
+    CHECK_EQ(ask({pdf, "output current", "--ocr", "off", "--model", small}).code, 0);   // the option goes first
+    unsetenv("HTPD_MODEL");
+    if (SearchNetwork::built_in().empty()) CHECK(ask({pdf, "output current", "--ocr", "off"}).err.contains("only the words are compared"));
+    else CHECK(SearchNetwork::read(SearchNetwork::built_in()).has_value());
+}
+
 TEST(ask_command_says_what_is_wrong) {
     const std::string pdf = data_file("sample.pdf").string();
     const fs::path dir = scratch("wrong");
@@ -383,6 +603,8 @@ TEST(ask_command_says_what_is_wrong) {
     fails({pdf, "a", "--tokens", "0"}, 2, "--tokens must be");
     fails({pdf, "a", "--gap", "nan"}, 2, "--gap must be");
     fails({pdf, "a", "--json", "--tokens"}, 2, "its value is missing");
+    fails({pdf, "a", "--model", "/does/not/exist"}, 1, "cannot read '/does/not/exist'");
+    fails({pdf, "a", "--model", pdf}, 1, "this is no search network of htpd");
     fails({pdf, "a", "--none", "1"}, 2, "unknown option '--none'");
     fails({"/does/not/exist.pdf", "a"}, 1, "does not exist");
     for (const char* name : {"text.pdf", "empty.pdf", "damaged.htpd"}) fails({(dir / name).string(), "a"}, 1, name);

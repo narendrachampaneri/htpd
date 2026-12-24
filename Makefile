@@ -5,6 +5,9 @@
 #   make test                   build and run the tests
 #   make clean                  remove the build folder
 #
+# The search network of "htpd ask" (model/htpd-search.bin) becomes a part of the program. Without
+# that file the program is built all the same; then "ask" compares only the words.
+# Another network:        make MODEL=/path/to/network.bin
 # PDFium somewhere else:  make PDFIUM_ROOT=/path/to/pdfium
 # Other compiler:         make CXX=g++-14
 # CMake users: see CMakeLists.txt (same sources, same result).
@@ -29,8 +32,10 @@ CORE_OBJ := $(CORE_SRC:src/%.cpp=$(BUILD)/obj/%.o)
 CORE_LIB := $(BUILD)/libhtpd_core.a
 TEST_OBJ := $(patsubst tests/%.cpp,$(BUILD)/obj/%.o,$(wildcard tests/*.cpp))
 PDFIUM_SO := $(BUILD)/libpdfium.so
+MODEL     ?= model/htpd-search.bin
+MODEL_BIN := $(abspath $(wildcard $(MODEL)))
 
-.PHONY: all test clean check
+.PHONY: all test clean check FORCE
 all: $(BUILD)/htpd
 
 # Clear messages for the two things that can be missing: PDFium and a C++23 compiler.
@@ -47,6 +52,14 @@ check:
 $(BUILD)/obj/%.o: src/%.cpp | check
 	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+# The network goes into this one file, which is built again when the network changes, comes or goes.
+$(BUILD)/obj/network_data.o: src/network_data.cpp $(MODEL_BIN) $(BUILD)/obj/model.name | check
+	$(CXX) $(CXXFLAGS) $(if $(MODEL_BIN),-DHTPD_MODEL_FILE='"$(MODEL_BIN)"') -c $< -o $@
+
+$(BUILD)/obj/model.name: FORCE
+	@mkdir -p $(@D)
+	@echo '$(MODEL_BIN)' | cmp -s - $@ || echo '$(MODEL_BIN)' > $@
 
 $(BUILD)/obj/cli_main.o: cli/main.cpp | check
 	@mkdir -p $(@D)

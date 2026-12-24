@@ -1,7 +1,8 @@
 // HTPD - `htpd ask`: a document and a question go in, the few passages that answer it come out, with their pages.
 //
+//     auto network = htpd::find_network({});
 //     auto document = htpd::open_document("manual.pdf", {});
-//     htpd::Search search(std::move(*document), nullptr);
+//     htpd::Search search(std::move(*document), network->get());
 //     htpd::Answer answer = search.ask("How hot may it get?", {});
 //     std::cout << htpd::answers_as_text(search.bundle(), std::span(&answer, 1));
 //
@@ -12,6 +13,7 @@
 #include <filesystem>
 #include <functional>
 #include <iosfwd>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -21,6 +23,7 @@
 #include "htpd/bundle_reader.hpp"
 #include "htpd/ocr.hpp"
 #include "htpd/passages.hpp"
+#include "htpd/search_network.hpp"
 #include "htpd/word_search.hpp"
 
 namespace htpd {
@@ -35,13 +38,19 @@ struct OpenOptions {
 // Opens a PDF (it is converted in memory), a single .htpd file or a bundle folder.
 Result<Bundle> open_document(const std::filesystem::path& file, const OpenOptions& options);
 
+// The search network: the file `file` when it is given, else the one the environment variable HTPD_MODEL names, else the
+// one that is part of the program. An empty pointer when there is none: then only the word search is used.
+Result<std::unique_ptr<SearchNetwork>> find_network(const std::filesystem::path& file);
+
 struct AskSettings {
     std::size_t tokens = 700;        // at most this much for one question, measured with count_tokens
     std::size_t by_words = 100;      // candidates from the word search ...
     std::size_t by_meaning = 100;    // ... and from the finder of the search network
-    std::optional<float> gap;        // a passage whose score is this far below the best one is not given
-    std::optional<float> unsure_below;   // the best score is below this: the document may not answer the question
+    std::optional<float> gap;        // a passage whose score is this far below the best one is not given. Unset: as the
+                                     // file of the network says, else kGap
 };
+
+inline constexpr float kGap = 5;     // scores of the last judge
 
 // Passages that stand one after the other in one section.
 struct AnswerPart {
@@ -72,7 +81,8 @@ std::vector<AnswerPart> choose(const Bundle& bundle, const std::vector<Passage>&
 
 class Search {
 public:
-    explicit Search(Bundle bundle, unsigned threads = 0);
+    // Without a network (nullptr) only the word search is used. `threads` 0: every processor, at most 8.
+    explicit Search(Bundle bundle, const SearchNetwork* network = nullptr, unsigned threads = 0);
 
     const Bundle& bundle() const { return bundle_; }
     const std::vector<Passage>& passages() const { return passages_; }
@@ -83,7 +93,11 @@ public:
 private:
     Bundle bundle_;
     std::vector<Passage> passages_;
+    const SearchNetwork* network_;
+    unsigned threads_;
     WordSearch words_;
+    std::vector<std::vector<int>> pieces_;   // of every passage, for the network
+    std::vector<float> meanings_;            // of every passage, one after the other
 };
 
 // Why this is no question that can be answered, or "".

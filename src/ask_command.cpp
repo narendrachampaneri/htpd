@@ -26,6 +26,8 @@ Options:
       --tokens <n>          At most this much text for each question, in words
                             and signs (default 700)
       --json                The same as JSON, with scores
+      --model <file>        Another search network than the one in the program
+                            (also: the environment variable HTPD_MODEL)
       --password <text>     Password of an encrypted PDF
       --ocr <auto|on|off>   Text in pictures and scanned pages, as for convert
       --ocr-lang <langs>    Tesseract language(s), e.g. eng+deu (default eng)
@@ -49,7 +51,7 @@ bool parse_number(std::string_view s, T least, T most, T& out) {
 int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostream& out, std::ostream& err) {
     OpenOptions open;
     AskSettings settings;
-    std::string file;
+    std::string file, model;
     std::vector<std::string> questions;
     bool as_json = false, no_more_options = false;
     unsigned threads = 0;
@@ -89,6 +91,8 @@ int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostre
             if (!parse_number<float>(v, 0, 1e6, settings.gap.emplace())) return usage_error("--gap must be a number from 0 up");
         } else if (arg == "--threads") {
             if (!parse_number<unsigned>(v, 1, 64, threads)) return usage_error("--threads must be a number from 1 to 64");
+        } else if (arg == "--model") {
+            model = v;
         } else if (arg == "--password") {
             open.password = v;
         } else if (arg == "--ocr") {
@@ -116,6 +120,13 @@ int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostre
         if (const std::string wrong = wrong_question(q); !wrong.empty()) return usage_error(wrong);
     }
 
+    const auto network = find_network(model);
+    if (!network) {
+        err << "htpd: " << network.error().message << '\n';
+        return 1;
+    }
+    if (*network == nullptr) err << "htpd: this program was built without a search network (docs/ASK.md): only the words are compared\n";
+
     if (isatty(STDERR_FILENO) != 0) {
         open.on_progress = [](int done, int total) {
             if (done % 25 == 0 || done == total) std::fprintf(stderr, "\r  reading page %d of %d%s", done, total, done == total ? "\n" : "");
@@ -126,7 +137,7 @@ int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostre
         err << "htpd: " << bundle.error().message << '\n';
         return 1;
     }
-    const Search search(std::move(*bundle), threads);
+    const Search search(std::move(*bundle), network->get(), threads);
     if (search.passages().empty()) {
         err << std::format("htpd: '{}' has no text\n", file);
         return 1;
