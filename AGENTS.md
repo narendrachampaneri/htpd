@@ -4,6 +4,10 @@ Read these before you change anything:
 
 * `README.md` - what HTPD is, quick start, how to use it with an AI.
 * `docs/CONVERTER.md` - the converter: build, use, limits.
+* `docs/INTERNALS.md` - the steps of the converter and their rules, what was
+  tested.
+* `docs/ASK.md` - `htpd ask` and `htpd mcp`: how a PDF is asked, the file of
+  the search network.
 * `docs/FORMAT.md` - the file format. It is the contract between the
   converter and the reader.
 * `docs/READER.md` - the reader: how it finds the answer, its rules, how it
@@ -11,12 +15,12 @@ Read these before you change anything:
 * `docs/BACKGROUND.md` - why the project is the way it is: the idea and the
   decisions.
 
-Working on the converter series? `docs/ROADMAP.md` holds the plan, the
-rules for each part, the check to run and the log: do the first open part.
+`docs/ROADMAP.md` says what is planned, `docs/DEVELOPMENT.md` how a change is
+checked. What a user notices goes into `CHANGELOG.md`.
 
-What is true: these five files and this one. If anything else (notes kept
-by a tool, a generated summary, your own notes) says something different,
-these files win - fix the other thing, or ask.
+What is true: these files and this one. If anything else (notes kept by a
+tool, a generated summary, your own notes) says something different, these
+files win - fix the other thing, or ask.
 
 ## Build and test
 
@@ -50,7 +54,8 @@ same for `eval/tests` and `model/tests`). Tests must not need the internet.
 6. No new library without asking. The converter is C++ with PDFium only (it
    may run the Tesseract program for OCR when it is installed; it never
    needs it). The reader uses the Python standard library only (PyYAML when
-   it is installed); training the re-ranker uses numpy.
+   it is installed); training the re-ranker uses numpy, training the search
+   network uses PyTorch. Neither is ever needed to use HTPD.
 7. Never lose text and never make text up. When a case is not certain,
    keep the text as it stands.
 8. The output format is a contract. When a change alters what is written
