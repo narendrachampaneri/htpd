@@ -256,3 +256,13 @@ Each session adds one line: date, part, branch and commit, the main numbers.
   - Time: the public bench as before (-0.2 %); a short article takes 0.09 s of the processor for 0.08 s.
   - Not done: words broken at the end of a line keep their hyphen (`docs/CONVERTER.md`). For most of them the same
     document shows the whole word: 2,991 of 3,030 cases right and none wrong in 100 articles. The owner decides.
+- 2026-12-24 - Outside the series: the three points that were open for the owner to decide. The owner agreed to all of
+  them. Branch `claude/step-5-three-fixes`.
+  - Words broken at the end of a line are written whole when the document shows them whole in another place
+    (`src/words.cpp`, FORMAT.md 7). In the 65 articles that are only measured, 80.5 % of the paragraphs stand in one
+    piece now, 74.8 % before. In the 100 articles that were looked into, no word lost a hyphen that its publisher
+    always writes.
+  - The size of a page that is stored turned is the size it is shown with. A figure at the right side of such a page
+    was cut before. The old test expects 612 x 792 now.
+  - The question debug-052 expects the row as the file writes it: 254 questions, 0 bad. Only "Answer in text" changes
+    (0.919 -> 0.928).

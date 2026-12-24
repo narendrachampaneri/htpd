@@ -641,7 +641,7 @@ as values (`std::expected`); the library does not throw for a bad PDF.
 
 ## What was tested
 
-* **237 automatic tests** (`make test`). Most build their input in memory.
+* **245 automatic tests** (`make test`). Most build their input in memory.
   The others convert small PDFs in `tests/data` through the real PDF
   library: rotated pages, scaled fonts, text spaced only by kerning,
   two columns, code listings, fonts whose names lie about their widths,
@@ -789,6 +789,8 @@ honest about the rest.
   (closer than 2.5 of its font sizes) that has no page number and is not on
   almost every page. Everything that is removed is listed in
   `document.md`.
+* **Words broken at the end of a line** keep their hyphen when the document does not show them whole in another
+  place (about one in five of them in scientific articles): `inter-rupt`.
 * **Footnotes** stay where they stand on a page of one column, so they can sit
   in the middle of a section's text; on a page of columns they are read last.
 * **The bundle is not smaller than the text of the PDF.** It is organised,

@@ -322,7 +322,7 @@ wkhtmltopdf and slide software, scanned, and with letters drawn as shapes
 
 **Robustness** - a stress test of 34 difficult PDFs (two columns, sideways
 tables, rotated pages, 1500 pages, encrypted, truncated and corrupted
-files): no crash, no hang, every file valid, no word lost. 237 C++ tests
+files): no crash, no hang, every file valid, no word lost. 245 C++ tests
 and 190 Python tests run on every change.
 
 ---
