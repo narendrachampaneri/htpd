@@ -26,6 +26,7 @@
 #include "htpd/structure.hpp"
 #include "htpd/styles.hpp"
 #include "htpd/text.hpp"
+#include "htpd/words.hpp"
 
 namespace htpd {
 
@@ -38,6 +39,7 @@ struct Analysis {
     std::vector<Affine> page_transforms;
     std::vector<std::vector<PageLink>> page_links;   // per page
     std::vector<FontFacts> fonts;         // indexed by Line::font
+    WholeWords words;                     // the words that stand whole (words.hpp)
     HeadingResult headings;
     StructureReport structure;
     FurnitureReport furniture;
@@ -440,12 +442,19 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
         add_artifacts(a.furniture, artifacts, pages.size());
     }
 
+    // 2a. The words that stand whole: they tell what a hyphen at the end of a line stands for.
+    for (const auto& page : pages) {
+        for (const Line& l : page) a.words.add(l.text);
+    }
+
     // 2b. Tables drawn with lines: the cells the rules make; then tables set tight: their columns,
     // from the strips every row leaves free.
+    LatticeOptions lattice_options;
+    lattice_options.words = &a.words;
     std::int32_t lattice_id = kLatticeTableId;
     for (std::size_t i = 0; i < pages.size(); ++i) {
         if (page_rules[i].empty()) continue;
-        const LatticeReport r = find_lattice_tables(pages[i], page_rules[i], lattice_id);
+        const LatticeReport r = find_lattice_tables(pages[i], page_rules[i], lattice_id, lattice_options);
         a.lattice.tables += r.tables;
         a.lattice.rows += r.rows;
         a.lattice.spans += r.spans;
@@ -459,7 +468,7 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
         const std::vector<char> rows = monospace_table_rows(page, code);
         for (std::size_t i = 0; i < code.size(); ++i) code[i] = code[i] && !rows[i];
         a.table_gaps += mark_table_columns(page, code);
-        find_stored_tables(page, lattice_id);   // the tables the PDF stores cell by cell
+        find_stored_tables(page, lattice_id, &a.words);   // the tables the PDF stores cell by cell
     }
 
     // 3c. Reading order: the pages with columns, boxes or a stored order that is clearly wrong (order.hpp). The lines
@@ -546,6 +555,7 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
 
     SectionOptions section_options;
     section_options.dehyphenate = options.dehyphenate;
+    section_options.words = &a.words;
     section_options.join_table_pages = options.table_pages == TablePages::Join;
     section_options.fonts = std::move(a.fonts);
     std::vector<Section> sections = build_sections(a.lines, a.headings.headings, section_options);

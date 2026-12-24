@@ -1187,6 +1187,31 @@ def ruled_tables(path):
                Paragraph('Temperature over a day.', body), chart])
 
 
+def broken_words(path):
+    """Words broken at the end of a line: in a paragraph, in a table drawn with lines and in a table stored cell by
+    cell. "interrupt" also stands whole in the text, "software" does not."""
+    c = canvas.Canvas(path, pagesize=letter)
+    c.setTitle('Broken words')
+    c.setFont('Helvetica-Bold', 16)
+    c.drawString(72, H - 90, '1 Broken words')
+    c.setFont('Helvetica', 10)
+    for i, line in enumerate(['The controller answers every interrupt of the timer. The inter-',
+                              'rupt with the lowest number comes first, and the soft-', 'ware clears its flag.']):
+        c.drawString(72, H - 120 - 13 * i, line)
+    for x in (72, 172, 292):
+        c.line(x, H - 180, x, H - 234)
+    for y in (180, 198, 234):
+        c.line(72, H - y, 292, H - y)
+    for x, y, text in [(78, 193, 'Name'), (178, 193, 'Meaning'), (78, 211, 'IRQ'), (178, 211, 'Flag of the inter-'),
+                       (178, 223, 'rupt line'),
+                       # no lines, each cell with all its lines before the next
+                       (72, 280, 'Field'), (200, 280, 'Meaning'), (360, 280, 'Reset'), (72, 292, 'IE'),
+                       (200, 292, 'Enables the inter-'), (200, 304, 'rupt again'), (360, 292, '0'), (72, 316, 'MUX'),
+                       (200, 316, 'Pins'), (360, 316, '1'), (72, 328, 'ODT'), (200, 328, 'Pads'), (360, 328, '0')]:
+        c.drawString(x, H - y, text)
+    c.save()
+
+
 def multipage_table(path):
     """One table over three pages with its header printed again on each, a second table of the same
     columns on the last page that is no continuation (it starts under a heading and a paragraph), and a
@@ -1284,6 +1309,7 @@ if __name__ == '__main__':
     chrome_template(os.path.join(OUT, 'chrome_template.pdf'))
     tagged_styled(os.path.join(OUT, 'tagged_styled.pdf'))
     ruled_tables(os.path.join(OUT, 'ruled_tables.pdf'))
+    broken_words(os.path.join(OUT, 'broken_words.pdf'))
     multipage_table(os.path.join(OUT, 'multipage_table.pdf'))
     reading_order(os.path.join(OUT, 'reading_order.pdf'))
-    print('wrote sample.pdf, sample_nobookmarks.pdf, lowlevel.pdf, fonts.pdf, font_names.pdf, hidden_text.pdf, leaning_letters.pdf, sideways.pdf, links.pdf, ocr.pdf, figures.pdf, actualtext.pdf, tagged.pdf, tagged_bookmarks.pdf, tagged_disagree.pdf, styles_weight.pdf, latex_chapters.pdf, chrome_template.pdf, tagged_styled.pdf, ruled_tables.pdf, multipage_table.pdf, reading_order.pdf to', OUT)
+    print('wrote sample.pdf, sample_nobookmarks.pdf, lowlevel.pdf, fonts.pdf, font_names.pdf, hidden_text.pdf, leaning_letters.pdf, sideways.pdf, links.pdf, ocr.pdf, figures.pdf, actualtext.pdf, tagged.pdf, tagged_bookmarks.pdf, tagged_disagree.pdf, styles_weight.pdf, latex_chapters.pdf, chrome_template.pdf, tagged_styled.pdf, ruled_tables.pdf, broken_words.pdf, multipage_table.pdf, reading_order.pdf to', OUT)

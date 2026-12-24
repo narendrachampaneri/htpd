@@ -46,6 +46,7 @@ std::string md_link_text(std::string_view s);
 // Letters and signs of the Indian scripts; not the danda (। ॥), which ends a sentence.
 constexpr bool is_indic(char32_t c) { return c >= 0x0900 && c <= 0x0DFF && c != 0x0964 && c != 0x0965; }
 
+bool is_letter(char32_t c);   // an ASCII letter, or a non-ASCII character that is no punctuation
 bool is_all_digits(std::string_view s);
 std::size_t word_count(std::string_view s);
 std::size_t letter_count(std::string_view s);   // ASCII letters + all non-ASCII letters

@@ -108,6 +108,7 @@ same for `eval/tests` and `model/tests`). Tests must not need the internet.
 | 2. Characters to lines | `src/layout.cpp` |
 | 2b. Style sheet and producer (styles, roles; used by 3 and 4) | `src/styles.cpp` |
 | 3. Headers and footers | `src/furniture.cpp` |
+| 3a. Words that stand whole (for words broken at the end of a line) | `src/words.cpp` |
 | 3b. Columns of tables set tight | `src/columns.cpp` |
 | 3c. Reading order of pages with columns, boxes, margin notes | `src/order.cpp` |
 | 4. Headings (bookmarks, a printed table of contents, the text) | `src/headings.cpp` |

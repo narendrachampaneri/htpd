@@ -43,6 +43,7 @@
 #include "htpd/tables.hpp"
 #include "htpd/tags.hpp"
 #include "htpd/text.hpp"
+#include "htpd/words.hpp"
 
 #ifndef HTPD_TEST_DATA
 #define HTPD_TEST_DATA "tests/data"
@@ -2247,6 +2248,76 @@ TEST(paragraphs_follow_spacing_pages_and_lists) {
     CHECK_EQ(dehyphenated[4].text, std::string("An interrupt and RS-485 stay intact."));
 }
 
+namespace {
+
+WholeWords whole_words(std::initializer_list<const char*> lines) {
+    WholeWords words;
+    for (const char* line : lines) words.add(line);
+    return words;
+}
+
+}  // namespace
+
+TEST(a_word_broken_at_a_line_end_is_known_when_it_stands_whole_elsewhere) {
+    const WholeWords words = whole_words({"Every interrupt has a number. The inter-", "rupt controller reads it."});
+    CHECK(words.is_broken("The inter-", "rupt controller"));
+    CHECK(words.is_broken("Inter-", "rupt"));                // at the start of a sentence
+    CHECK(words.is_broken("a non-inter-", "rupt-driven loop"));
+    CHECK(!words.is_broken("The soft-", "ware reads it"));   // "software" stands nowhere: not certain
+    CHECK(!words.is_broken("All inter-", "rupts"));          // nor does "interrupts"
+    CHECK(!words.is_broken("The inter", "rupt"));            // no hyphen
+    CHECK(!words.is_broken("The inter -", "rupt"));
+    CHECK(!words.is_broken("The inter-", "\"rupt\""));
+    CHECK(!words.is_broken("-", "interrupt"));
+    CHECK(!words.is_broken("", ""));
+}
+
+TEST(a_hyphen_that_the_document_writes_inside_a_line_stays) {
+    // Both forms are in use: the end of the line does not tell which of them was broken.
+    CHECK(whole_words({"wellbeing of the staff"}).is_broken("their well-", "being"));
+    CHECK(!whole_words({"wellbeing of the staff", "a well-being programme"}).is_broken("their well-", "being"));
+    // Names in capitals and numbers keep theirs: "RS-" / "485", "GPIO-" / "Port".
+    const WholeWords names = whole_words({"RS485, GPIOPort, x86"});
+    CHECK(!names.is_broken("RS-", "485"));
+    CHECK(!names.is_broken("GPIO-", "Port"));
+}
+
+TEST(half_a_word_does_not_count_as_a_whole_word) {
+    // "reform" stands here only at the end of a line, as the first half of "reformulate" - "re-form" is another word.
+    CHECK(!whole_words({"they had to reform-", "ulate it"}).is_broken("the crystals re-", "form at night"));
+    CHECK(whole_words({"the reform-based plan"}).is_broken("the re-", "form"));   // a whole word, inside a line
+}
+
+TEST(a_word_with_letters_beyond_ascii_is_joined_as_well) {
+    const WholeWords words = whole_words({"Die L\xC3\xB6sung ist \xE2\x80\x9Enat\xC3\xBCrlich\xE2\x80\x9C."});
+    CHECK(words.is_broken("die L\xC3\xB6-", "sung"));
+    CHECK(words.is_broken("nat\xC3\xBC-", "rlich"));   // the quotation marks are no part of the word
+    CHECK(!words.is_broken("die Be-", "sung"));
+}
+
+TEST(paragraphs_join_a_word_that_is_only_broken_at_the_end_of_a_line) {
+    std::vector<Line> lines;
+    lines.push_back(make_line(0, "The inter-", 100));
+    lines.push_back(make_line(0, "rupt and the soft-", 113));
+    lines.push_back(make_line(0, "ware: one interrupt each.", 126));
+    WholeWords words;
+    for (const Line& l : lines) words.add(l.text);
+    SectionOptions options;
+    options.words = &words;
+    auto paragraphs = build_paragraphs(lines, 1.3f, options);
+    REQUIRE(paragraphs.size() == 1);
+    CHECK_EQ(paragraphs[0].text, std::string("The interrupt and the soft-ware: one interrupt each."));
+
+    // Over a page break the word stays in two parts, each on its page, and the hyphen tells that it goes on.
+    lines[1].page = lines[2].page = 1;
+    lines[1].baseline = 90;
+    lines[2].baseline = 103;
+    paragraphs = build_paragraphs(lines, 1.3f, options);
+    REQUIRE(paragraphs.size() == 1);
+    CHECK_EQ(paragraphs[0].text, std::string("The inter-rupt and the soft-ware: one interrupt each."));
+    CHECK(paragraphs[0].page_starts == (std::vector<std::pair<std::size_t, int>>{{10, 1}}));
+}
+
 TEST(a_change_of_font_size_starts_a_new_paragraph) {
     std::vector<Line> lines;
     lines.push_back(make_line(0, "A note in small print that", 100, 8));
@@ -2504,6 +2575,89 @@ TEST(a_table_stored_cell_by_cell_is_rebuilt_from_the_positions) {
     REQUIRE(parts.size() >= 2);
     CHECK_EQ(parts[0].text, std::string("Field | Description | Access | Reset\n"
                                         "haltreq | Writing 0 clears the halt request bit. | WARZ | -"));
+}
+
+TEST(table_cells_join_a_word_that_is_only_broken_at_the_end_of_a_line) {
+    const WholeWords words = whole_words({"an interrupt"});
+    std::string cell = "Clears the inter-";
+    join_cell_line(cell, "rupt and the soft-", false, &words);
+    join_cell_line(cell, "ware flag", false, &words);
+    CHECK_EQ(cell, std::string("Clears the interrupt and the soft-ware flag"));
+
+    // A table drawn with lines.
+    std::vector<Line> ruled = {placed_line(114, {{56, "Name"}, {136, "Meaning"}}),
+                               placed_line(134, {{56, "IRQ"}, {136, "The"}, {160, "inter-"}}),
+                               placed_line(148, {{136, "rupt"}, {165, "flag"}})};
+    std::int32_t id = kLatticeTableId;
+    LatticeOptions lattice;
+    lattice.words = &words;
+    CHECK_EQ(find_lattice_tables(ruled, grid_rules({50, 130, 230}, {100, 120, 160}), id, lattice).tables, std::size_t{1});
+    CHECK(ruled[1].cells == (std::vector<std::string>{"IRQ", "The interrupt flag"}));
+
+    // A table stored cell by cell.
+    std::vector<Line> stored = {placed_line(100, {{72, "Name"}, {200, "Meaning"}, {330, "Reset"}}),
+                                text_in(72, 112, "IRQ"),
+                                placed_line(112, {{200, "The"}, {222, "inter-"}}),
+                                placed_line(124, {{200, "rupt"}, {226, "flag"}}),
+                                text_in(330, 112, "0"),
+                                placed_line(136, {{72, "MUX"}, {200, "Pins"}, {330, "1"}}),
+                                placed_line(148, {{72, "ODT"}, {200, "Pads"}, {330, "0"}})};
+    CHECK_EQ(find_stored_tables(stored, id, &words), std::size_t{1});
+    CHECK(stored[1].cells == (std::vector<std::string>{"IRQ", "The interrupt flag", "0"}));
+
+    // Tables set by their text alone: the rest of a cell below its row, and the beginning of a cell above it.
+    const std::vector<Line> wrapped = {row_line({{"Bit", 72}, {"Description", 150}, {"Reset", 400}}, 100),
+                                       row_line({{"0", 72}, {"Set by the inter-", 150}, {"0", 400}}, 113),
+                                       row_line({{"rupt controller.", 150}}, 126)};
+    const std::vector<const Line*> rows = {&wrapped[0], &wrapped[1], &wrapped[2]};
+    CHECK_EQ(rows_text(rows, std::vector<std::uint8_t>{0, 0, 1}, &words),
+             std::string("Bit | Description | Reset\n0 | Set by the interrupt controller. | 0"));
+
+    SectionOptions options;
+    options.words = &words;
+    std::vector<Line> stream = {placed_line(100, {{72, "Offset"}, {130, "Name"}, {230, "Mode"}, {300, "Access"}, {380, "Description"}}),
+              placed_line(120, {{72, "0x000"}, {130, "Control"}, {230, "CTRL"}, {300, "RW"}, {380, "Enables"}, {421, "it"}}),
+              placed_line(142, {{130, "Status"}, {380, "Clears"}, {416, "inter-"}}),
+              placed_line(150, {{72, "0x018"}, {230, "CFCS"}, {300, "RW"}, {380, "rupt"}, {405, "and"}}),
+              placed_line(158, {{130, "register"}, {380, "event"}, {410, "flags"}}),
+              placed_line(180, {{72, "0x01C"}, {130, "Receive"}, {230, "RXD"}, {300, "RO"}, {380, "Reads"}, {414, "data"}})};
+    for (Line& l : stream) l.table = true;
+    stream[2].continues = 2;
+    stream[4].continues = 1;
+    auto paragraphs = build_paragraphs(stream, 1.2f, options);
+    REQUIRE(paragraphs.size() == 1);
+    CHECK(paragraphs[0].text.contains("\n0x018 | Status register | CFCS | RW | Clears interrupt and event flags\n"));
+
+    // A table whose rows are put together from the positions.
+    stream = {row_line({{"Field", 72}, {"Description", 150}, {"Access", 400}, {"Reset", 460}}, 100),
+              row_line({{"haltreq", 72}, {"Writing 0 clears the inter-", 150}}, 113),
+              row_line({{"rupt request bit.", 150}}, 126),
+              row_line({{"WARZ", 400}, {"-", 460}}, 113),
+              row_line({{"resumereq", 72}, {"Writing 1 resumes", 150}}, 145),
+              row_line({{"the selected harts.", 150}}, 158),
+              row_line({{"W1", 400}, {"-", 460}}, 145)};
+    paragraphs = build_paragraphs(stream, 1.3f, options);
+    REQUIRE(paragraphs.size() == 1);
+    CHECK(paragraphs[0].text.contains("\nhaltreq | Writing 0 clears the interrupt request bit. | WARZ | -\n"));
+
+    // The same under a header printed in pieces, with a paragraph right above it.
+    stream = {make_line(0, "The inter-", 64),
+              make_line(0, "rupt costs of the group by channel and by reference, all of them in thousands:", 77),
+              make_line(0, "Revenue Channel", 93, 10, false, 58), make_line(0, "Ref", 93, 10, false, 150),
+              make_line(0, "Gross", 88, 10, false, 248), make_line(0, "Revenue", 99, 10, false, 248),
+              make_line(0, "Cost", 93, 10, false, 312), make_line(0, "Net", 93, 10, false, 430),
+              row_line({{"Cloud SaaS", 58}, {"IFRS-A", 150}, {"$4,385.00", 248}}, 121.8f),
+              row_line({{"per inter-", 312}}, 116.6f), row_line({{"rupt", 312}}, 127),
+              row_line({{"$2,251.50", 430}}, 121.8f),
+              row_line({{"Licensing", 58}, {"IFRS-B", 150}, {"$3,759.40", 248}}, 148.8f),
+              row_line({{"none", 312}}, 148.8f), row_line({{"$1,930.45", 430}}, 148.8f)};
+    paragraphs = build_paragraphs(stream, 1.3f, options);
+    REQUIRE(paragraphs.size() == 2);
+    CHECK_EQ(paragraphs[0].text,
+             std::string("The interrupt costs of the group by channel and by reference, all of them in thousands:"));
+    CHECK_EQ(paragraphs[1].text, std::string("Revenue Channel | Ref | Gross Revenue | Cost | Net\n"
+                                             "Cloud SaaS | IFRS-A | $4,385.00 | per interrupt | $2,251.50\n"
+                                             "Licensing | IFRS-B | $3,759.40 | none | $1,930.45"));
 }
 
 TEST(a_cell_set_tight_against_the_next_column_is_split_there) {
@@ -4902,6 +5056,18 @@ TEST(end_to_end_a_ruled_table_is_read_from_its_lines) {
     REQUIRE(plain.has_value());
     CHECK_EQ(plain->lattice.tables, std::size_t{0});
     CHECK(!all_section_text(options.output_dir).contains("[=]"));
+}
+
+TEST(end_to_end_words_broken_at_line_ends_are_written_whole_when_the_document_has_them) {
+    ConvertOptions options;
+    options.input = fs::path(HTPD_TEST_DATA) / "broken_words.pdf";
+    options.output_dir = fresh_temp_dir("e2e_broken_words");
+    REQUIRE(convert(options).has_value());
+    const std::string text = all_section_text(options.output_dir);
+    CHECK(text.contains("answers every interrupt of the timer. The interrupt with the lowest number comes first"));
+    CHECK(text.contains("and the soft-ware clears its flag."));      // "software" stands nowhere whole
+    CHECK(text.contains("IRQ | Flag of the interrupt line\n"));      // a table drawn with lines
+    CHECK(text.contains("IE | Enables the interrupt again | 0\n"));  // a table stored cell by cell
 }
 
 TEST(end_to_end_a_table_over_a_page_break_is_one_block_with_a_page_mark_when_asked) {

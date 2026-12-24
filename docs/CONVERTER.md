@@ -282,7 +282,9 @@ follows a name that has letters and digits or `_` ("LCD_P2" + "4"; two numbers o
 name); a code in capitals breaks at its hyphen ("US-GAAP" + "-1010"); an amount is completed ("($1,433,600."
 + "00)", "$1,433," + "600.00"); two halves of a name with `_` in lower case or in capitals ("CAN_FD_CONT" +
 "ROL_STATUS" - but not "SPI_CLK" + "SPI_MISO", two names that start alike); a rest of at most three letters
-under a word as wide as its column ("DEFAU" + "LT"). Never a character is invented or dropped.
+under a word as wide as its column ("DEFAU" + "LT"). Never a character is invented, and only one is ever
+dropped: the hyphen of a word that nothing but the end of the line breaks (see "Words broken at the end of a
+line").
 
 ### Styles and producers
 
@@ -444,6 +446,23 @@ brackets and roots of formulas that are drawn in pieces stay unread; a single wr
 What a page shows of a font counts for that page and the ones after it, not for the ones before.
 How the network was trained, on what, and how to do it again: [`model/README.md`](../model/README.md).
 
+### Words broken at the end of a line
+
+"inter-" at the end of a line and "rupt" on the next one are one word. "well-" and "known" are two, with a hyphen
+between them. The lines look the same, but the rest of the document often tells (`src/words.cpp`): the hyphen is left
+out when "interrupt" stands whole inside a line somewhere, and "inter-rupt" stands inside no line. In every other case
+it stays. The rule holds for paragraphs and for the cells of tables. A capital or a digit beside the hyphen ("RS-" /
+"485") and a page break between the two parts leave everything as it is. The titles of sections are always joined.
+
+Measured on the 100 `articles` of `tests/bench/articles.list`, against the text of their publishers: of the words that
+only the end of a line breaks, 78 % are whole now (none was before). None of the 539 words that the publisher always
+writes with a hyphen has lost it. In 11 places a word that the article writes in both ways ("co-transporter",
+"cotransporter") is whole now. In the 65 articles that are only measured, 81 % of the paragraphs stand in one piece,
+75 % before.
+
+**Not done.** A word that the document shows only broken keeps its hyphen: without a dictionary nothing tells that it
+is one word. (The reader finds it in both forms.) So does a word in a table that is read from the tags of the PDF.
+
 ## Build
 
 ### 1. Get PDFium
@@ -513,7 +532,7 @@ htpd info manual.pdf                     # show what would be found, write nothi
 | `--headings text` | Ignores bookmarks; finds headings in the text. |
 | `--headings none` | No headings: one section per page. |
 | `--keep-headers` | Keeps the running headers and footers in the text. |
-| `--dehyphenate` | `inter-` + `rupt` becomes `interrupt` instead of `inter-rupt`. |
+| `--dehyphenate` | `inter-` + `rupt` becomes `interrupt` in every paragraph, also where the document does not show the whole word (see "Words broken at the end of a line"). |
 | `--tags auto\|on\|off` | The structure tags of a tagged PDF (headings, tables, lists, figures, page furniture), used where they agree with the page text. `auto` (default): when the PDF is tagged and the headings found without the tags are poor (see "Tagged PDFs"). `on`: whenever the PDF has tags. `off`: read every PDF as if it had no tags. Reading the tags costs time, see "Tagged PDFs". |
 | `--order auto\|stored` | The order of the text of a page. `auto` (default): a page that has columns, a box or a pull quote in the middle of a sentence, a margin note, or an order that is clearly wrong (columns stored line by line, a caption stored far from its figure) is read in the order a person reads it; every other page keeps the order of the PDF, byte for byte. `stored`: always the order of the PDF. See "Reading order". |
 | `--tables auto\|text` | How the cells of a table are found. `auto` (default): from the PDF's tags, from the lines drawn on the page (lattice) and from the text. `text`: not from the lines drawn on the page. See "Tables". |
@@ -567,6 +586,7 @@ One PDF goes through seven steps. Each step is one small file.
 | 2. Lines | `src/layout.cpp` | Characters become lines. Wide gaps are marked (table columns); raised and lowered numbers stay raised (2³¹). |
 | 2b. Styles | `src/styles.cpp` | The style sheet: every line into a style, the styles into roles (body, headings, captions, table text, code, header/footer, footnote), and the producer of the PDF. See "Styles and producers" above. |
 | 3. Headers and footers | `src/furniture.cpp` | Lines that repeat at the page edge on many pages are taken out and reported (in a document of two or three pages: on every page; a header of the left pages only, or of the right pages only: on many of those). A running header is set apart from the text: a line that stands right on top of the text below it (closer than 2.5 of its font sizes) stays in the text - a heading or the header row of a table at the top of the page - unless it holds the number of its page or stands on almost every page. |
+| 3. Words | `src/words.cpp` | The words that stand whole in a line: they tell which words are only broken at the end of a line. Used where lines are joined, in 3a, 3b and 5. See "Words broken at the end of a line". |
 | 3a. Ruled tables | `src/tables.cpp` | Tables drawn with lines: the cells the rules make, spans, stacked values, names broken in a cell. See "Tables". The rules of a page come from `src/pdf_reader_pdfium.cpp`. |
 | 3b. Columns | `src/columns.cpp` | A table set tight (LaTeX, web pages, slides) has column gaps narrower than two font sizes. Its rows leave the same strips of the page free; the spaces on those strips become column gaps, also in the header row, and so does every space of its rows wider than 1.2 font sizes. Running text crosses the strips and is left alone. |
 | 3b. Stored order | `src/tables.cpp` | A table stored cell by cell: the order of the lines tells which of them are one cell and where a row begins. See "Tables". |
@@ -663,8 +683,8 @@ as values (`std::expected`); the library does not throw for a bad PDF.
 * **Real scientific articles** (`tests/bench/articles.list`). 165 articles of PubMed Central, taken at random, whose text is
   known from the XML of their publisher. `run_bench.py --fetch --set articles,articles-test` scores the headings, the
   paragraphs and the table cells in half a minute. This is the hardest test and the one closest to real use: in the 65
-  articles that are only measured, 87 % of the headings are found, 75 % of the paragraphs stand in one piece, 93 % of
-  the table cells are in the right row, 79 % of the tables are at least 90 % right, and 98 % of the Greek letters and
+  articles that are only measured, 87 % of the headings are found, 81 % of the paragraphs stand in one piece, 93 % of
+  the table cells are in the right row, 80 % of the tables are at least 90 % right, and 98 % of the Greek letters and
   signs are in the file (`tests/bench/README.md`).
 * **Pages with a known reading order** (`tests/bench/make_layouts.py`). 34 small PDFs (36 pages) whose paragraphs are known in the
   order a person reads them: two and three columns, a paragraph that runs over from one column to the next, a full-width

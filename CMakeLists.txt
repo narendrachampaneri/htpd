@@ -80,7 +80,8 @@ add_library(htpd_core STATIC
   src/sha256.cpp
   src/signs.cpp
   src/signs_net.cpp
-  src/text.cpp)
+  src/text.cpp
+  src/words.cpp)
 target_include_directories(htpd_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 # Only src/pdf_reader_pdfium.cpp uses PDFium; the HTPD headers do not show it.
 find_package(Threads REQUIRED)   # OCR runs several reader processes at once

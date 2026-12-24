@@ -198,7 +198,7 @@ as lost and one as invented.
 python3 tests/bench/run_bench.py --fetch --set articles,articles-test --tag articles
 ```
 
-2026-12-23, the converter before the work of these two days (main, f2f3fd7) and after each part of it. `articles` are
+2026-12-23 and 24, the converter before the work of these days (main, f2f3fd7) and after each part of it. `articles` are
 there to learn from, `articles-test` are only measured:
 
 | `articles` (100) | headings found | false headings | paragraphs whole | cells in their row | tables 90 % right | signs found |
@@ -207,6 +207,7 @@ there to learn from, `articles-test` are only measured:
 | headings, hidden text, lost spaces | 87.3 % | 195 | 75.0 % | 81.3 % | 64.0 % | 83.9 % |
 | signs read from their shape | 87.3 % | 195 | 76.3 % | 81.9 % | 66.5 % | 98.4 % |
 | tables stored cell by cell | 87.3 % | 195 | 76.3 % | 94.4 % | 84.9 % | 98.4 % |
+| words broken at line ends | 87.3 % | 195 | 79.9 % | 94.6 % | 85.4 % | 98.4 % |
 
 | `articles-test` (65) | headings found | false headings | paragraphs whole | cells in their row | tables 90 % right | signs found |
 |---|---:|---:|---:|---:|---:|---:|
@@ -214,6 +215,7 @@ there to learn from, `articles-test` are only measured:
 | headings, hidden text, lost spaces | 86.7 % | 135 | 73.9 % | 85.5 % | 59.7 % | 83.1 % |
 | signs read from their shape | 86.7 % | 135 | 74.8 % | 87.8 % | 64.8 % | 98.0 % |
 | tables stored cell by cell | 86.7 % | 135 | 74.8 % | 93.0 % | 79.2 % | 98.0 % |
+| words broken at line ends | 86.7 % | 135 | 80.5 % | 93.0 % | 79.9 % | 98.0 % |
 
 ## How far to trust the numbers
 
@@ -228,6 +230,10 @@ The reference is `pdftotext`, not the truth. Be aware of what it gets wrong, so 
   A PDF word that is the first five letters or more of a longer word of the file also matches in the rows
   (pdftotext cuts a name where the file has it whole). The bench cannot tell a right join from a wrong
   one - the cells of `make_tables.py` can.
+* **Words broken at the end of a line** ("us-" / "age") that the converter writes whole ("usage") count as joined
+  names, too. In a row the first part is only found when it has five letters or more, so such rows count as missing:
+  30 rows of the public set since this rule. And where the same word also stands in a header that was taken out, the
+  whole word is counted for that one and the two parts as lost words.
 * **Rotated text, scans, other scripts.** `pdftotext` drops or garbles sideways pages and some Indic
   scripts. A PDF without a text layer (a scan) has no reference: its text, table and figure numbers are `-`
   (it still counts for time, size and headings from bookmarks).

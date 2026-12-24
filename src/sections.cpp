@@ -83,8 +83,9 @@ bool starts_list_item(std::string_view s) {
 }
 
 // Appends the next line of a paragraph. A term broken at a hyphen at the end
-// of a line ("inter-" / "rupt", "RS-" / "485") continues without a space.
-void join_line(std::string& paragraph, std::string_view line, bool dehyphenate) {
+// of a line ("inter-" / "rupt", "RS-" / "485") continues without a space, and
+// without the hyphen when `words` tells that it only stands for the line break.
+void join_line(std::string& paragraph, std::string_view line, bool dehyphenate, const WholeWords* words = nullptr) {
     if (paragraph.empty() || line.empty()) {
         paragraph += line;
         return;
@@ -92,7 +93,9 @@ void join_line(std::string& paragraph, std::string_view line, bool dehyphenate) 
     const std::size_t n = paragraph.size();
     const bool broken_at_hyphen = n > 1 && paragraph[n - 1] == '-' && is_alnum(paragraph[n - 2]) &&
                                   is_alnum(line.front());
-    if (broken_at_hyphen) {
+    if (words != nullptr && words->is_broken(paragraph, line)) {
+        paragraph.pop_back();
+    } else if (broken_at_hyphen) {
         const bool plain_word = is_lower(paragraph[n - 2]) && is_lower(line.front());
         if (dehyphenate && plain_word) paragraph.pop_back();
     } else {
@@ -196,7 +199,7 @@ std::string rows_text(std::span<const Line* const> rows) {
     return rows_text(rows, {});
 }
 
-std::string rows_text(std::span<const Line* const> rows, std::span<const std::uint8_t> rest) {
+std::string rows_text(std::span<const Line* const> rows, std::span<const std::uint8_t> rest, const WholeWords* words) {
     const auto is_rest = [&](std::size_t i) { return i < rest.size() && rest[i] != 0; };
     // When anything is not certain: every line as it stands, one per line.
     const auto plain = [&] {
@@ -298,13 +301,13 @@ std::string rows_text(std::span<const Line* const> rows, std::span<const std::ui
             while (c + 1 < columns && piece.x0 >= left[c + 1] - kSlack) ++c;
             const bool clear_right = c + 1 == columns || piece.x1 <= left[c + 1] + kSlack;
             if (c == 0 || !clear_right) return plain();
-            join_cell_line(above ? placed_rows[target][c] : before[target][c], piece.text, false);
+            join_cell_line(above ? placed_rows[target][c] : before[target][c], piece.text, false, words);
         }
     }
     for (std::size_t r = 0; r < placed_rows.size(); ++r) {
         for (std::size_t c = 0; c < columns; ++c) {
             if (before[r][c].empty()) continue;
-            if (!placed_rows[r][c].empty()) join_cell_line(before[r][c], placed_rows[r][c], false);
+            if (!placed_rows[r][c].empty()) join_cell_line(before[r][c], placed_rows[r][c], false, words);
             placed_rows[r][c] = std::move(before[r][c]);
         }
     }
@@ -376,7 +379,8 @@ std::vector<Cell> split_at_columns(const Line& line, const Cell& cell, std::span
 // rebuild: the lines already read row by row), and the rows in `out`. Every
 // piece of text is kept.
 std::optional<std::size_t> rebuild_table(std::span<const Line> lines, std::size_t header_begin, std::size_t header_end,
-                                         std::span<const ParagraphKind> kinds, float line_pitch, std::string& out) {
+                                         std::span<const ParagraphKind> kinds, float line_pitch,
+                                         const WholeWords* words, std::string& out) {
     // The header: the lines [header_begin, header_end) - one row, or a header
     // printed in pieces ("Gross" over "Revenue"). The rows follow.
     const bool band_header = header_end > header_begin + 1;
@@ -863,7 +867,7 @@ std::optional<std::size_t> rebuild_table(std::span<const Line> lines, std::size_
                     if (k == 0 && before != nullptr) {
                         const bool fills = before->size() == 1 &&
                                            before->front()->x1 - before->front()->x0 >= 0.85f * widest[c];
-                        join_cell_line(cell, l[k]->text, fills);
+                        join_cell_line(cell, l[k]->text, fills, words);
                     } else {
                         join_line(cell, l[k]->text, false);
                     }
@@ -1232,7 +1236,7 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
         }
         code.clear();
         if (!rows.empty()) {
-            current.text = rows_text(rows, rest);
+            current.text = rows_text(rows, rest, options.words);
             float left = rows.front()->x0;
             for (const Line* l : rows) left = std::min(left, l->x0);
             current.table = table_geometry(*rows.front(), *rows.back(), left, current.text);
@@ -1296,15 +1300,16 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
                                     ? header_above(lines, text_lines, index, line_pitch)
                                     : std::nullopt;
             if (header) {
-                if (const auto end = rebuild_table(lines, header->first, header->second, kinds, line_pitch, rebuilt)) {
+                if (const auto end = rebuild_table(lines, header->first, header->second, kinds, line_pitch, options.words, rebuilt)) {
                     std::vector<std::size_t> kept(text_lines.begin(), text_lines.end());
                     std::erase_if(kept, [&](std::size_t i) { return i >= header->first; });
                     current.text.clear();
                     current.page_starts.clear();
                     for (std::size_t k = 0; k < kept.size(); ++k) {
                         const Line& kept_line = lines[kept[k]];
-                        join_line(current.text, kept_line.text, options.dehyphenate);
-                        if (k > 0 && kept_line.page != lines[kept[k - 1]].page) {
+                        const bool new_page = k > 0 && kept_line.page != lines[kept[k - 1]].page;
+                        join_line(current.text, kept_line.text, options.dehyphenate, new_page ? nullptr : options.words);
+                        if (new_page) {
                             current.page_starts.emplace_back(current.text.size() - kept_line.text.size(), kept_line.page);
                         }
                     }
@@ -1317,7 +1322,7 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
                     continue;
                 }
             }
-            if (const auto end = rebuild_table(lines, index, index + 1, kinds, line_pitch, rebuilt)) {
+            if (const auto end = rebuild_table(lines, index, index + 1, kinds, line_pitch, options.words, rebuilt)) {
                 flush();
                 Paragraph rebuilt_table{line.page, ParagraphKind::Rows, std::move(rebuilt), {}};
                 rebuilt_table.table = table_geometry(lines.subspan(index, *end - index), rebuilt_table.text);
@@ -1391,7 +1396,8 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
             last_row = &line;
         } else {
             const bool new_page = previous != nullptr && !current.text.empty() && line.page != previous->page;
-            join_line(current.text, line.text, options.dehyphenate);
+            // Over a page break a word stays in two parts: the page mark stands between them.
+            join_line(current.text, line.text, options.dehyphenate, new_page ? nullptr : options.words);
             if (new_page) current.page_starts.emplace_back(current.text.size() - line.text.size(), line.page);
             text_lines.push_back(index);
         }

@@ -29,7 +29,9 @@ Options for convert:
                             hand to any AI chat as it is
       --force               Replace a previous bundle in the output folder
       --keep-headers        Keep running headers and footers in the text
-      --dehyphenate         Join words split at a line end ("inter-" "rupt")
+      --dehyphenate         Join every word split at a line end ("inter-"
+                            "rupt"), also when the document does not show it
+                            whole
       --figures <on|off>    Store figures (pictures and drawings) as PNG
                             pictures in the file, with their caption
                             and page (default on)

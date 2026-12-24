@@ -539,11 +539,14 @@ changes:
   lists what was removed and from how many pages. (`--keep-headers` keeps
   them.)
 * **The heading line** is not repeated in the text; it is the `title`.
-* **Lines are joined** to paragraphs with one space. A word that the PDF
-  breaks at a hyphen keeps the hyphen: `inter-` + `rupt` becomes
-  `inter-rupt`, and `RS-` + `485` becomes `RS-485`. So no character is
-  lost, at the cost of some extra hyphens. (`--dehyphenate` gives
-  `interrupt`, for lower-case words only.)
+* **Lines are joined** to paragraphs with one space, and so are the lines of
+  a table cell. A word that the PDF breaks at a hyphen keeps the hyphen:
+  `inter-` + `rupt` becomes `inter-rupt`, and `RS-` + `485` becomes `RS-485`.
+  So no character is lost, at the cost of some extra hyphens. The hyphen is
+  left out only where the document itself shows that it belongs to the end of
+  the line: `interrupt`, when this word stands whole in another place and
+  `inter-rupt` stands inside no line. Over a page break it always stays.
+  (`--dehyphenate` leaves it out of every lower-case word of a paragraph.)
 * **Spaces**: any kind of space becomes one ordinary space, and several
   spaces become one. A gap between two words that the PDF stores without a
   space becomes a space, too. In monospace blocks the spaces are kept as they

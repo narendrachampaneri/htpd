@@ -21,14 +21,18 @@ constexpr bool is_alpha(char c) { return is_lower(c) || is_upper(c); }
 constexpr bool is_alnum(char c) { return is_alpha(c) || is_digit(c); }
 
 // Appends the next line to a cell: a space, except after a hyphen that breaks a word.
-void join_plain(std::string& cell, std::string_view line) {
+void join_plain(std::string& cell, std::string_view line, const WholeWords* words) {
     if (cell.empty() || line.empty()) {
         cell += line;
         return;
     }
     const std::size_t n = cell.size();
     const bool broken_at_hyphen = n > 1 && cell[n - 1] == '-' && is_alnum(cell[n - 2]) && is_alnum(line.front());
-    if (!broken_at_hyphen) cell.push_back(' ');
+    if (words != nullptr && words->is_broken(cell, line)) {
+        cell.pop_back();
+    } else if (!broken_at_hyphen) {
+        cell.push_back(' ');
+    }
     cell += line;
 }
 
@@ -104,11 +108,11 @@ bool continues_word(std::string_view cell, std::string_view next, bool fills) {
            (std::ranges::all_of(b, is_lower) == std::ranges::all_of(a.substr(a.size() - 1), is_lower));
 }
 
-void join_cell_line(std::string& cell, std::string_view next, bool fills) {
+void join_cell_line(std::string& cell, std::string_view next, bool fills, const WholeWords* words) {
     if (continues_word(cell, next, fills)) {
         cell += next;
     } else {
-        join_plain(cell, next);
+        join_plain(cell, next, words);
     }
 }
 
@@ -350,7 +354,8 @@ std::vector<CellLine> cell_lines(const Cell& c, const Grid& g, const std::vector
 // The text of a cell from its lines. A word broken inside itself because the cell is too narrow
 // for it is joined: the line before is one word that reaches the right limit of the cell (the
 // padding on the right is as wide as on the left), so the next letter did not fit.
-std::string cell_text(const Cell& c, const Grid& g, std::span<const CellLine> cl, const std::vector<Line>& lines) {
+std::string cell_text(const Cell& c, const Grid& g, std::span<const CellLine> cl, const std::vector<Line>& lines,
+                      const WholeWords* words) {
     (void)lines;
     std::string text;
     const float cell_left = g.xs[c.col0], cell_right = g.xs[c.col1 + 1];
@@ -361,7 +366,7 @@ std::string cell_text(const Cell& c, const Grid& g, std::span<const CellLine> cl
             const float glyph = (head.x1 - head.x0) / static_cast<float>(std::max<std::size_t>(head.end - head.begin, 1));
             fills = cell_right - (cl[k - 1].x0 - cell_left) - cl[k - 1].x1 < glyph + 0.5f;
         }
-        join_cell_line(text, cl[k].text, fills);
+        join_cell_line(text, cl[k].text, fills, words);
     }
     return text;
 }
@@ -467,7 +472,8 @@ Line row_line(const std::vector<RowPiece>& pieces, std::vector<std::string> cell
 
 // The lines of the rows of a grid: one per row that holds text, with the mark of a span after the
 // text of the cell that spans.
-std::vector<Line> build_rows(const Grid& g, const std::vector<Line>& lines, std::int32_t id, std::size_t& spans, bool& unsure) {
+std::vector<Line> build_rows(const Grid& g, const std::vector<Line>& lines, std::int32_t id, const WholeWords* words,
+                             std::size_t& spans, bool& unsure) {
     const std::size_t atom_rows = g.ys.size() - 1;
     std::vector<std::vector<const Cell*>> starts(atom_rows);
     for (const Cell& c : g.cells) starts[c.row0].push_back(&c);
@@ -533,7 +539,7 @@ std::vector<Line> build_rows(const Grid& g, const std::vector<Line>& lines, std:
         for (std::size_t k = 0; k < mine.size(); ++k) {
             const Cell& c = *mine[k];
             if (c.words.empty() && c.row0 == c.row1 && c.col0 == c.col1) continue;
-            std::string text = cell_text(c, g, lines_of[k], lines);
+            std::string text = cell_text(c, g, lines_of[k], lines, words);
             const std::string plain = text;
             const bool wide = c.col1 > c.col0, tall = c.row1 > c.row0;
             if (wide) text += (text.empty() ? "[" : " [") + std::string(c.col1 - c.col0, '>') + "]";
@@ -720,7 +726,7 @@ LatticeReport find_lattice_tables(std::vector<Line>& lines, std::span<const Rule
         m.first_line = *std::ranges::min_element(covered);
         std::size_t spans = 0;
         bool unsure = false;
-        m.rows = build_rows(g, lines, next_id, spans, unsure);
+        m.rows = build_rows(g, lines, next_id, o.words, spans, unsure);
         if (unsure || m.rows.size() < 2) {
             ++report.left;
             continue;
@@ -1061,7 +1067,7 @@ std::optional<StoredTable> stored_table(const std::vector<Line>& lines, std::vec
 }
 
 // The rows of a table as lines with cells.
-std::vector<Line> stored_lines(const StoredTable& t, const std::vector<Line>& lines, std::int32_t id) {
+std::vector<Line> stored_lines(const StoredTable& t, const std::vector<Line>& lines, std::int32_t id, const WholeWords* words) {
     const std::size_t columns = t.cuts.size() + 1;
     std::vector<float> left(columns + 1, 1e30f), widest(columns, 0);   // of the text of each column
     for (const PlacedRow& p : t.placed) {
@@ -1085,7 +1091,7 @@ std::vector<Line> stored_lines(const StoredTable& t, const std::vector<Line>& li
                     if (!text.empty()) text += ' ';
                     text += std::string_view(lines[w.line].text).substr(w.begin, w.end - w.begin);
                 }
-                join_cell_line(piece.text, text, fills);
+                join_cell_line(piece.text, text, fills, words);
                 piece.words.insert(piece.words.end(), l.begin(), l.end());
                 fills = l.size() == 1 && l.front().x1 - l.front().x0 >= 0.85f * widest[c] && left[c + 1] - l.front().x1 <= 3.0f * t.size;
             }
@@ -1099,7 +1105,7 @@ std::vector<Line> stored_lines(const StoredTable& t, const std::vector<Line>& li
 
 }  // namespace
 
-std::size_t find_stored_tables(std::vector<Line>& lines, std::int32_t& next_id) {
+std::size_t find_stored_tables(std::vector<Line>& lines, std::int32_t& next_id, const WholeWords* words) {
     std::vector<Line> out;
     std::size_t tables = 0, copied = 0;   // the lines before `copied` are in `out`
     for (std::size_t begin = 0; begin < lines.size();) {
@@ -1109,7 +1115,7 @@ std::size_t find_stored_tables(std::vector<Line>& lines, std::int32_t& next_id) 
         begin = std::max(next, begin + 1);
         if (!table) continue;
         out.insert(out.end(), lines.begin() + static_cast<std::ptrdiff_t>(copied), lines.begin() + static_cast<std::ptrdiff_t>(table->begin));
-        for (Line& row : stored_lines(*table, lines, next_id)) out.push_back(std::move(row));
+        for (Line& row : stored_lines(*table, lines, next_id, words)) out.push_back(std::move(row));
         copied = table->end;
         ++next_id;
         ++tables;

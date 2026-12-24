@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "htpd/types.hpp"
+#include "htpd/words.hpp"
 
 namespace htpd {
 
@@ -51,8 +52,9 @@ enum class TablePages { Split, Join };
 // of that word.
 bool continues_word(std::string_view cell, std::string_view next, bool fills);
 
-// Appends the next line of a table cell (see continues_word).
-void join_cell_line(std::string& cell, std::string_view next, bool fills);
+// Appends the next line of a table cell (see continues_word). `words` tells which words are only broken
+// at the end of the line ("inter-" / "rupt").
+void join_cell_line(std::string& cell, std::string_view next, bool fills, const WholeWords* words = nullptr);
 
 // ---- lattice -------------------------------------------------------------------------------
 
@@ -62,6 +64,7 @@ struct LatticeOptions {
     float min_filled = 0.4f;       // at least this share of the cells must hold text
     std::size_t max_cells = 4000;  // a bigger grid is not read
     std::size_t max_rules = 1500;  // a page with more lines (after merging those on one line) is a drawing, not read
+    const WholeWords* words = nullptr;   // the words of the document, for join_cell_line
 };
 
 struct LatticeReport {
@@ -96,7 +99,7 @@ std::vector<char> monospace_table_rows(const std::vector<Line>& lines, std::span
 // columns that at least four rows in five keep to; everything else stays as it is. Runs
 // after mark_table_columns (columns.hpp), which finds the gaps of columns set tight. `next_id` is the
 // id for the next table. Returns the number of tables.
-std::size_t find_stored_tables(std::vector<Line>& lines, std::int32_t& next_id);
+std::size_t find_stored_tables(std::vector<Line>& lines, std::int32_t& next_id, const WholeWords* words = nullptr);
 
 // ---- stream ---------------------------------------------------------------------------------
 

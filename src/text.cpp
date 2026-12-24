@@ -235,12 +235,11 @@ std::size_t word_count(std::string_view s) {
     return n;
 }
 
+bool is_letter(char32_t c) { return c < 0x80 ? is_ascii_alpha(static_cast<char>(c)) : !is_unicode_punct(c); }
+
 std::size_t letter_count(std::string_view s) {
     std::size_t n = 0;
-    for (std::size_t i = 0; i < s.size();) {
-        const char32_t cp = decode_utf8(s, i);
-        if (cp < 0x80 ? is_ascii_alpha(static_cast<char>(cp)) : !is_unicode_punct(cp)) ++n;
-    }
+    for (std::size_t i = 0; i < s.size();) n += is_letter(decode_utf8(s, i));
     return n;
 }
 
