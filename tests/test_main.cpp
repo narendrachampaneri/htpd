@@ -4722,13 +4722,24 @@ TEST(reader_gives_the_characters_of_a_page_with_their_pictures) {
 }
 
 TEST(reader_gives_the_size_of_a_rotated_page_as_shown) {
-    // lowlevel.pdf page 2 has /Rotate 90 on a portrait page: shown landscape.
+    // lowlevel.pdf page 2 is 792 points wide and 612 high, with /Rotate 90: shown upright, 612 wide and 792 high.
     const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "lowlevel.pdf");
     REQUIRE(doc.has_value());
     const auto page = doc->read_page(1);
     REQUIRE(page.has_value());
-    CHECK(std::fabs(page->width - 792.0f) < 0.5f && std::fabs(page->height - 612.0f) < 0.5f);
+    CHECK(std::fabs(page->width - 612.0f) < 0.5f && std::fabs(page->height - 792.0f) < 0.5f);
     CHECK_EQ(page->turned, 0);
+}
+
+TEST(a_picture_at_the_right_side_of_a_turned_page_is_whole) {
+    // turned_page.pdf is stored 612 points wide and shown 792 wide; the picture goes from 500 to 740.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "turned_page.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(0);
+    REQUIRE(page.has_value());
+    CHECK(std::fabs(page->width - 792.0f) < 0.5f && std::fabs(page->height - 612.0f) < 0.5f);
+    REQUIRE(page->images.size() == 1);
+    CHECK(std::fabs(page->images[0].x0 - 500.0f) < 0.5f && std::fabs(page->images[0].x1 - 740.0f) < 0.5f);
 }
 
 TEST(reader_gives_upright_text_in_reading_order) {

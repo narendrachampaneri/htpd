@@ -1125,13 +1125,9 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
 
     PageText out;
     out.index = index;
-    out.width = FPDF_GetPageWidthF(page.get());
+    out.width = FPDF_GetPageWidthF(page.get());   // as the page is shown, after /Rotate
     out.height = FPDF_GetPageHeightF(page.get());
     out.user_to_display = page_affine(page.get(), out.width, out.height);
-    // The size above is the size before /Rotate; a quarter turn swaps it.
-    if (std::fabs(out.user_to_display.a) < 0.5f && std::fabs(out.user_to_display.b) > 0.5f) {
-        std::swap(out.width, out.height);
-    }
 
     // Picture objects, in display space as the page is drawn (before any turn
     // of the text below): the places where OCR may find text.

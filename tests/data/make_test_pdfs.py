@@ -1028,6 +1028,29 @@ def figures(path):
     c.save()
 
 
+def turned_page(path):
+    """A page stored upright (612 wide, 792 high) with /Rotate 90, so that it is shown wide: a picture at its right side,
+    beyond the 612th point."""
+    from PIL import Image, ImageDraw
+    from reportlab.lib.utils import ImageReader
+    picture = Image.new('RGB', (400, 300), 'white')
+    draw = ImageDraw.Draw(picture)
+    draw.rectangle((5, 5, 394, 294), outline='black', width=6)
+    for i in range(7):
+        draw.line((30 + i * 48, 280, 70 + i * 48, 40 + i * 20), fill='red', width=6)
+    c = canvas.Canvas(path, pagesize=(H, W))   # reportlab swaps the two for a turned page
+    c.setTitle('Turned page')
+    c.setPageRotation(90)
+    c.translate(W, 0)
+    c.rotate(90)
+    c.setFont('Helvetica', 10)
+    for i in range(6):
+        c.drawString(60, 520 - 13 * i, 'The curves on the right show the load of the charger over one day.')
+    c.drawImage(ImageReader(picture), 500, 200, 240, 180)
+    c.drawString(500, 185, 'Figure 1: Load of the charger')
+    c.save()
+
+
 def actualtext(path):
     """Text marked with /ActualText: what the glyphs mean (complex scripts, ligatures)."""
     c = canvas.Canvas(path, pagesize=letter)
@@ -1300,6 +1323,7 @@ if __name__ == '__main__':
     links(os.path.join(OUT, 'links.pdf'))
     ocr(os.path.join(OUT, 'ocr.pdf'))
     figures(os.path.join(OUT, 'figures.pdf'))
+    turned_page(os.path.join(OUT, 'turned_page.pdf'))
     actualtext(os.path.join(OUT, 'actualtext.pdf'))
     tagged(os.path.join(OUT, 'tagged.pdf'))
     tagged(os.path.join(OUT, 'tagged_bookmarks.pdf'), bookmarks=True)
@@ -1312,4 +1336,4 @@ if __name__ == '__main__':
     broken_words(os.path.join(OUT, 'broken_words.pdf'))
     multipage_table(os.path.join(OUT, 'multipage_table.pdf'))
     reading_order(os.path.join(OUT, 'reading_order.pdf'))
-    print('wrote sample.pdf, sample_nobookmarks.pdf, lowlevel.pdf, fonts.pdf, font_names.pdf, hidden_text.pdf, leaning_letters.pdf, sideways.pdf, links.pdf, ocr.pdf, figures.pdf, actualtext.pdf, tagged.pdf, tagged_bookmarks.pdf, tagged_disagree.pdf, styles_weight.pdf, latex_chapters.pdf, chrome_template.pdf, tagged_styled.pdf, ruled_tables.pdf, broken_words.pdf, multipage_table.pdf, reading_order.pdf to', OUT)
+    print('wrote sample.pdf, sample_nobookmarks.pdf, lowlevel.pdf, fonts.pdf, font_names.pdf, hidden_text.pdf, leaning_letters.pdf, sideways.pdf, links.pdf, ocr.pdf, figures.pdf, turned_page.pdf, actualtext.pdf, tagged.pdf, tagged_bookmarks.pdf, tagged_disagree.pdf, styles_weight.pdf, latex_chapters.pdf, chrome_template.pdf, tagged_styled.pdf, ruled_tables.pdf, broken_words.pdf, multipage_table.pdf, reading_order.pdf to', OUT)
