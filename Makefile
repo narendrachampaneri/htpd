@@ -27,6 +27,7 @@ LDLIBS   += -lpdfium -pthread
 CORE_SRC := $(wildcard src/*.cpp)
 CORE_OBJ := $(CORE_SRC:src/%.cpp=$(BUILD)/obj/%.o)
 CORE_LIB := $(BUILD)/libhtpd_core.a
+TEST_OBJ := $(patsubst tests/%.cpp,$(BUILD)/obj/%.o,$(wildcard tests/*.cpp))
 PDFIUM_SO := $(BUILD)/libpdfium.so
 
 .PHONY: all test clean check
@@ -51,7 +52,7 @@ $(BUILD)/obj/cli_main.o: cli/main.cpp | check
 	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(BUILD)/obj/test_main.o: tests/test_main.cpp | check
+$(TEST_OBJ): $(BUILD)/obj/%.o: tests/%.cpp | check
 	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -DHTPD_TEST_DATA='"$(abspath tests/data)"' -c $< -o $@
 
@@ -65,8 +66,8 @@ $(PDFIUM_SO): $(PDFIUM_LIB)/libpdfium.so | check
 $(BUILD)/htpd: $(BUILD)/obj/cli_main.o $(CORE_LIB) $(PDFIUM_SO)
 	$(CXX) $(BUILD)/obj/cli_main.o $(CORE_LIB) $(LDFLAGS) $(LDLIBS) -o $@
 
-$(BUILD)/htpd_tests: $(BUILD)/obj/test_main.o $(CORE_LIB) $(PDFIUM_SO)
-	$(CXX) $(BUILD)/obj/test_main.o $(CORE_LIB) $(LDFLAGS) $(LDLIBS) -o $@
+$(BUILD)/htpd_tests: $(TEST_OBJ) $(CORE_LIB) $(PDFIUM_SO)
+	$(CXX) $(TEST_OBJ) $(CORE_LIB) $(LDFLAGS) $(LDLIBS) -o $@
 
 # Only for the training of the signs (model/README.md); not part of "all".
 $(BUILD)/cut_signs: model/cut_signs.cpp $(CORE_LIB) $(PDFIUM_SO)

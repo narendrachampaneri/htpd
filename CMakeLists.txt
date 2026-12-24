@@ -83,6 +83,8 @@ add_library(htpd_core STATIC
   src/signs.cpp
   src/signs_net.cpp
   src/text.cpp
+  src/unicode.cpp
+  src/unicode_tables.cpp
   src/words.cpp)
 target_include_directories(htpd_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 # Only src/pdf_reader_pdfium.cpp uses PDFium; the HTPD headers do not show it.
@@ -132,7 +134,7 @@ htpd_program(cut_signs)
 # ---- tests ------------------------------------------------------------------------
 if(HTPD_BUILD_TESTS)
   enable_testing()
-  add_executable(htpd_tests tests/test_main.cpp)
+  add_executable(htpd_tests tests/test_main.cpp tests/test_ask.cpp)
   htpd_program(htpd_tests)
   # Both programs copy libpdfium.so to the same place: never at the same time.
   add_dependencies(htpd_tests htpd)

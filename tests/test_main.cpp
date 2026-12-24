@@ -3,6 +3,8 @@
 //   make test            (or: ctest, when built with CMake)
 //   build/htpd_tests layout     runs only the tests whose name contains "layout"
 //
+// The macros are in harness.hpp; the tests of `htpd ask` are in test_ask.cpp.
+//
 // Unit tests build their input in memory. The end-to-end tests at the bottom
 // convert the synthetic PDFs in tests/data with the real PDF library.
 #include <algorithm>
@@ -47,67 +49,12 @@
 #include "htpd/tags.hpp"
 #include "htpd/text.hpp"
 #include "htpd/words.hpp"
-
-#ifndef HTPD_TEST_DATA
-#define HTPD_TEST_DATA "tests/data"
-#endif
+#include "harness.hpp"
 
 namespace fs = std::filesystem;
 using namespace htpd;
 
-// ---- harness --------------------------------------------------------------
-
 namespace {
-
-struct TestCase {
-    const char* name;
-    void (*run)();
-};
-
-std::vector<TestCase>& registry() {
-    static std::vector<TestCase> tests;
-    return tests;
-}
-
-int g_failures = 0;
-
-struct Registrar {
-    Registrar(const char* name, void (*run)()) { registry().push_back({name, run}); }
-};
-
-template <class A, class B>
-void check_equal(const A& a, const B& b, const char* expr, const char* file, int line) {
-    if (a == b) return;
-    std::ostringstream os;
-    os << file << ':' << line << ": " << expr << "\n    left:  " << a << "\n    right: " << b << '\n';
-    std::fputs(os.str().c_str(), stderr);
-    ++g_failures;
-}
-
-#define TEST(name)                                   \
-    void name();                                     \
-    const Registrar registrar_##name(#name, name);   \
-    void name()
-
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) {                                                       \
-            std::fprintf(stderr, "%s:%d: CHECK(%s)\n", __FILE__, __LINE__, #cond); \
-            ++g_failures;                                                    \
-        }                                                                    \
-    } while (false)
-
-#define CHECK_EQ(a, b) check_equal((a), (b), #a " == " #b, __FILE__, __LINE__)
-
-// Like CHECK, but leaves the test when it fails (use before indexing).
-#define REQUIRE(cond)                                                          \
-    do {                                                                       \
-        if (!(cond)) {                                                         \
-            std::fprintf(stderr, "%s:%d: REQUIRE(%s)\n", __FILE__, __LINE__, #cond); \
-            ++g_failures;                                                      \
-            return;                                                            \
-        }                                                                      \
-    } while (false)
 
 // ---- helpers --------------------------------------------------------------
 
