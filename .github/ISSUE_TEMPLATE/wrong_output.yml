@@ -1,0 +1,43 @@
+name: A PDF comes out wrong
+description: Text, a table, a heading or a page number is wrong or missing.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. **Do not attach private or confidential documents.** A link to a public PDF, or a small PDF you made yourself, is best.
+  - type: input
+    id: pdf
+    attributes:
+      label: The PDF
+      description: A link to it, and the page.
+      placeholder: https://example.org/manual.pdf, page 12
+    validations:
+      required: true
+  - type: textarea
+    id: is
+    attributes:
+      label: What HTPD writes
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: should
+    attributes:
+      label: What the page shows
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      placeholder: htpd convert manual.pdf --md
+  - type: input
+    id: version
+    attributes:
+      label: Version and system
+      description: The output of `htpd --version`, and your system.
+      placeholder: htpd 0.1.2, Ubuntu 24.04
+    validations:
+      required: true
