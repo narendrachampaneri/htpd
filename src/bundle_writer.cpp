@@ -58,7 +58,6 @@ std::string snippet(const Section& s) {
     return flat + " ...";
 }
 
-std::string code_span(std::string_view text);
 // "[5, 6]": 0-based pages, written from 1.
 std::string page_list(const std::vector<int>& pages) {
     std::string out = "[";
@@ -84,76 +83,7 @@ std::string contents_hint(const Section& s) {
         flat.resize(cut);
         flat += " ...";
     }
-    return std::format(" - starts: {}", code_span(flat));
-}
-
-constexpr bool is_ascii_letter(char c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-}
-
-// True when a paragraph that starts like `text` would be read as another
-// kind of Markdown block: a heading, a quotation, a code fence, a rule, an
-// HTML block (a comment could pass for a page marker) or a link definition.
-// List items are not in this list: "- item" is a list item in the PDF too.
-// A backslash at the start counts as well, so that the rule for readers is
-// simple: a backslash at the start of a paragraph is never part of the text.
-bool starts_markdown_block(std::string_view text) {
-    if (text.empty()) return false;
-    const char first = text.front();
-    if (first == '#' || first == '>' || first == '\\') return true;
-    if (text.starts_with("```") || text.starts_with("~~~")) return true;
-    if (first == '<' && text.size() > 1) {
-        const char next = text[1];
-        return is_ascii_letter(next) || next == '/' || next == '!' || next == '?';
-    }
-    if (first == '[') {
-        const std::size_t close = text.find(']');
-        return close != std::string_view::npos && close + 1 < text.size() && text[close + 1] == ':';
-    }
-    if (first == '-' || first == '*' || first == '_') {
-        // A rule: three or more of one character and nothing else but spaces.
-        std::size_t marks = 0;
-        for (const char c : text) {
-            if (c == first) ++marks;
-            else if (c != ' ') return false;
-        }
-        return marks >= 3;
-    }
-    return false;
-}
-
-// Body text must stay body text: a backslash in front of the first character
-// keeps a Markdown reader from taking the paragraph for structure. Nothing
-// else is escaped, so the text reads as it stands in the PDF.
-std::string md_paragraph(std::string_view text) {
-    std::string out;
-    out.reserve(text.size() + 1);
-    if (starts_markdown_block(text)) out.push_back('\\');
-    out += text;
-    return out;
-}
-
-std::size_t longest_backtick_run(std::string_view text) {
-    std::size_t longest = 0, run = 0;
-    for (const char c : text) {
-        run = c == '`' ? run + 1 : 0;
-        longest = std::max(longest, run);
-    }
-    return longest;
-}
-
-// The fence of a block of literal text: at least three backticks, and more
-// than the text has in a row anywhere, so the text cannot end its own block.
-std::string fence_for(std::string_view text) {
-    return std::string(std::max<std::size_t>(3, longest_backtick_run(text) + 1), '`');
-}
-
-// `text` as inline code; also right when the text has backticks in it.
-std::string code_span(std::string_view text) {
-    const std::size_t run = longest_backtick_run(text);
-    if (run == 0) return std::format("`{}`", text);
-    const std::string ticks(run + 1, '`');
-    return std::format("{} {} {}", ticks, text, ticks);
+    return std::format(" - starts: {}", text::md_code_span(flat));
 }
 
 std::string link(std::string_view title, std::string_view target) {
@@ -278,7 +208,7 @@ std::string text_markdown(const Section& s, const BundleInfo& info, bool single)
             md += figure_markdown(info, p.text, single);
         } else if (p.kind == ParagraphKind::Rows || p.kind == ParagraphKind::Code) {
             // Table rows are marked "text"; a code listing has no mark.
-            const std::string fence = fence_for(p.text);
+            const std::string fence = text::md_fence(p.text);
             const std::string_view mark = p.kind == ParagraphKind::Rows ? "text" : "";
             // A table over a page break: the mark of the new page is a line of its own between two rows.
             std::string body;
@@ -299,12 +229,12 @@ std::string text_markdown(const Section& s, const BundleInfo& info, bool single)
                 if (at <= from || at >= p.text.size()) continue;
                 std::string_view before = std::string_view(p.text).substr(from, at - from);
                 while (!before.empty() && before.back() == ' ') before.remove_suffix(1);   // the space that joined the lines
-                md += md_paragraph(before) + "\n\n";
+                md += text::md_paragraph(before) + "\n\n";
                 md += std::format("<!-- page {} -->\n\n", page + 1);
                 current_page = page;
                 from = at;
             }
-            md += md_paragraph(std::string_view(p.text).substr(from)) + "\n\n";
+            md += text::md_paragraph(std::string_view(p.text).substr(from)) + "\n\n";
         }
     }
     return md;
@@ -375,7 +305,7 @@ std::string section_markdown(const std::vector<Section>& sections, const Section
         md += " > " + link(sections[*it].title, file_name_only(sections[*it]));
     }
     md += std::format(" > **{}**\n\n", text::md_link_text(s.title));
-    md += std::format("Source: {}, {}.[^{}]\n\n", code_span(info.source_file), pages, kSourceId);
+    md += std::format("Source: {}, {}.[^{}]\n\n", text::md_code_span(info.source_file), pages, kSourceId);
 
     md += "# Text\n\n";
     md += text_markdown(s, info, false);
@@ -384,7 +314,7 @@ std::string section_markdown(const std::vector<Section>& sections, const Section
         md += "# Links\n\n";
         for (const SectionLink& l : s.links) {
             const Section& t = sections[l.target];
-            md += std::format("* {} \u2192 {} - page {}\n", l.text.empty() ? std::string("-") : code_span(l.text),
+            md += std::format("* {} \u2192 {} - page {}\n", l.text.empty() ? std::string("-") : text::md_code_span(l.text),
                               link(t.title, file_name_only(t)), l.page + 1);
         }
         md += '\n';
@@ -414,7 +344,7 @@ std::string section_markdown(const std::vector<Section>& sections, const Section
 
 std::string conversion_notes(const BundleInfo& info) {
     std::string md = "# Conversion notes\n\n";
-    md += std::format("* Source file: {} ({} bytes, SHA-256 `{}`).[^{}]\n", code_span(info.source_file),
+    md += std::format("* Source file: {} ({} bytes, SHA-256 `{}`).[^{}]\n", text::md_code_span(info.source_file),
                       info.source_bytes, info.source_sha256, kSourceId);
     switch (info.heading_source) {
         case HeadingSource::Bookmark:
@@ -539,9 +469,9 @@ std::string conversion_notes(const BundleInfo& info) {
             const char* kind = p.top ? "header" : "footer";
             if (p.variants > 1) {
                 md += std::format("  * {}, {} pages, {} different texts, for example: {}\n", kind,
-                                  p.pages, p.variants, code_span(p.sample));
+                                  p.pages, p.variants, text::md_code_span(p.sample));
             } else {
-                md += std::format("  * {}, {} pages: {}\n", kind, p.pages, code_span(p.sample));
+                md += std::format("  * {}, {} pages: {}\n", kind, p.pages, text::md_code_span(p.sample));
             }
         }
     }
@@ -561,7 +491,7 @@ std::string conversion_notes(const BundleInfo& info) {
             const auto code = [](char32_t c) {
                 std::string utf8;
                 text::append_utf8(utf8, c);
-                return code_span(utf8);
+                return text::md_code_span(utf8);
             };
             std::string& list = change.first == 0 ? without : wrong;
             if (!list.empty()) list += ", ";
@@ -762,7 +692,7 @@ std::string reading_rules(const BundleInfo& info, std::string_view doc_title) {
         "10. After the text of a section, a line `<!-- htpd links -->` may list the links of that text: "
         "the words of the link and the section `[S<n>]` it leads to. Follow a link when the answer needs "
         "that place too.\n{}\n",
-        doc_title, info.meta.page_count, info.meta.page_count == 1 ? "" : "s", code_span(info.source_file),
+        doc_title, info.meta.page_count, info.meta.page_count == 1 ? "" : "s", text::md_code_span(info.source_file),
         std::string(info.ocr.pages.empty()
                         ? ""
                         : "11. Some text was read from pictures by OCR: the line `<!-- htpd section ... -->` of "
@@ -838,7 +768,7 @@ std::string single_file_markdown(const std::vector<Section>& sections, const Bun
             for (const SectionLink& l : s.links) {
                 const Section& t = sections[l.target];
                 md += std::format("* {} \u2192 [S{}] {} - page {}\n",
-                                  l.text.empty() ? std::string("-") : code_span(l.text), t.order + 1, t.title,
+                                  l.text.empty() ? std::string("-") : text::md_code_span(l.text), t.order + 1, t.title,
                                   l.page + 1);
             }
             md += '\n';
@@ -865,6 +795,25 @@ std::string single_file_markdown(const std::vector<Section>& sections, const Bun
 
 }  // namespace
 
+Result<void> write_whole_file(const fs::path& file, std::string_view content) {
+    std::error_code ec;
+    if (file.has_parent_path()) {
+        fs::create_directories(file.parent_path(), ec);
+        if (ec) return fail(std::format("cannot create the folder '{}': {}", file.parent_path().string(), ec.message()));
+    }
+    const fs::path tmp = file.string() + ".part";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) return fail(std::format("cannot create '{}'", tmp.string()));
+        out.write(content.data(), static_cast<std::streamsize>(content.size()));
+        out.close();
+        if (!out) return fail(std::format("cannot write '{}' (disk full?)", tmp.string()));
+    }
+    fs::rename(tmp, file, ec);
+    if (ec) return fail(std::format("cannot write '{}': {}", file.string(), ec.message()));
+    return {};
+}
+
 Result<WriteReport> write_single_file(const fs::path& file, std::vector<Section>& sections,
                                       const BundleInfo& info, const WriteOptions& options) {
     std::error_code ec;
@@ -884,20 +833,7 @@ Result<WriteReport> write_single_file(const fs::path& file, std::vector<Section>
     }
     name_sections(sections);
     const std::string content = single_file_markdown(sections, info, document_title(info));
-    if (file.has_parent_path()) {
-        fs::create_directories(file.parent_path(), ec);
-        if (ec) return fail(std::format("cannot create the folder '{}': {}", file.parent_path().string(), ec.message()));
-    }
-    const fs::path tmp = file.string() + ".part";
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        if (!out) return fail(std::format("cannot create '{}'", tmp.string()));
-        out.write(content.data(), static_cast<std::streamsize>(content.size()));
-        out.close();
-        if (!out) return fail(std::format("cannot write '{}' (disk full?)", tmp.string()));
-    }
-    fs::rename(tmp, file, ec);
-    if (ec) return fail(std::format("cannot write '{}': {}", file.string(), ec.message()));
+    if (auto written = write_whole_file(file, content); !written) return std::unexpected(written.error());
     return WriteReport{1, content.size()};
 }
 
@@ -945,7 +881,7 @@ Result<WriteReport> write_bundle(const fs::path& out_dir, std::vector<Section>& 
     const std::string log = std::format(
         "# Update Log\n\n## {}\n* **Creation**: Converted {} ({} page{}) into {} section{} with "
         "htpd {}.\n",
-        info.generated_at.substr(0, 10), code_span(info.source_file), info.meta.page_count,
+        info.generated_at.substr(0, 10), text::md_code_span(info.source_file), info.meta.page_count,
         info.meta.page_count == 1 ? "" : "s", sections.size(), sections.size() == 1 ? "" : "s",
         kVersion);
 

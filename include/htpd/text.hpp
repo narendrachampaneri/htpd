@@ -43,6 +43,18 @@ std::string yaml_quote(std::string_view s);
 // Escape the characters that would break "[text](url)".
 std::string md_link_text(std::string_view s);
 
+// Body text must stay body text: a backslash in front of the first character
+// keeps a Markdown reader from taking the paragraph for structure. Nothing
+// else is escaped, so the text reads as it stands in the PDF.
+std::string md_paragraph(std::string_view s);
+
+// The fence of a block of literal text: at least three backticks, and more
+// than the text has in a row anywhere, so the text cannot end its own block.
+std::string md_fence(std::string_view s);
+
+// `s` as inline code; also right when the text has backticks in it.
+std::string md_code_span(std::string_view s);
+
 // Letters and signs of the Indian scripts; not the danda (। ॥), which ends a sentence.
 constexpr bool is_indic(char32_t c) { return c >= 0x0900 && c <= 0x0DFF && c != 0x0964 && c != 0x0965; }
 

@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "htpd/figures.hpp"
@@ -92,6 +93,10 @@ Result<WriteReport> write_bundle(const std::filesystem::path& out_dir,
 Result<WriteReport> write_single_file(const std::filesystem::path& file,
                                       std::vector<Section>& sections, const BundleInfo& info,
                                       const WriteOptions& options = {});
+
+// Writes `content` to `file` in one step: first beside it, then with its name, so that nobody ever finds half a
+// file. Makes the folder when it is missing.
+Result<void> write_whole_file(const std::filesystem::path& file, std::string_view content);
 
 // The title shown for the document: PDF title, or the file name without ".pdf".
 std::string document_title(const BundleInfo& info);

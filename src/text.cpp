@@ -1,5 +1,6 @@
 #include "htpd/text.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <format>
 
@@ -211,6 +212,69 @@ std::string md_link_text(std::string_view s) {
         out.push_back(c == '\n' ? ' ' : c);
     }
     return out;
+}
+
+namespace {
+
+// True when a paragraph that starts like `text` would be read as another
+// kind of Markdown block: a heading, a quotation, a code fence, a rule, an
+// HTML block (a comment could pass for a page marker) or a link definition.
+// List items are not in this list: "- item" is a list item in the PDF too.
+// A backslash at the start counts as well, so that the rule for readers is
+// simple: a backslash at the start of a paragraph is never part of the text.
+bool starts_markdown_block(std::string_view text) {
+    if (text.empty()) return false;
+    const char first = text.front();
+    if (first == '#' || first == '>' || first == '\\') return true;
+    if (text.starts_with("```") || text.starts_with("~~~")) return true;
+    if (first == '<' && text.size() > 1) {
+        const char next = text[1];
+        return is_ascii_alpha(next) || next == '/' || next == '!' || next == '?';
+    }
+    if (first == '[') {
+        const std::size_t close = text.find(']');
+        return close != std::string_view::npos && close + 1 < text.size() && text[close + 1] == ':';
+    }
+    if (first == '-' || first == '*' || first == '_') {
+        // A rule: three or more of one character and nothing else but spaces.
+        std::size_t marks = 0;
+        for (const char c : text) {
+            if (c == first) ++marks;
+            else if (c != ' ') return false;
+        }
+        return marks >= 3;
+    }
+    return false;
+}
+
+std::size_t longest_backtick_run(std::string_view text) {
+    std::size_t longest = 0, run = 0;
+    for (const char c : text) {
+        run = c == '`' ? run + 1 : 0;
+        longest = std::max(longest, run);
+    }
+    return longest;
+}
+
+}  // namespace
+
+std::string md_paragraph(std::string_view s) {
+    std::string out;
+    out.reserve(s.size() + 1);
+    if (starts_markdown_block(s)) out.push_back('\\');
+    out += s;
+    return out;
+}
+
+std::string md_fence(std::string_view s) {
+    return std::string(std::max<std::size_t>(3, longest_backtick_run(s) + 1), '`');
+}
+
+std::string md_code_span(std::string_view s) {
+    const std::size_t run = longest_backtick_run(s);
+    if (run == 0) return std::format("`{}`", s);
+    const std::string ticks(run + 1, '`');
+    return std::format("{} {} {}", ticks, s, ticks);
 }
 
 bool is_all_digits(std::string_view s) {
