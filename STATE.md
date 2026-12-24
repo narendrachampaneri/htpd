@@ -64,8 +64,8 @@ Time: the public bench as before (-0.2 %). A short article takes 0.09 s of the p
 article took 63 s and takes 8 s.
 
 Checks of the last state (2026-12-24): 245 tests of the converter in both builds, 190 of the reader, its evaluation and
-the training, 84 of the bench, no warning, 27 difficult PDFs without a crash. The day before, on the state without the three
-fixes: the memory checker on all tests, 54 real PDFs and 1,370 damaged ones; 546 PDFs converted, 427 of them scored.
+the training, 84 of the bench, no warning, 27 difficult PDFs without a crash, the memory checker on all tests and 97 PDFs without
+a report. The day before, on the state without the three fixes: the memory checker on 54 real PDFs and 1,370 damaged ones; 546 PDFs converted, 427 of them scored.
 
 ## Test with Claude itself
 
