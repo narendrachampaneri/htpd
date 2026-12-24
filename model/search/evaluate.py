@@ -1,0 +1,141 @@
+"""Measures `htpd ask` itself: does the text that it hands out hold the answer?
+
+    python -m model.search.evaluate QUESTIONS.jsonl --docs DIR [--tokens 300 700 1200] [--out report.json]
+
+A line of the questions: `doc`, `q`, `a` (the words of the document that hold the answer), perhaps `a2` (the second half
+of an answer that stands in two places), `answerable`, `style`. An answer counts only when all of its words stand in the
+text word for word, so the numbers are a lower limit: another passage may answer as well.
+
+`--system` names what is measured: `ask` (the program), `reader` (the older reader in Python), `chunks` (the usual way:
+pieces of 500 words and signs, found by their words). Only the Python standard library is needed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import subprocess
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "reader"))
+
+from eval.questions import norm                                      # noqa: E402
+from htpd_reader import open_bundle                                  # noqa: E402
+from htpd_reader.tokens import count_tokens                          # noqa: E402
+
+
+def answers_of(question: dict) -> list[str]:
+    return [norm(question[k]) for k in ("a", "a2") if question.get(k)]
+
+
+def holds(text: str, question: dict) -> bool:
+    text = norm(text)
+    return all(a in text for a in answers_of(question))
+
+
+def ask(file: Path, questions: list[str], tokens: int, program: str, options: list[str]) -> list[dict]:
+    """The answers of the program: for each question the parts of text, and whether it is unsure."""
+    done = subprocess.run([program, "ask", str(file), "--json", "--tokens", str(tokens), *options, "--", *questions],
+                          capture_output=True, text=True, check=True)
+    return [dict(parts=[p["text"] for p in a["passages"]], unsure=a["unsure"]) for a in json.loads(done.stdout)["answers"]]
+
+
+def reader(file: Path, questions: list[str], tokens: int) -> list[dict]:
+    """The reader in Python hands out whole sections, at most `tokens`."""
+    from htpd_reader.ask import Asker
+
+    asker = Asker(open_bundle(str(file)), budget=tokens)
+    found = [asker.ask(q) for q in questions]
+    return [dict(parts=[] if r.not_found else [r.pack.text], unsure=r.not_found) for r in found]
+
+
+def chunks(file: Path, questions: list[str], tokens: int, size: int = 500) -> list[dict]:
+    from .word_search import WordSearch, stems
+
+    pieces: list[str] = []
+    lines: list[str] = []
+    n = 0
+    for section in open_bundle(str(file)).sections:
+        for line in [section.title, *[line for b in section.blocks if b.kind != "figure" for line in b.text.split("\n")]]:
+            k = count_tokens(line)
+            if lines and n + k > size:
+                pieces.append("\n".join(lines))
+                lines, n = [], 0
+            lines.append(line)
+            n += k
+    pieces.append("\n".join(lines))
+    search = WordSearch([stems(p) for p in pieces])
+    out = []
+    for q in questions:
+        got, n = [], 0
+        for i in search.rank(stems(q)):
+            k = count_tokens(pieces[i])
+            if got and n + k > tokens:
+                break
+            got.append(pieces[i])
+            n += k
+        out.append(dict(parts=got, unsure=False))
+    return out
+
+
+def interval(share: float, n: int) -> float:
+    """Half of the range that holds the true share with 95 %, for n questions."""
+    return 1.96 * math.sqrt(share * (1 - share) / n) if n else 0.0
+
+
+def measure(questions: list[dict], docs: Path, tokens: int, answer) -> dict:
+    by_doc: dict[str, list[dict]] = defaultdict(list)
+    for q in questions:
+        by_doc[q["doc"]].append(q)
+    counts: dict[str, list[float]] = defaultdict(list)
+    start = time.time()
+    for doc, asked in by_doc.items():
+        for q, a in zip(asked, answer(docs / f"{doc}.htpd", [q["q"] for q in asked], tokens), strict=True):
+            if not q["answerable"]:
+                counts["unsure, rightly"].append(a["unsure"])
+                continue
+            text = "\n".join(a["parts"])
+            counts["answer in the text"].append(holds(text, q))
+            counts[f"answer in the text, {q.get('style', 'all')}"].append(holds(text, q))
+            counts["answer in the first part"].append(holds("\n".join(a["parts"][:1]), q))
+            counts["unsure, wrongly"].append(a["unsure"])
+            counts["tokens"].append(count_tokens(text))
+    out = {k: sum(v) / len(v) for k, v in sorted(counts.items())}
+    n = len(counts["answer in the text"])
+    return {**out, "plus or minus": interval(out["answer in the text"], n), "questions": n, "without an answer": len(counts["unsure, rightly"]),
+            "documents": len(by_doc), "seconds for a question": (time.time() - start) / len(questions)}
+
+
+def main() -> None:
+    a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    a.add_argument("questions", type=Path)
+    a.add_argument("--docs", type=Path, required=True, help="the documents, DOC.htpd")
+    a.add_argument("--tokens", type=int, nargs="+", default=[700])
+    a.add_argument("--system", nargs="+", default=["ask"], choices=["ask", "reader", "chunks"])
+    a.add_argument("--program", default=str(ROOT / "build" / "htpd"))
+    a.add_argument("--model", help="another search network than the one in the program")
+    a.add_argument("--out", type=Path)
+    args = a.parse_args()
+    questions = [json.loads(line) for line in open(args.questions, encoding="utf-8")]
+    options = ["--model", args.model] if args.model else []
+    ways = {"ask": lambda f, q, t: ask(f, q, t, args.program, options), "reader": reader, "chunks": chunks}
+    report = []
+    for name in args.system:
+        for tokens in args.tokens:
+            result = dict(system=name, limit=tokens, **measure(questions, args.docs, tokens, ways[name]))
+            report.append(result)
+            print(f"{name:7} {tokens:5} tokens: answer in the text {result['answer in the text']:.3f} (+-{result['plus or minus']:.3f}), "
+                  f"in the first part {result['answer in the first part']:.3f}, {result['tokens']:.0f} tokens, "
+                  f"unsure wrongly {result['unsure, wrongly']:.3f}, rightly {result.get('unsure, rightly', 0):.3f}, "
+                  f"{result['seconds for a question']:.2f} s", flush=True)
+    if args.out:
+        args.out.write_text(json.dumps(report, indent=1) + "\n")
+
+
+if __name__ == "__main__":
+    main()
