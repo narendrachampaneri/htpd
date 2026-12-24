@@ -1,0 +1,5 @@
+avrdude noble avrdude-doc doc/avrdude/avrdude\.pdf
+trousers noble libtspi-dev LTC-TSS_LLD_08_r2\.pdf
+bash noble bash-doc doc/bash/bashref\.pdf
+invesalius questing invesalius share/invesalius/docs/user_guide_en\.pdf
+gretl noble gretl-doc gretl-guide.*\.pdf

@@ -1,0 +1,1 @@
+c-bbb-srm,c-devicetree,c-neorv32,c-openrisc,c-pulpino,c-pulpissimo,c-riscv-isa,c-riscv-plic,c-riscv-psabi,c-riscv-sbi,c-wishbone,c-zipcpu

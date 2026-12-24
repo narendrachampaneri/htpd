@@ -14,6 +14,8 @@ Written on 2026-12-24. Every number here was measured. The commits of the branch
 | 4. The reader wins back its lost points, better questions | done | `claude/step-4-reader` |
 | 5. Three fixes: broken words, size of turned pages, one question | done | `claude/step-5-three-fixes` |
 | **Everything together, with the final numbers** | done | `claude/intelligent-euler-v8ycip` |
+| 6. A small Markdown file for any AI (`convert --md`) | done | `claude/step-6-markdown` |
+| 7. `htpd ask`: a PDF and a question in, the right lines out; the search model | in work, see `search-model/` | `claude/step-7-ask` |
 
 `main` (f2f3fd7) was not touched. Pull request 1 brings the last branch to `main`; its four automatic tests are green,
 and the owner merges it. Take the last branch: only there the reader was trained on the files with the new tables, and only there are the final documents.
