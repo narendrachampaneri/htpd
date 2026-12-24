@@ -562,7 +562,7 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
                                        (options.table_pages == TablePages::Auto && options.markdown);
     section_options.fonts = std::move(a.fonts);
     std::vector<Section> sections = build_sections(a.lines, a.headings.headings, section_options);
-    attach_links(sections, a.lines, a.page_links, a.page_transforms);
+    if (!options.markdown) attach_links(sections, a.lines, a.page_links, a.page_transforms);   // that form has no links
 
     BundleInfo info;
     info.meta = a.meta;

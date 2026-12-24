@@ -4308,6 +4308,10 @@ TEST(contents_entries_that_stand_nowhere_else_stay) {
     const std::string md = md_body(s);
     CHECK(md.starts_with("[p 2]\n# Contents\nContents of this manual\n\n[Contents of the document on page 2 left out: the same titles are the "
                          "headings below; its other entries:]\n\nPreface v 1.2. Limits 2\n\n2.3. Test | 7\n-|-\nIndex | 9\n\n[p 3]\n# Preface"));
+    // What is left between two entries that are gone: words stay, without their dots; a section number alone says nothing.
+    CHECK(contents_page({md_text(1, "9.9 Introduction" + kDots + "1 1.1. Scope" + kDots + "1 1.2. Limits" + kDots + "2. Pump Control (PC)" + kDots +
+                                    "3 2.1. Start" + kDots + "4 2.2. Stop" + kDots + "6")})
+              .ends_with("; its other entries:]\n\n1.2. Limits\n\n"));
 }
 
 TEST(contents_lists_of_figures_and_tables_are_left_out_too) {

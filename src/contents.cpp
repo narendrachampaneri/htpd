@@ -162,8 +162,8 @@ struct Leader {
 
 bool has_letter(std::string_view s) { return text::letter_count(s) > 0; }
 
-// The runs of dots with a title in front and a page number behind.
-std::vector<Leader> leaders_in(std::string_view s) {
+// The runs of dots with a title in front and a page number behind; with `all`, every run of dots.
+std::vector<Leader> leaders_in(std::string_view s, bool all = false) {
     std::vector<Leader> out;
     std::size_t entry = 0;   // where the entry begins
     for (std::size_t i = 0; i < s.size();) {
@@ -191,18 +191,18 @@ std::vector<Leader> leaders_in(std::string_view s) {
         while (from < s.size() && (s[from] == ' ' || s[from] == '|')) ++from;
         std::size_t to = from;
         while (to < s.size() && s[to] != ' ' && s[to] != '|' && s[to] != '\n') ++to;
-        if (!page_number(s.substr(from, to - from))) continue;
-        if (has_letter(s.substr(entry, begin - entry))) out.push_back({begin, end, to});
-        entry = to;
+        const bool leads = page_number(s.substr(from, to - from)).has_value();
+        if (all || (leads && has_letter(s.substr(entry, begin - entry)))) out.push_back({begin, end, to});
+        if (leads) entry = to;
     }
     return out;
 }
 
 // The same text with one space for each of these runs.
-std::string without_leaders(std::string_view s) {
+std::string without_leaders(std::string_view s, bool all = false) {
     std::string out;
     std::size_t from = 0;
-    for (const Leader& l : leaders_in(s)) {
+    for (const Leader& l : leaders_in(s, all)) {
         out += s.substr(from, l.begin - from);
         out += ' ';
         from = l.end;
@@ -237,8 +237,19 @@ struct Letters {
     std::vector<std::size_t> begin, end;
 
     explicit Letters(std::string_view s) {
+        text.reserve(s.size());
+        begin.reserve(s.size());
+        end.reserve(s.size());
         for (std::size_t i = 0; i < s.size();) {
             const std::size_t from = i;
+            if (static_cast<unsigned char>(s[i]) < 0x80) {   // almost every character: the same as below, faster
+                const char c = s[i++];
+                if (!is_digit(c) && !is_ascii_letter(c)) continue;
+                text.push_back(c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c);
+                begin.push_back(from);
+                end.push_back(i);
+                continue;
+            }
             text::decode_utf8(s, i);
             const std::string one = text::skeleton(s.substr(from, i - from));
             text += one;
@@ -412,11 +423,13 @@ std::string note(const Run& r) {
                        r.rest ? "; its other entries:" : ".");
 }
 
-// What stays of a text: everything but its sure entries.
+// What stays of a text: everything but its sure entries. Numbers alone between two of them - the section number of a
+// title that the text shows without it, a page number that stands apart - say nothing without the entry.
 std::string rest_of(const Unit& unit, std::string_view s) {
     std::string out;
     const auto keep = [&](std::string_view piece) {
-        std::string kept = without_leaders(piece);
+        if (!has_letter(piece)) return;
+        std::string kept = without_leaders(piece, true);
         std::ranges::replace(kept, '|', ' ');
         kept = text::collapse_spaces(kept);
         if (!kept.empty() && !out.empty()) out += ' ';
@@ -429,7 +442,7 @@ std::string rest_of(const Unit& unit, std::string_view s) {
         from = e.end;
     }
     keep(s.substr(from));
-    return has_letter(out) ? out : std::string{};   // numbers alone: page numbers of entries that are left out
+    return out;
 }
 
 }  // namespace
