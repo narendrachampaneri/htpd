@@ -165,10 +165,17 @@ std::vector<Row> rows_of(const Paragraph& p) {
 // True when a line that starts with this cell would start another block of Markdown and end the table: a heading,
 // a quotation, a list item, a listing, a rule, HTML.
 bool breaks_table(std::string_view cell) {
+    if (cell.empty()) return false;
     if (text::md_paragraph(cell).size() != cell.size()) return true;
-    if (item_number(std::string(cell) + " ") > 0) return true;
-    const char first = cell.empty() ? '\0' : cell.front();
-    return (first == '-' || first == '+' || first == '*') && cell.size() == 1;
+    std::size_t sign = 0;   // the bytes of a list sign: "-", "+", "*", "12.", "3)"
+    if (cell.front() == '-' || cell.front() == '+' || cell.front() == '*') {
+        sign = 1;
+    } else {
+        while (sign < cell.size() && sign < 9 && is_digit(cell[sign])) ++sign;
+        if (sign == 0 || sign == cell.size() || (cell[sign] != '.' && cell[sign] != ')')) return false;
+        ++sign;
+    }
+    return sign == cell.size() || cell[sign] == ' ';
 }
 
 // A cell of a Markdown table: a bar inside it gets a backslash, and so does every backslash right before the bar.

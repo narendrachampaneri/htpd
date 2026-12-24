@@ -4072,9 +4072,9 @@ TEST(markdown_tables_are_tables_with_the_fewest_signs) {
     CHECK_EQ(md_block(md_rows(0, "Region [=] | Area [=] | Sales [>>] |  | \n |  | Q1 | Q2 | Q3")),
              std::string("Region [=] | Area [=] | Sales [>>] | | |\n-|-|-|-|-\n| | | Q1 | Q2 | Q3\n"));
     // A row that starts like a heading, a list, a quotation, a listing or a rule is still a row.
-    CHECK_EQ(md_block(md_rows(0, "# | Name\n- | none\n1. | one\n2) | two\n+ | plus\n* | note\n> 5 | x\n``` | y\n<b> | z\n--- | \n-5 | a\n10 | b\n**p | c")),
-             std::string("| # | Name\n-|-\n| - | none\n| 1. | one\n| 2) | two\n| + | plus\n| * | note\n| > 5 | x\n| ``` | y\n| <b> | z\n"
-                         "| ---\n-5 | a\n10 | b\n**p | c\n"));
+    CHECK_EQ(md_block(md_rows(0, "# | Name\n- | none\n1. | one\n2) two | \n+ | plus\n* see 3 | note\n2020. May | y\n> 5 | x\n``` | y\n<b> | z\n--- | \n-5 | a\n1.5 | b\n**p | c")),
+             std::string("| # | Name\n-|-\n| - | none\n| 1. | one\n| 2) two\n| + | plus\n| * see 3 | note\n| 2020. May | y\n| > 5 | x\n| ``` | y\n"
+                         "| <b> | z\n| ---\n-5 | a\n1.5 | b\n**p | c\n"));
     // A bar inside a cell gets a backslash (and so do backslashes right before it).
     CHECK_EQ(md_block(md_rows(0, "Field | Bits\nuimm[5:4|8] | a\\|b")), std::string("Field | Bits\n-|-\nuimm[5:4\\|8] | a\\\\\\|b\n"));
     // A row without any text is nothing.
@@ -4292,6 +4292,10 @@ TEST(contents_a_printed_list_is_left_out_when_its_titles_are_the_headings) {
                             md_text(1, "2.1. Start 4"), md_text(1, "2.2. Stop 6")}), kAllLeftOut);
     CHECK_EQ(contents_page({md_text(1, "1. Introduction ________ 1"), md_text(1, "1.1. Scope......1 2. PUMP CONTROL (PC).....3"),
                             {1, ParagraphKind::Code, "2.1. Start ........ 4\n  2.2. Stop ....... 6\n\n"}}), kAllLeftOut);
+    // A list at the end of the document stands behind its headings.
+    std::vector<Section> behind = manual_with_contents({});
+    behind.push_back(md_section("Contents", 1, 12, {md_text(12, "1. Introduction 1 1.1. Scope 1 2. Pump Control (PC) 3 2.1. Start 4 2.2. Stop 6")}));
+    CHECK(md_body(behind).ends_with("[p 13]\n# Contents\n[Contents of the document on page 13 left out: the same titles are the headings above.]\n"));
     // The rest of the text is as it was.
     const std::vector<Paragraph> list = {md_text(1, "1. Introduction 1 1.1. Scope 1 2. Pump Control (PC) 3 2.1. Start 4 2.2. Stop 6")};
     const std::string with = md_body(manual_with_contents(list)), without = md_body(manual_with_contents({}));
@@ -4309,9 +4313,9 @@ TEST(contents_entries_that_stand_nowhere_else_stay) {
     CHECK(md.starts_with("[p 2]\n# Contents\nContents of this manual\n\n[Contents of the document on page 2 left out: the same titles are the "
                          "headings below; its other entries:]\n\nPreface v 1.2. Limits 2\n\n2.3. Test | 7\n-|-\nIndex | 9\n\n[p 3]\n# Preface"));
     // What is left between two entries that are gone: words stay, without their dots; a section number alone says nothing.
-    CHECK(contents_page({md_text(1, "9.9 Introduction" + kDots + "1 1.1. Scope" + kDots + "1 1.2. Limits" + kDots + "2. Pump Control (PC)" + kDots +
-                                    "3 2.1. Start" + kDots + "4 2.2. Stop" + kDots + "6")})
-              .ends_with("; its other entries:]\n\n1.2. Limits\n\n"));
+    CHECK(contents_page({md_text(1, "9.9 Introduction" + kDots + "1 1.1. Scope" + kDots + "1 1.2. Limits" + kDots + "1.3. Sizes" + kDots +
+                                    "2. Pump Control (PC)" + kDots + "3 2.1. Start" + kDots + "4 2.2. Stop" + kDots + "6")})
+              .ends_with("; its other entries:]\n\n1.2. Limits 1.3. Sizes\n\n"));
 }
 
 TEST(contents_lists_of_figures_and_tables_are_left_out_too) {
@@ -4322,6 +4326,10 @@ TEST(contents_lists_of_figures_and_tables_are_left_out_too) {
     // The caption may go on in the text; a caption that the text does not have stays in the list.
     CHECK(md.starts_with("[p 2]\n# Contents\n[Contents of the document on pages 2-3 left out: the same titles are the headings and captions "
                          "below; its other entries:]\n\n[p 3] Table 3. Sizes 4\n\n# Preface"));
+    // "Table 4 Sizes" is not "Table 4 Size of the pump", although page 4 of the manual has a "Table".
+    s[1].paragraphs = {md_text(2, "Table 4 Sizes" + kDots + "4")};
+    s[5].paragraphs.push_back(md_text(7, "Table 4 Size of the pump"));
+    CHECK(md_body(s).contains("\nTable 4 Sizes 4\n") || md_body(s).contains("\nTable 4 Sizes" + kDots + "4\n"));
     // A list of tables alone, whose entries do not say the word "Table".
     s = manual_with_contents({});
     s[5].paragraphs = {md_text(7, "Table 2.1. Levels"), md_text(7, "Table 2.2. Colours of the pump"), md_text(8, "Table 2.3. Sizes"),
@@ -4336,7 +4344,8 @@ TEST(contents_a_table_of_names_and_numbers_is_no_list_of_contents) {
     const std::string offsets = "Register | Offset\nScope | 0\nStart | 4\nStop | 8\nTools | 12\nIntroduction | 16\nPump Control (PC) | 20";
     CHECK(contents_page({md_rows(1, offsets)}).contains("Register | Offset\n-|-\nScope | 0\nStart | 4\nStop | 8\nTools | 12\n"));
     // Too few entries to be certain of.
-    CHECK(contents_page({md_text(1, "1. Introduction 1"), md_text(1, "2.1. Start 4")}).contains("1. Introduction 1\n\n2.1. Start 4\n"));
+    CHECK(contents_page({md_text(1, "1. Introduction 1"), md_text(1, "1.1. Scope 1"), md_text(1, "2.1. Start 4"), md_text(1, "2.2. Stop 6")})
+              .contains("1. Introduction 1\n\n1.1. Scope 1\n\n2.1. Start 4\n\n2.2. Stop 6\n"));
     // Less than half of the list stands in the text: the list says more than the headings, so all of it stays - without the dots.
     std::string list = "1. Introduction" + kDots + "1 1.1. Scope" + kDots + "1 2. Pump Control (PC)" + kDots + "3 2.1. Start" + kDots + "4 2.2. Stop" + kDots + "6";
     std::string kept = "1. Introduction 1 1.1. Scope 1 2. Pump Control (PC) 3 2.1. Start 4 2.2. Stop 6";
@@ -4352,7 +4361,7 @@ TEST(contents_dots_are_one_space_in_a_list_and_stay_everywhere_else) {
     CHECK_EQ(md_block(md_rows(0, "lv.add.b.......187\nlv.add.h.......188\nlv.and . . . . . | 190")),
              std::string("```\nlv.add.b 187\nlv.add.h 188\nlv.and | 190\n```\n"));
     // Ranges of bits, sums that go on, a line to fill in, two dots of a range: nothing of this is a list.
-    for (const char* text : {"31 . . . . . . 26 25 . . . . . . 21 20 . . . . . . 0", "x = 1, 2, 3, ........", "Name ........ Date ........ 2 copies",
+    for (const char* text : {"31 . . . . 26 25 . . . . 21 20 . . . . 16 15 . . . . 11 10 . . . . 0", "x = 1, 2, 3, ........", "Name ........ Date ........ 2 copies",
                              "0..15 and 0...15 and wait ..... then 3"}) {
         CHECK_EQ(md_block(md_text(0, text)), std::string(text) + "\n");
     }
