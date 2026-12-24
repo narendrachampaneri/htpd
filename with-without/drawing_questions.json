@@ -1,0 +1,26 @@
+[
+ [
+  "According to the diagram, which conditions lead from the state Halted to the state Resuming?",
+  "resumereq=>1, resume group, OR external trigger"
+ ],
+ [
+  "In the diagram, which values of abstractcs.cmderr and abstractcs.busy stand in the state Error Busy?",
+  "cmderr = 1, busy = 1"
+ ],
+ [
+  "In the diagram, what leads from the state Error Wait back to the state Abstract Command Idle?",
+  "cmderr => 0"
+ ],
+ [
+  "In the diagram, to which state does Hart Reset go when resethaltreq=1, and to which when resethaltreq=0?",
+  "1: Halted; 0: Normal Execution"
+ ],
+ [
+  "Which colour does the legend of the diagram give to Abstract Command Error, and which to Reset?",
+  "red (dark red); yellow/orange-yellow"
+ ],
+ [
+  "In the diagram, which state is drawn directly after Debug Module Reset?",
+  "Abstract Command Idle"
+ ]
+]

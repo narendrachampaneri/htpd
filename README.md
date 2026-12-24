@@ -24,6 +24,7 @@ It is a **copy for safety**: with it the work can go on from another computer.
 | `patches/` | changes of the converter that were only tried, see below |
 | `ext/` | the header `signs.hpp` with a longer list of signs, for a trial |
 | `ev/` | trials with the reader (questions and answers) |
+| `with-without/` | the test of Claude with and without HTPD: scripts, results, limits |
 
 **Not in it, on purpose:** the articles, PDFs, fonts, converted files, pictures and big training data (more than 3 GB).
 This repository is public, and the documents belong to their authors. Everything can be made again, see "Set up the

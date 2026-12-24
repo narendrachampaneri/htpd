@@ -15,8 +15,8 @@ Written on 2026-12-24. Every number here was measured. The commits of the branch
 | 5. Three fixes: broken words, size of turned pages, one question | done | `claude/step-5-three-fixes` |
 | **Everything together, with the final numbers** | done | `claude/intelligent-euler-v8ycip` |
 
-`main` (f2f3fd7) was not touched, and there is no pull request. The owner decides what goes to `main`. Take the last
-branch: only there the reader was trained on the files with the new tables, and only there are the final documents.
+`main` (f2f3fd7) was not touched. Pull request 1 brings the last branch to `main`; its four automatic tests are green,
+and the owner merges it. Take the last branch: only there the reader was trained on the files with the new tables, and only there are the final documents.
 
 ## The numbers
 
@@ -72,9 +72,16 @@ a report. The day before, on the state without the three fixes: the memory check
 The prompt for new sessions is `scripts/claude-test-prompt.txt`, the first results are in `results/claude-pdf-or-htpd.md`: HTPD
 costs fewer tokens for exact questions about a long manual, and more when a short document is read completely.
 
+The full test, with and without HTPD, is in `with-without/` (2026-12-24): a strong model is right on every question both
+ways, and HTPD is not faster. Only the search pays off: a question costs 13 times less when Claude gets the picked parts
+and not the text of the whole PDF. The whole `.htpd` file in a chat costs 4.8 times more than the text of the PDF.
+
 ## Questions for the owner
 
-None is open. The owner agreed to three points on 2026-12-24, and all are done (`claude/step-5-three-fixes`):
+* The owner's own PDF is needed as a file for the second half of the test (`with-without/README.md`).
+* Which of the four proposed changes there shall be made?
+
+The owner agreed to three points on 2026-12-24, and all are done (`claude/step-5-three-fixes`):
 
 1. **Size of turned pages.** The old test expects 612 x 792 now, and `read_page` no longer swaps the two numbers. A figure at
    the right side of a page that is stored turned was cut before (`scripts/turned_figure.py` makes such a page).
