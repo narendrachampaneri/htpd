@@ -16,6 +16,7 @@
 #include "htpd/figures.hpp"
 #include "htpd/layout.hpp"
 #include "htpd/links.hpp"
+#include "htpd/markdown_writer.hpp"
 #include "htpd/order.hpp"
 #include "htpd/pdf_reader.hpp"
 #include "htpd/png.hpp"
@@ -542,6 +543,7 @@ Result<Analysis> analyse_with_gate(const std::filesystem::path& input, const Ana
 Result<ConvertReport> convert(const ConvertOptions& options) {
     const auto started = std::chrono::steady_clock::now();
     if (options.input.empty()) return fail("no input file given");
+    if (options.single_file && options.markdown) return fail("a single file is either an HTPD file or a Markdown file, not both");
 
     auto digest = sha256_file(options.input);
     if (!digest) return std::unexpected(digest.error());
@@ -556,7 +558,8 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     SectionOptions section_options;
     section_options.dehyphenate = options.dehyphenate;
     section_options.words = &a.words;
-    section_options.join_table_pages = options.table_pages == TablePages::Join;
+    section_options.join_table_pages = options.table_pages == TablePages::Join ||
+                                       (options.table_pages == TablePages::Auto && options.markdown);
     section_options.fonts = std::move(a.fonts);
     std::vector<Section> sections = build_sections(a.lines, a.headings.headings, section_options);
     attach_links(sections, a.lines, a.page_links, a.page_transforms);
@@ -605,12 +608,13 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     for (const Section& s : sections) info.links += s.links.size();
 
     std::filesystem::path out_dir = options.output_dir;
-    if (out_dir.empty()) out_dir = options.input.stem().string() + ".htpd";
+    if (out_dir.empty()) out_dir = options.input.stem().string() + (options.markdown ? ".md" : ".htpd");
 
     WriteOptions write_options;
     write_options.force = options.force;
-    auto written = options.single_file ? write_single_file(out_dir, sections, info, write_options)
-                                       : write_bundle(out_dir, sections, info, write_options);
+    auto written = options.markdown      ? write_markdown_file(out_dir, sections, info, write_options)
+                   : options.single_file ? write_single_file(out_dir, sections, info, write_options)
+                                         : write_bundle(out_dir, sections, info, write_options);
     if (!written) return std::unexpected(written.error());
 
     ConvertReport report;

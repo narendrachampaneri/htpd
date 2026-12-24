@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <initializer_list>
 #include <optional>
@@ -25,12 +26,14 @@
 
 #include "htpd/bundle_writer.hpp"
 #include "htpd/columns.hpp"
+#include "htpd/contents.hpp"
 #include "htpd/converter.hpp"
 #include "htpd/furniture.hpp"
 #include "htpd/headings.hpp"
 #include "htpd/layout.hpp"
 #include "htpd/figures.hpp"
 #include "htpd/links.hpp"
+#include "htpd/markdown_writer.hpp"
 #include "htpd/ocr.hpp"
 #include "htpd/order.hpp"
 #include "htpd/pdf_reader.hpp"
@@ -3908,6 +3911,449 @@ TEST(bundle_writer_protects_existing_folders) {
     CHECK(fs::exists(other / "notes.txt"));
 }
 
+// ---- the Markdown form --------------------------------------------------------
+
+namespace {
+
+Section md_section(std::string title, int level, int page, std::vector<Paragraph> paragraphs,
+                   HeadingSource source = HeadingSource::Bookmark) {
+    Section s;
+    s.title = std::move(title);
+    s.level = level;
+    s.source = source;
+    s.page_start = s.page_end = s.span_page_end = page;
+    s.paragraphs = std::move(paragraphs);
+    return s;
+}
+
+Paragraph md_text(int page, std::string text) { return {page, ParagraphKind::Text, std::move(text)}; }
+Paragraph md_rows(int page, std::string text) { return {page, ParagraphKind::Rows, std::move(text)}; }
+
+// A document whose pages nobody counted: so none is missed when it has no text.
+BundleInfo md_info() {
+    BundleInfo info = example_info();
+    info.meta.page_count = 0;
+    return info;
+}
+
+// The Markdown file without its first two blocks (the title and the paragraph that says what the file is).
+std::string md_body(std::vector<Section> sections, const BundleInfo& info = md_info(), std::string_view figures = "x_figures") {
+    for (std::size_t i = 0; i < sections.size(); ++i) sections[i].order = i;
+    const std::string md = markdown_text(sections, info, figures);
+    const std::size_t intro = md.find("made by HTPD.");
+    const std::size_t end = md.find("\n\n", intro);
+    return intro == std::string::npos || end == std::string::npos ? md : md.substr(end + 2);
+}
+
+// One paragraph, table or listing on page 1 of a section without a heading.
+std::string md_block(Paragraph p) {
+    std::string body = md_body({md_section("Page 1", 1, 0, {md_text(0, "Before."), std::move(p)}, HeadingSource::None)});
+    const std::string before = "[p 1] Before.\n\n";
+    return body.starts_with(before) ? body.substr(before.size()) : body;
+}
+
+}  // namespace
+
+TEST(markdown_has_the_text_with_its_headings_and_a_mark_where_a_page_starts) {
+    const std::string md = markdown_text(example_sections(), example_info(), "x_figures");
+    CHECK_EQ(md, std::string(
+        "# Example \"Manual\"\n\n"
+        "Text of \"example.pdf\" (4 pages), made by HTPD. [p N] marks the start of page N. Give the page of every fact. "
+        "If the answer is not in this text, say so.\n\n"
+        "[p 1] Cover text\n\n"                       // no heading "Front matter": it is not in the document
+        "[p 2]\n# 1 Intro\nIntro body.\n\n"          // the page starts with the heading: the mark stands before it
+        "## 1.1 Scope\n[p 3] Scope body on the next page.\n\n"
+        "[p 4]\n# 2 Limits [draft]\n\\# not a Markdown heading\n"));
+}
+
+TEST(markdown_writes_the_title_once) {
+    BundleInfo info = md_info();
+    info.meta.title = "The Pump Manual";
+    const auto whole = [&](std::vector<Section> sections) { return markdown_text(sections, info, ""); };
+    // The first heading is the title: its text follows the first paragraph.
+    std::string md = whole({md_section("THE PUMP MANUAL", 1, 0, {md_text(0, "Release 2")}), md_section("1 Safety", 2, 0, {})});
+    CHECK(md.starts_with("# The Pump Manual\n\nText of "));
+    CHECK(md.ends_with("say so.\n\n[p 1] Release 2\n\n## 1 Safety\n"));
+    // Also when a line stands above the title on the first page.
+    md = whole({md_section("Front matter", 1, 0, {md_text(0, "ACME")}, HeadingSource::None),
+                md_section("The Pump Manual", 1, 0, {md_text(0, "Release 2")})});
+    CHECK(md.ends_with("say so.\n\n[p 1] ACME\n\nRelease 2\n"));
+    // Another first heading is written, and so is the title when it comes again later.
+    md = whole({md_section("Preface", 1, 0, {md_text(0, "Hello.")}), md_section("The Pump Manual", 1, 1, {md_text(1, "Text.")})});
+    CHECK(md.ends_with("[p 1]\n# Preface\nHello.\n\n[p 2]\n# The Pump Manual\nText.\n"));
+}
+
+TEST(markdown_headings_are_those_of_the_document) {
+    // At most six signs; no heading for what the converter named itself: pages, parts of long text.
+    CHECK_EQ(md_body({md_section("Deep", 7, 0, {md_text(0, "a")})}), std::string("[p 1]\n###### Deep\na\n"));
+    CHECK_EQ(md_body({md_section("Page 1", 1, 0, {md_text(0, "a")}, HeadingSource::None),
+                      md_section("Page 2", 1, 1, {md_text(1, "b")}, HeadingSource::None)}),
+             std::string("[p 1] a\n\n[p 2] b\n"));
+    std::vector<Section> parts = {md_section("2 Registers", 1, 0, {md_text(0, "a")}),
+                                  md_section("2 Registers - pages 2-3", 2, 1, {md_text(1, "b")}, HeadingSource::Pages),
+                                  md_section("2 Registers - page 4: Timer; Port B", 2, 3, {md_text(3, "c")}, HeadingSource::Pages)};
+    parts[1].parent = parts[2].parent = 0;
+    // The topics that the running header gave a part stand nowhere else: they are its heading.
+    CHECK_EQ(md_body(parts), std::string("[p 1]\n# 2 Registers\na\n\n[p 2] b\n\n[p 4]\n## Timer; Port B\nc\n"));
+    // A chapter whose title is the running header is a chapter.
+    CHECK_EQ(md_body({md_section("Pumps", 1, 0, {md_text(0, "a")}, HeadingSource::RunningTitle)}), std::string("[p 1]\n# Pumps\na\n"));
+}
+
+TEST(markdown_a_heading_that_its_text_repeats_stands_once) {
+    // A title over several lines that the page also has as text: the words stand right above.
+    CHECK_EQ(md_body({md_section("Changes in the burden: a study", 2, 0,
+                                 {md_text(0, "Changes in the bur-den: A study"), md_text(0, "First Author")})}),
+             std::string("[p 1]\n## Changes in the burden: a study\nFirst Author\n"));
+    // Text that only begins with the words of the heading stays whole.
+    CHECK_EQ(md_body({md_section("Methods", 2, 0, {md_text(0, "Methods Data were collected.")})}),
+             std::string("[p 1]\n## Methods\nMethods Data were collected.\n"));
+}
+
+TEST(markdown_marks_the_start_of_every_page_once) {
+    // Text that runs on over a page break stays one paragraph: the new page starts a line in it.
+    Paragraph over = md_text(0, "The fault opens the contactor and the fan runs on.");
+    over.page_starts = {{26, 1}, {38, 2}};
+    CHECK_EQ(md_body({md_section("1 Faults", 1, 0, {over, md_text(2, "Next.")})}),
+             std::string("[p 1]\n# 1 Faults\nThe fault opens the contac\n[p 2] tor and the\n[p 3] fan runs on.\n\nNext.\n"));
+    // Before a listing the mark stands alone; in a list item it follows the sign.
+    CHECK_EQ(md_body({md_section("Page 1", 1, 0, {{0, ParagraphKind::Code, "mov r0, r1\nret"}, md_text(1, "\u2022 one"),
+                                                  md_text(2, "2. two"), md_text(3, "(b) three")}, HeadingSource::None)}),
+             std::string("[p 1]\n```\nmov r0, r1\nret\n```\n\n- [p 2] one\n\n2. [p 3] two\n\n[p 4] (b) three\n"));
+    // Several headings on one page need one mark; a heading at the end of a page belongs to that page.
+    CHECK_EQ(md_body({md_section("3 Use", 1, 4, {}), md_section("3.1 Start", 2, 4, {md_text(4, "a")}),
+                      md_section("3.2 Stop", 2, 4, {md_text(5, "b")})}),
+             std::string("[p 5]\n# 3 Use\n\n## 3.1 Start\na\n\n## 3.2 Stop\n[p 6] b\n"));
+}
+
+TEST(markdown_text_that_looks_like_a_sign_of_the_file_gets_a_backslash) {
+    const std::string own = "[p 12] is what we call it";
+    CHECK_EQ(md_block(md_text(0, own)), "\\" + own + "\n");
+    CHECK_EQ(md_block(md_text(0, "[p 12, OCR] too")), std::string("\\[p 12, OCR] too\n"));
+    CHECK_EQ(md_block(md_text(0, "[p. 12] and [p N] are text")), std::string("[p. 12] and [p N] are text\n"));
+    for (const char* text : {"# five", "> 5 V", "```", "<b> x", "[a]: b", "---", "\\x"}) {
+        CHECK_EQ(md_block(md_text(0, text)), "\\" + std::string(text) + "\n");
+    }
+    // Behind a page mark nothing is taken for structure. Inside the text nothing is escaped, ever.
+    CHECK_EQ(md_body({md_section("Page 1", 1, 0, {md_text(0, "# 5 of a_b_c *x* <T> [y] `z`")}, HeadingSource::None)}),
+             std::string("[p 1] # 5 of a_b_c *x* <T> [y] `z`\n"));
+}
+
+TEST(markdown_lists_have_one_sign_and_their_depth) {
+    const auto list = [](std::vector<std::string> texts) {
+        std::vector<Paragraph> paragraphs = {md_text(0, "Before.")};
+        for (std::string& t : texts) paragraphs.push_back(md_text(0, std::move(t)));
+        return md_body({md_section("Page 1", 1, 0, std::move(paragraphs), HeadingSource::None)}).substr(std::string("[p 1] Before.\n\n").size());
+    };
+    // Every bullet becomes "- "; another bullet right after an item is one level deeper.
+    CHECK_EQ(list({"\u2022 a", "\u25E6 a1", "\u25AA a11", "\u25E6 a2", "\u2022 b", "After."}),
+             std::string("- a\n  - a1\n    - a11\n  - a2\n- b\n\nAfter.\n"));
+    // Text between two items does not change their depth, but a new sign after it starts a new list.
+    CHECK_EQ(list({"\u2022 a", "\u25E6 a1", "More of a1.", "\u25E6 a2", "\u2022 b"}),
+             std::string("- a\n  - a1\n\nMore of a1.\n\n  - a2\n- b\n"));
+    CHECK_EQ(list({"\u2022 a", "Text.", "\u25AA b", "\u25AA c"}), std::string("- a\n\nText.\n\n- b\n- c\n"));
+    // A dash, a middle dot or a square is a bullet only in a list: alone it is text.
+    CHECK_EQ(list({"\u2013 a", "\u2013 b"}), std::string("- a\n- b\n"));
+    CHECK_EQ(list({"\u2014 Bell and Strecker, 1976."}), std::string("\u2014 Bell and Strecker, 1976.\n"));
+    CHECK_EQ(list({"\u00B7 (CW - 1)"}), std::string("\u00B7 (CW - 1)\n"));
+    // An asterisk is the sign of a note as often as a bullet: it stays. So do numbers.
+    CHECK_EQ(list({"* p < 0.05", "- c", "1. one", "2. two", "a) x", "b) y"}),
+             std::string("* p < 0.05\n\n- c\n\n1. one\n2. two\n\na) x\n\nb) y\n"));
+    // An item that begins like a heading or a quotation stays text.
+    CHECK_EQ(list({"\u2022 > 10 V", "\u2022 # 3"}), std::string("- \\> 10 V\n- \\# 3\n"));
+}
+
+TEST(markdown_tables_are_tables_with_the_fewest_signs) {
+    CHECK_EQ(md_block(md_rows(0, "Parameter | Min | Typ | Max | Unit\nSupply | 3.0 | 3.3 | 3.6 | V\nCurrent | 0 |  | 200 | A")),
+             std::string("Parameter | Min | Typ | Max | Unit\n-|-|-|-|-\nSupply | 3.0 | 3.3 | 3.6 | V\nCurrent | 0 | | 200 | A\n"));
+    // An empty first cell needs a bar in front of it. Empty cells at the end of a row are not written (Markdown adds
+    // them), except in the first row, which tells the number of columns. The model trims the blanks of a row.
+    CHECK_EQ(md_block(md_rows(0, "| Q1 | Q2\nNorth | 10 |\n | 5 | 6\nSouth |  | ")),
+             std::string("| | Q1 | Q2\n-|-|-\nNorth | 10\n| | 5 | 6\nSouth\n"));
+    CHECK_EQ(md_block(md_rows(0, "Region [=] | Area [=] | Sales [>>] |  | \n |  | Q1 | Q2 | Q3")),
+             std::string("Region [=] | Area [=] | Sales [>>] | | |\n-|-|-|-|-\n| | | Q1 | Q2 | Q3\n"));
+    // A row that starts like a heading, a list, a quotation, a listing or a rule is still a row.
+    CHECK_EQ(md_block(md_rows(0, "# | Name\n- | none\n1. | one\n2) | two\n+ | plus\n* | note\n> 5 | x\n``` | y\n<b> | z\n--- | \n-5 | a\n10 | b\n**p | c")),
+             std::string("| # | Name\n-|-\n| - | none\n| 1. | one\n| 2) | two\n| + | plus\n| * | note\n| > 5 | x\n| ``` | y\n| <b> | z\n"
+                         "| ---\n-5 | a\n10 | b\n**p | c\n"));
+    // A bar inside a cell gets a backslash (and so do backslashes right before it).
+    CHECK_EQ(md_block(md_rows(0, "Field | Bits\nuimm[5:4|8] | a\\|b")), std::string("Field | Bits\n-|-\nuimm[5:4\\|8] | a\\\\\\|b\n"));
+    // A row without any text is nothing.
+    CHECK_EQ(md_block(md_rows(0, "A | B | C\n |  | \n1 | 2 | 3")), std::string("A | B | C\n-|-|-\n1 | 2 | 3\n"));
+}
+
+TEST(markdown_rows_without_sure_columns_are_no_table) {
+    // One row alone has no column names: it is a line.
+    CHECK_EQ(md_block(md_rows(0, "www.example.com | Rev. 3.0 | iii")), std::string("www.example.com | Rev. 3.0 | iii\n"));
+    CHECK_EQ(md_block(md_rows(0, "# 5 | b")), std::string("\\# 5 | b\n"));
+    // Rows with different numbers of cells: the converter was not sure of the columns. A Markdown table would put the
+    // cells under the wrong names, so the lines stand as they are in a block.
+    CHECK_EQ(md_block(md_rows(0, "31 | 26 25 | 0\nopcode 0xa | D[1|0]\n6 bits | 5 bits |  | x")),
+             std::string("```\n31 | 26 25 | 0\nopcode 0xa | D[1|0]\n6 bits | 5 bits | | x\n```\n"));
+}
+
+TEST(markdown_a_table_over_a_page_break_is_one_table) {
+    // The page mark stands in the first cell of the first row of the new page. The head that is printed again there is
+    // left out: it is the first row of the same table.
+    Paragraph table = md_rows(1, "Part | Name | Qty\nP1 | Fan | 4\nPart | Name | Qty\nP2 | Fuse | 2\n | Relay | 1");
+    table.page_starts = {{31, 2}, {63, 3}};
+    CHECK_EQ(table.text.substr(31, 4), std::string("Part"));
+    CHECK_EQ(table.text.substr(63, 4), std::string(" | R"));
+    CHECK_EQ(md_body({md_section("Parts", 1, 1, {table, md_text(3, "End.")})}),
+             std::string("[p 2]\n# Parts\nPart | Name | Qty\n-|-|-\nP1 | Fan | 4\n[p 3] P2 | Fuse | 2\n[p 4] | Relay | 1\n\nEnd.\n"));
+    // A table that starts a page: the mark stands in its first cell.
+    CHECK_EQ(md_body({md_section("Page 1", 1, 0, {md_rows(0, " | B\n1 | 2")}, HeadingSource::None)}), std::string("[p 1] | B\n-|-\n1 | 2\n"));
+    // Rows without sure columns are no table over the page break either: a block for each page.
+    Paragraph odd = md_rows(1, "31 | 0\na | b | c\n7 | 0\nd | e | f");
+    odd.page_starts = {{17, 2}};
+    CHECK_EQ(md_body({md_section("Page 2", 1, 1, {odd}, HeadingSource::None)}),
+             std::string("[p 2]\n```\n31 | 0\na | b | c\n```\n\n[p 3]\n```\n7 | 0\nd | e | f\n```\n"));
+}
+
+TEST(markdown_listings_keep_their_lines) {
+    CHECK_EQ(md_block({0, ParagraphKind::Code, "start:\n    mov r0, #0   ; x|y"}), std::string("```\nstart:\n    mov r0, #0   ; x|y\n```\n"));
+    CHECK_EQ(md_block({0, ParagraphKind::Code, "echo ```\n# x"}), std::string("````\necho ```\n# x\n````\n"));
+}
+
+TEST(markdown_figures_are_a_link_and_their_caption_is_not_repeated) {
+    BundleInfo info = md_info();
+    const auto figure = [&](int id, int page, std::string caption, int same_as = 0) {
+        FigureFile f;
+        f.id = id;
+        f.page = page;
+        f.caption = std::move(caption);
+        f.same_as = same_as;
+        info.figures.push_back(std::move(f));
+    };
+    figure(1, 0, "Figure 1. Power path");
+    figure(2, 0, "");
+    figure(3, 0, "", 2);                                 // the same picture as F2
+    figure(4, 0, "A pump with [two] valves");            // from the tags of the PDF: it is nowhere in the text
+    const std::vector<Section> sections = {md_section(
+        "1 Power", 1, 0, {{0, ParagraphKind::Figure, "1"}, md_text(0, "Figure 1. Power path"), {0, ParagraphKind::Figure, "2"},
+                          {0, ParagraphKind::Figure, "3"}, {1, ParagraphKind::Figure, "4"}})};
+    CHECK_EQ(md_body(sections, info, "pump_figures"),
+             std::string("[p 1]\n# 1 Power\n![F1](pump_figures/F1.png)\n\nFigure 1. Power path\n\n![F2](pump_figures/F2.png)\n\n"
+                         "![F3](pump_figures/F2.png)\n\n[p 2] ![F4: A pump with \\[two\\] valves](pump_figures/F4.png)\n"));
+    // A name with a space or a bracket needs the pointed brackets of Markdown.
+    CHECK(md_body(sections, info, "my pump_figures").contains("![F1](<my pump_figures/F1.png>)\n"));
+    CHECK(md_body(sections, info, "pump(1)_figures").contains("![F1](<pump(1)_figures/F1.png>)\n"));
+}
+
+TEST(markdown_says_at_the_end_what_the_reader_must_know) {
+    // Nothing to say: nothing is said (example_sections has text on every page, no header, no OCR).
+    CHECK(markdown_text(example_sections(), example_info(), "").ends_with("not a Markdown heading\n"));
+
+    BundleInfo info = example_info();
+    info.meta.page_count = 9;
+    info.ocr.engine = "tesseract 5";
+    info.ocr.words_dropped = 3;
+    info.skipped_rotated = 12;
+    info.unread = 1;
+    info.unmapped = 2;
+    info.furniture.removed_lines = 40;
+    const auto pattern = [&](std::string sample, bool top, std::size_t variants) {
+        FurniturePattern p;
+        p.sample = std::move(sample);
+        p.pages = 8;
+        p.top = top;
+        p.variants = variants;
+        info.furniture.patterns.push_back(std::move(p));
+    };
+    pattern("ACME Pump Manual Rev 1.2 \"draft\"", true, 1);
+    pattern("12", false, 1);                             // only a page number
+    pattern("3 Registers", true, 14);                    // the title of the chapter: a heading of the text
+    pattern("ACME Confidential Page 2", false, 2);
+    std::vector<Section> sections = {md_section("1 Use", 1, 1, {md_text(1, "a"), md_text(4, "b")})};
+    sections[0].ocr_pages = {4};
+    CHECK_EQ(md_body(sections, info),
+             std::string("[p 2]\n# 1 Use\na\n\n[p 5, OCR] b\n\n"
+                         "[Not in this text: the header and footer of the pages (\"ACME Pump Manual Rev 1.2 'draft'\", \"ACME Confidential "
+                         "Page 2\"); 12 characters of rotated text; 1 character without a code in the PDF; 3 words OCR was not sure of. "
+                         "Pages without text: 1, 3-4, 6-9. Pages marked OCR hold words read from pictures: some may be misread. "
+                         "2 characters may be wrong: the PDF does not say what they mean.]\n"));
+}
+
+TEST(markdown_never_replaces_the_file_of_somebody_else) {
+    const fs::path dir = fresh_temp_dir("md_protect");
+    const fs::path file = dir / "new folder" / "pump.md";
+    const std::vector<Section> sections = example_sections();
+    WriteOptions force;
+    force.force = true;
+    const auto written = write_markdown_file(file, sections, example_info());
+    REQUIRE(written.has_value());
+    CHECK_EQ(written->files, std::size_t{1});
+    CHECK_EQ(read_file(file), markdown_text(sections, example_info(), "pump_figures"));
+    CHECK_EQ(written->bytes, static_cast<std::uintmax_t>(read_file(file).size()));
+    CHECK(!fs::exists(file.string() + ".part"));
+    CHECK(!fs::exists(dir / "new folder" / "pump_figures"));                     // no pictures, no folder
+
+    CHECK(!write_markdown_file(file, sections, example_info()).has_value());      // it is there already
+    CHECK(write_markdown_file(file, sections, example_info(), force).has_value());
+    for (const char* text : {"# My notes\n\nText of my own.\n", "", "Text of \"a.pdf\" (1 page), made by HTPD. [p N] marks the start of page N."}) {
+        const fs::path notes = dir / "notes.md";
+        { std::ofstream(notes) << text; }
+        CHECK(!write_markdown_file(notes, sections, example_info(), force).has_value());
+        CHECK_EQ(read_file(notes), std::string(text));
+    }
+    CHECK(!write_markdown_file(dir, sections, example_info(), force).has_value());   // a folder
+}
+
+TEST(markdown_pictures_stand_in_a_folder_beside_the_file) {
+    const fs::path dir = fresh_temp_dir("md_pictures");
+    fs::create_directories(dir / "pump_figures");
+    { std::ofstream(dir / "pump_figures" / "mine.png") << "my picture"; }
+    BundleInfo info = example_info();
+    std::vector<Section> sections = example_sections();
+    for (int id = 1; id <= 3; ++id) {
+        FigureFile f;
+        f.id = id;
+        f.png = id == 3 ? "" : "picture " + std::to_string(id);
+        f.same_as = id == 3 ? 1 : 0;
+        info.figures.push_back(std::move(f));
+        sections[0].paragraphs.push_back({0, ParagraphKind::Figure, std::to_string(id)});
+    }
+    const fs::path file = dir / "pump.md";
+    const auto written = write_markdown_file(file, sections, info);
+    REQUIRE(written.has_value());
+    CHECK_EQ(written->files, std::size_t{3});
+    CHECK(read_file(file).contains("![F2](pump_figures/F2.png)\n\n![F3](pump_figures/F1.png)\n"));
+    CHECK_EQ(read_file(dir / "pump_figures" / "F2.png"), std::string("picture 2"));
+    CHECK(!fs::exists(dir / "pump_figures" / "F3.png"));      // the same picture is stored once
+
+    // Again, with one picture: those of the conversion before are gone, what is not ours stays.
+    WriteOptions force;
+    force.force = true;
+    info.figures.resize(1);
+    CHECK(!write_markdown_file(file, sections, info).has_value());
+    REQUIRE(write_markdown_file(file, sections, info, force).has_value());
+    CHECK(fs::exists(dir / "pump_figures" / "F1.png") && !fs::exists(dir / "pump_figures" / "F2.png"));
+    CHECK_EQ(read_file(dir / "pump_figures" / "mine.png"), std::string("my picture"));
+    // Without pictures the folder goes, too - when nothing else is in it.
+    info.figures.clear();
+    REQUIRE(write_markdown_file(file, sections, info, force).has_value());
+    CHECK(!fs::exists(dir / "pump_figures" / "F1.png") && fs::exists(dir / "pump_figures" / "mine.png"));
+    fs::remove(dir / "pump_figures" / "mine.png");
+    REQUIRE(write_markdown_file(file, sections, info, force).has_value());
+    CHECK(!fs::exists(dir / "pump_figures"));
+
+    // Pictures that are there without their file belong to somebody.
+    fs::create_directories(dir / "fan_figures");
+    { std::ofstream(dir / "fan_figures" / "F1.png") << "old"; }
+    info.figures.resize(1);
+    info.figures[0].png = "new";
+    CHECK(!write_markdown_file(dir / "fan.md", sections, info).has_value());
+    CHECK_EQ(read_file(dir / "fan_figures" / "F1.png"), std::string("old"));
+    CHECK(!fs::exists(dir / "fan.md"));
+}
+
+// ---- lists of contents the document prints itself -----------------------------
+
+namespace {
+
+const std::string kDots = " . . . . . . . . . . . . . . . . . . . . ";
+
+// A manual of 12 pages: its contents (`list`) on page 2, the chapters from page 5 on. The printed numbers begin there: page
+// 5 of the PDF is "page 1".
+std::vector<Section> manual_with_contents(std::vector<Paragraph> list) {
+    std::vector<Section> s = {
+        md_section("Contents", 1, 1, std::move(list)),
+        md_section("Preface", 1, 2, {md_text(2, "Hello.")}),
+        md_section("Chapter 1. Introduction", 1, 4, {md_text(4, "First.")}),
+        md_section("1.1. Scope", 2, 4, {md_text(4, "Scope of it.")}),
+        md_section("Chapter 2. Pump Control (PC)", 1, 6, {md_text(6, "Figure 1. Wiring of the pump. The two wires cross.")}),
+        md_section("2.1. Start", 2, 7, {md_text(7, "Start it."), md_rows(7, "Table 1: | Levels\nA | 1"), md_text(7, "Table 2. Colours")}),
+        md_section("2.2. Stop", 2, 9, {md_text(9, "Stop it.")}),
+        md_section("A.1. Tools", 1, 11, {md_text(11, "Tools.")}),
+    };
+    for (std::size_t i = 0; i < s.size(); ++i) s[i].order = i;
+    return s;
+}
+
+std::string contents_page(std::vector<Paragraph> list) {
+    const std::string md = md_body(manual_with_contents(std::move(list)));
+    return md.substr(0, md.find("[p 3]\n# Preface"));
+}
+
+const std::string kAllLeftOut = "[p 2]\n# Contents\n[Contents of the document on page 2 left out: the same titles are the headings below.]\n\n";
+
+}  // namespace
+
+TEST(contents_a_printed_list_is_left_out_when_its_titles_are_the_headings) {
+    // Entries joined to paragraphs, as the text of a page is; the preface has a Roman number.
+    CHECK_EQ(contents_page({md_text(1, "Preface" + kDots + "iii 1. Introduction" + kDots + "1 1.1. Scope" + kDots + "1"),
+                            md_text(1, "2. Pump control (PC)" + kDots + "3 2.1. Start" + kDots + "4 2.2. Stop" + kDots + "6 A.1. Tools" + kDots + "8")}),
+             kAllLeftOut);
+    // Rows of a table, with or without dots; a number may stand in a cell of its own.
+    CHECK_EQ(contents_page({md_rows(1, "1. | Introduction | 1\n1.1. Scope" + kDots + " | 1\n2. | Pump Control (PC) | 3\n| 2.1. Start | 4\n2.2. | Stop" +
+                                       kDots + "6 |\nA.1. | Tools | 8")}),
+             kAllLeftOut);
+    // One entry in each paragraph, lines of underscores, dots without spaces, a listing in a monospace font.
+    CHECK_EQ(contents_page({md_text(1, "1. Introduction 1"), md_text(1, "1.1. Scope 1"), md_text(1, "2. Pump Control (PC) 3"),
+                            md_text(1, "2.1. Start 4"), md_text(1, "2.2. Stop 6")}), kAllLeftOut);
+    CHECK_EQ(contents_page({md_text(1, "1. Introduction ________ 1"), md_text(1, "1.1. Scope......1 2. PUMP CONTROL (PC).....3"),
+                            {1, ParagraphKind::Code, "2.1. Start ........ 4\n  2.2. Stop ....... 6\n\n"}}), kAllLeftOut);
+    // The rest of the text is as it was.
+    const std::vector<Paragraph> list = {md_text(1, "1. Introduction 1 1.1. Scope 1 2. Pump Control (PC) 3 2.1. Start 4 2.2. Stop 6")};
+    const std::string with = md_body(manual_with_contents(list)), without = md_body(manual_with_contents({}));
+    CHECK_EQ(with.substr(with.find("[p 3]")), without.substr(without.find("[p 3]")));
+}
+
+TEST(contents_entries_that_stand_nowhere_else_stay) {
+    // "1.2. Limits" is no heading of the text, "2.3. Test" is one on another page than the list says.
+    // The Roman number of the preface agrees with no other entry and is not the page itself.
+    std::vector<Section> s = manual_with_contents({md_text(1, "Contents of this manual"), md_text(1, "Preface" + kDots + "v 1. Introduction" + kDots +
+                                                           "1 1.1. Scope" + kDots + "1 1.2. Limits" + kDots + "2 2. Pump Control (PC)" + kDots + "3"),
+                                                   md_rows(1, "2.1. Start | 4\n2.2. Stop | 6\n2.3. Test | 7\nA.1. Tools | 8\nIndex | 9")});
+    s.push_back(md_section("2.3. Test", 2, 4, {}));
+    const std::string md = md_body(s);
+    CHECK(md.starts_with("[p 2]\n# Contents\nContents of this manual\n\n[Contents of the document on page 2 left out: the same titles are the "
+                         "headings below; its other entries:]\n\nPreface v 1.2. Limits 2\n\n2.3. Test | 7\n-|-\nIndex | 9\n\n[p 3]\n# Preface"));
+}
+
+TEST(contents_lists_of_figures_and_tables_are_left_out_too) {
+    std::vector<Section> s = manual_with_contents({md_text(1, "1. Introduction 1 1.1. Scope 1 2. Pump Control (PC) 3 2.1. Start 4 2.2. Stop 6"),
+                                                   md_text(2, "Figure 1. Wiring of the pump" + kDots + "3"),
+                                                   md_text(2, "Table 1. Levels" + kDots + "4 Table 2. Colours" + kDots + "4 Table 3. Sizes" + kDots + "4")});
+    std::string md = md_body(s);
+    // The caption may go on in the text; a caption that the text does not have stays in the list.
+    CHECK(md.starts_with("[p 2]\n# Contents\n[Contents of the document on pages 2-3 left out: the same titles are the headings and captions "
+                         "below; its other entries:]\n\n[p 3] Table 3. Sizes 4\n\n# Preface"));
+    // A list of tables alone, whose entries do not say the word "Table".
+    s = manual_with_contents({});
+    s[5].paragraphs = {md_text(7, "Table 2.1. Levels"), md_text(7, "Table 2.2. Colours of the pump"), md_text(8, "Table 2.3. Sizes"),
+                       md_text(8, "Table 2.4. Weights"), md_text(9, "Table 2.5. Prices")};
+    s[0].paragraphs = {md_rows(1, "2.1. Levels" + kDots + "| 4\n2.2. Colours of the pump" + kDots + "| 4\n2.3. Sizes" + kDots + "| 5\n2.4. Weights" +
+                                  kDots + "| 5\n2.5. Prices" + kDots + "| 6")};
+    CHECK(md_body(s).starts_with("[p 2]\n# Contents\n[List of figures or tables on page 2 left out: the same titles are the captions below.]\n\n[p 3]"));
+}
+
+TEST(contents_a_table_of_names_and_numbers_is_no_list_of_contents) {
+    // Registers and their addresses: every name is a heading of the text, but the numbers are no pages.
+    const std::string offsets = "Register | Offset\nScope | 0\nStart | 4\nStop | 8\nTools | 12\nIntroduction | 16\nPump Control (PC) | 20";
+    CHECK(contents_page({md_rows(1, offsets)}).contains("Register | Offset\n-|-\nScope | 0\nStart | 4\nStop | 8\nTools | 12\n"));
+    // Too few entries to be certain of.
+    CHECK(contents_page({md_text(1, "1. Introduction 1"), md_text(1, "2.1. Start 4")}).contains("1. Introduction 1\n\n2.1. Start 4\n"));
+    // Less than half of the list stands in the text: the list says more than the headings, so all of it stays - without the dots.
+    std::string list = "1. Introduction" + kDots + "1 1.1. Scope" + kDots + "1 2. Pump Control (PC)" + kDots + "3 2.1. Start" + kDots + "4 2.2. Stop" + kDots + "6";
+    std::string kept = "1. Introduction 1 1.1. Scope 1 2. Pump Control (PC) 3 2.1. Start 4 2.2. Stop 6";
+    for (int i = 1; i <= 6; ++i) {
+        list += std::format(" 3.{}. Part {}{}{}", i, i, kDots, i + 6);
+        kept += std::format(" 3.{}. Part {} {}", i, i, i + 6);
+    }
+    CHECK_EQ(contents_page({md_text(1, list)}), "[p 2]\n# Contents\n" + kept + "\n\n");
+}
+
+TEST(contents_dots_are_one_space_in_a_list_and_stay_everywhere_else) {
+    // An index at the end of a manual: its entries are no headings.
+    CHECK_EQ(md_block(md_rows(0, "lv.add.b.......187\nlv.add.h.......188\nlv.and . . . . . | 190")),
+             std::string("```\nlv.add.b 187\nlv.add.h 188\nlv.and | 190\n```\n"));
+    // Ranges of bits, sums that go on, a line to fill in, two dots of a range: nothing of this is a list.
+    for (const char* text : {"31 . . . . . . 26 25 . . . . . . 21 20 . . . . . . 0", "x = 1, 2, 3, ........", "Name ........ Date ........ 2 copies",
+                             "0..15 and 0...15 and wait ..... then 3"}) {
+        CHECK_EQ(md_block(md_text(0, text)), std::string(text) + "\n");
+    }
+}
+
 // ---- reading order (S4) --------------------------------------------------------------
 
 namespace {
@@ -4899,6 +5345,69 @@ TEST(end_to_end_single_file) {
     CHECK_EQ(read_file(other), std::string("my notes"));
     options.output_dir = dir;   // a folder
     CHECK(!convert(options).has_value());
+}
+
+TEST(end_to_end_markdown) {
+    ConvertOptions options;
+    options.input = fs::path(HTPD_TEST_DATA) / "sample.pdf";
+    options.markdown = true;
+    const fs::path dir = fresh_temp_dir("e2e_markdown");
+    options.output_dir = dir / "sample.md";
+    const auto report = convert(options);
+    if (!report) std::fprintf(stderr, "    %s\n", report.error().message.c_str());
+    REQUIRE(report.has_value());
+    CHECK_EQ(report->files, std::size_t{1});
+    const std::string f = read_file(options.output_dir);
+    CHECK(f.starts_with("# ACME DC Charger Controller Reference Manual\n\nText of \"sample.pdf\" (5 pages), made by HTPD. [p N] marks "));
+    CHECK(f.contains("say so.\n\n[p 1] ACME DC Charger Controller\n\nReference Manual\n\nDocument ACME-RM-042, Rev 1.2\n\n[p 2]\n# Revision history\n"));
+    CHECK(f.contains("\n\n### 2.1.1 Limits\nParameter | Min | Typ | Max | Unit\n-|-|-|-|-\nLogic supply voltage | 3.0 | 3.3 | 3.6 | V\n"));
+    CHECK(f.contains("\nOutput current | 0 | | 200 | A\n\n## 2.2 Contactor\n"));
+    CHECK(f.contains("\n\n## 1.2 Terms\n- EVSE: electric vehicle supply equipment.\n- CCS: combined charging system.\n\nThe term inter-rupt "));
+    CHECK(f.contains("\n\n[p 5]\n# Appendix A Register map\n\n## A.1 Status register\nBit | Name | Access | Reset | Description\n"));
+    CHECK(f.ends_with("\n\n[Not in this text: the header and footer of the pages (\"ACME DC Charger Controller Reference Manual Rev 1.2\", "
+                      "\"ACME Confidential Page 2\").]\n"));
+    for (const char* own : {"[S1]", "<!--", "Path:", "# Contents", "Front matter", "sha256"}) CHECK(!f.contains(own));
+
+    // The name when none is given: that of the PDF. The form is one of three.
+    CHECK(!convert(options).has_value());   // it is there: --force
+    options.force = true;
+    CHECK(convert(options).has_value());
+    options.single_file = true;
+    CHECK(!convert(options).has_value());
+}
+
+TEST(end_to_end_markdown_figures_and_a_table_over_pages) {
+    ConvertOptions options;
+    options.input = fs::path(HTPD_TEST_DATA) / "figures.pdf";
+    options.output_dir = fresh_temp_dir("e2e_markdown_figures") / "charger.md";
+    options.markdown = true;
+    options.ocr = OcrMode::Off;
+    const auto report = convert(options);
+    REQUIRE(report.has_value());
+    CHECK_EQ(report->files, std::size_t{3});
+    std::string f = read_file(options.output_dir);
+    CHECK(f.contains("from the grid to the battery.\n\n![F1](charger_figures/F1.png)\n"));
+    CHECK(f.contains("\nFigure 1. Power path of the charger\n"));
+    CHECK(f.contains("![F3](charger_figures/F2.png)"));
+    CHECK(read_file(options.output_dir.parent_path() / "charger_figures" / "F1.png").starts_with("\x89PNG"));
+    options.figures = false;
+    options.force = true;
+    REQUIRE(convert(options).has_value());
+    f = read_file(options.output_dir);
+    CHECK(!f.contains("![F") && f.contains("\nFigure 1. Power path of the charger\n"));
+    CHECK(!fs::exists(options.output_dir.parent_path() / "charger_figures"));
+
+    // The parts of a table over a page break are one table here, unless it is asked for otherwise.
+    options.input = fs::path(HTPD_TEST_DATA) / "multipage_table.pdf";
+    options.output_dir = fresh_temp_dir("e2e_markdown_pages") / "parts.md";
+    REQUIRE(convert(options).has_value());
+    f = read_file(options.output_dir);
+    CHECK(f.contains("Part | Name | Qty | Price\n-|-|-|-\n"));
+    CHECK(f.contains("\n[p 2] P00") && f.contains("\n[p 4] P01"));
+    CHECK_EQ(f.find("Part | Name", f.find("Part | Name") + 1), f.find("Part | Name | Qty | Price\n-|-|-|-\nX1 | Gasket"));   // the head once, then the spare parts
+    options.table_pages = TablePages::Split;
+    REQUIRE(convert(options).has_value());
+    CHECK(read_file(options.output_dir).contains("\n\n[p 2] Part | Name | Qty | Price\n-|-|-|-\nP00"));
 }
 
 TEST(reader_reads_links_to_other_places_of_the_document) {

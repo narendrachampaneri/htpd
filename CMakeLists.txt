@@ -62,12 +62,14 @@ set_target_properties(htpd_pdfium PROPERTIES
 add_library(htpd_core STATIC
   src/bundle_writer.cpp
   src/columns.cpp
+  src/contents.cpp
   src/converter.cpp
   src/furniture.cpp
   src/tags.cpp
   src/headings.cpp
   src/layout.cpp
   src/links.cpp
+  src/markdown_writer.cpp
   src/order.cpp
   src/structure.cpp
   src/styles.cpp

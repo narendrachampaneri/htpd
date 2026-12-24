@@ -22,12 +22,17 @@ Usage:
   htpd --help
 
 Options for convert:
-  -o, --output <path>       Output folder, or file with --single
-                            (default: <file name>.htpd)
+  -o, --output <path>       Output folder, or file with --single and --md
+                            (default: <file name>.htpd, or .md with --md)
       --single              Write ONE file instead of a folder: the whole
                             document with reading rules for AI models, to
                             hand to any AI chat as it is
+      --md, --markdown      Write ONE lean Markdown file for any AI: the
+                            text with its headings, page marks and tables in
+                            as few tokens as possible, and the pictures of
+                            the figures in the folder <file name>_figures
       --force               Replace a previous bundle in the output folder
+                            (or the file of a previous conversion)
       --keep-headers        Keep running headers and footers in the text
       --dehyphenate         Join every word split at a line end ("inter-"
                             "rupt"), also when the document does not show it
@@ -58,6 +63,7 @@ Options for convert:
                               split one block per page (default)
                               join  one block, with a page mark between
                                     two rows where the page changes
+                                    (default with --md)
       --ocr <mode>          Text in pictures and scanned pages, read with the
                             free Tesseract program:
                               auto  when Tesseract is installed (default)
@@ -145,7 +151,8 @@ int run_convert(Args& args) {
 
     const htpd::ConvertReport& r = *report;
     print(std::format("Converted \"{}\"\n", r.title));
-    print(std::format("  output {}   {}\n", args.convert.single_file ? "file  " : "folder", r.output_dir.string()));
+    const bool one_file = args.convert.single_file || args.convert.markdown;
+    print(std::format("  output {}   {}\n", one_file ? "file  " : "folder", r.output_dir.string()));
     print(std::format("  pages           {}\n", r.pages));
     print(std::format("  sections        {}  (headings from: {})\n", r.sections,
                       htpd::to_string(r.heading_source)));
@@ -227,7 +234,7 @@ int run_convert(Args& args) {
     if (r.heading_source == htpd::HeadingSource::None) {
         print("Warning: no headings were found; the text was split by page.\n");
     }
-    if (args.convert.single_file) {
+    if (one_file) {
         print(std::format("Give {} to any AI model and ask your questions about the document.\n",
                           r.output_dir.string()));
     } else {
@@ -341,6 +348,8 @@ int main(int argc, char** argv) {
             args.convert.ocr_options.language = v;
         } else if (arg == "--single") {
             args.convert.single_file = true;
+        } else if (arg == "--md" || arg == "--markdown") {
+            args.convert.markdown = true;
         } else if (arg == "--force") {
             args.convert.force = true;
         } else if (arg == "--keep-headers") {
@@ -364,6 +373,7 @@ int main(int argc, char** argv) {
         return usage_error(std::format("unknown command '{}'", args.command));
     }
     if (args.input.empty()) return usage_error("no PDF file given");
+    if (args.convert.single_file && args.convert.markdown) return usage_error("--single and --md are two forms: give one of them");
     args.convert.input = args.input;
 
     return args.command == "convert" ? run_convert(args) : run_info(args);

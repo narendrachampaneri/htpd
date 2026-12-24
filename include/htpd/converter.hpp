@@ -27,7 +27,7 @@ namespace htpd {
 
 struct ConvertOptions {
     std::filesystem::path input;         // the PDF
-    std::filesystem::path output_dir;    // empty: "<input name>.htpd" in the current folder
+    std::filesystem::path output_dir;    // empty: "<input name>.htpd" (.md) in the current folder
     std::string password;
     bool force = false;                  // replace a previous bundle in output_dir
     bool keep_furniture = false;         // keep running headers and footers
@@ -35,6 +35,7 @@ struct ConvertOptions {
     HeadingMode headings = HeadingMode::Auto;
     bool dehyphenate = false;            // "inter-" + "rupt" -> "interrupt"
     bool single_file = false;            // write one file "<input name>.htpd" instead of a folder
+    bool markdown = false;               // write one lean Markdown file "<input name>.md" (docs/FORMAT.md section 12)
     bool figures = true;                 // store figures (pictures and drawings) as PNG pictures
     float figure_dpi = 120;              // resolution of the stored figures
     OcrMode ocr = OcrMode::Auto;         // read text from pictures with Tesseract, when installed
@@ -42,7 +43,7 @@ struct ConvertOptions {
     TagMode tags = TagMode::Auto;        // use the structure tags of a tagged PDF where they can be trusted
     TableMode tables = TableMode::Auto;  // read the cells of a table from the lines drawn on the page, too
     OrderMode order = OrderMode::Auto;   // pages with columns, boxes or a wrong stored order are read in reading order
-    TablePages table_pages = TablePages::Split;   // a table over a page break: one block per page, or one block with a row-level page mark
+    TablePages table_pages = TablePages::Auto;   // a table over a page break: one block per page, or one block with a row-level page mark
     std::function<void(int done, int total)> on_progress;   // called once per page
 };
 

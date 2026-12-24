@@ -277,6 +277,7 @@ enum class ParagraphKind {
     Rows,   // table rows: one row per '\n', cells split by " | " (an empty cell: nothing between two bars)
     Code,   // monospace block: one line per '\n', spacing kept
     Figure, // a figure stands here: `text` is its number ("12")
+    Note,   // no text of the document: a line in which the converter says something (contents.hpp; only in the Markdown form)
 };
 
 struct Paragraph {
