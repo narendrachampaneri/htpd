@@ -33,13 +33,13 @@ std::string shown(std::string_view s, bool one_line) {
     return out;
 }
 
-// Neighbours as one text. The pieces of one block are put together again; a piece of a table has the row that names the
-// columns above it.
+// Neighbours as one text. The pieces of one block are put together again: a long paragraph is one line. A piece of a table
+// has the row that names the columns above it.
 std::string joined_text(std::span<const Passage> run) {
     std::string out;
     for (std::size_t i = 0; i < run.size(); ++i) {
         const Passage& p = run[i];
-        const bool goes_on = i > 0 && run[i - 1].block == p.block;
+        const bool goes_on = i > 0 && run[i - 1].last_block == p.block;
         if (i > 0) out += goes_on && p.kind == BundleBlock::Kind::Paragraph ? ' ' : '\n';
         if (!goes_on && !p.head.empty() && p.head != p.text && (p.first || p.kind == BundleBlock::Kind::Table)) {
             out += p.head;
@@ -261,13 +261,36 @@ std::string wrong_question(std::string_view question) {
     return {};
 }
 
-std::vector<AnswerPart> parts_by_page(const Bundle& bundle, const std::vector<Passage>& passages, std::span<const std::size_t> which) {
+std::vector<AnswerPart> parts_by_page(const Bundle& bundle, const std::function<bool(std::size_t section, int page)>& wanted) {
     std::vector<AnswerPart> parts;
-    for (std::size_t i = 0; i < which.size();) {
-        const std::size_t first = which[i];
-        std::size_t end = first;
-        while (i < which.size() && which[i] == end && passages[end].section == passages[first].section && passages[end].page == passages[first].page) ++i, ++end;
-        parts.push_back(part_of(bundle, passages, first, end));
+    for (std::size_t s = 0; s < bundle.sections.size(); ++s) {
+        const BundleSection& section = bundle.sections[s];
+        bool goes_on = false;   // the last part is of this section
+        const auto add = [&](std::string_view text, int page) {
+            if (!wanted(s, page)) return;
+            if (!goes_on || parts.back().first_page != page) {
+                const bool ocr = std::ranges::find(section.ocr_pages, page) != section.ocr_pages.end();
+                parts.push_back({.first_page = page, .last_page = page, .ocr = ocr, .title = shown(section.title, true), .text = {}});
+                goes_on = true;
+            } else {
+                parts.back().text += '\n';
+            }
+            parts.back().text += shown(text, false);
+        };
+        for (const BundleBlock& block : section.blocks) {
+            if (block.kind == BundleBlock::Kind::Paragraph || !block.text.contains("<!-- page ")) {
+                add(block.text, block.page);
+                continue;
+            }
+            int page = block.page;   // a table that was joined over a page break
+            for (std::size_t from = 0; from <= block.text.size();) {
+                const std::size_t end = std::min(block.text.find('\n', from), block.text.size());
+                const std::string_view row = std::string_view(block.text).substr(from, end - from);
+                if (const int mark = page_mark(row); mark > 0) page = mark;
+                else add(row, page);
+                from = end + 1;
+            }
+        }
     }
     return parts;
 }

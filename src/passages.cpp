@@ -45,6 +45,52 @@ std::vector<std::string_view> lines_of(std::string_view s) {
     return out;
 }
 
+bool ends_with_colon(std::string_view s) {   // spaces behind it do not count
+    while (!s.empty()) {
+        std::size_t at = s.size() - 1;
+        while (at > 0 && (static_cast<unsigned char>(s[at]) & 0xC0) == 0x80) --at;
+        std::size_t next = at;
+        const char32_t c = text::decode_utf8(s, next);
+        if (!unicode::is_space(c)) return c == U':';
+        s = s.substr(0, at);
+    }
+    return false;
+}
+
+// The paragraphs of one section: they gather in one passage until it is full.
+class Gatherer {
+public:
+    Gatherer(std::size_t section, std::size_t most, std::vector<Passage>& out) : section_(section), most_(most), out_(out) {}
+
+    void add(std::string_view text, std::size_t block, int page) {
+        const std::size_t n = count_tokens(text);
+        const bool keeps_it = announces_ && passage_.tokens * 10 < most_ * 6;   // "The steps are:" and then the first step
+        if (open_ && passage_.tokens + n > most_ && !keeps_it) close();
+        if (open_) {
+            passage_.text += '\n';
+        } else {
+            passage_ = {.section = section_, .block = block, .page = page, .head = {}, .text = {}};
+            open_ = true;
+        }
+        passage_.text += text;
+        passage_.tokens += n;
+        passage_.last_block = block;
+        passage_.last_page = page;
+        announces_ = ends_with_colon(text);
+    }
+
+    void close() {
+        if (open_) out_.push_back(std::move(passage_));
+        open_ = announces_ = false;
+    }
+
+private:
+    std::size_t section_, most_;
+    std::vector<Passage>& out_;
+    Passage passage_;
+    bool open_ = false, announces_ = false;
+};
+
 }  // namespace
 
 std::size_t count_tokens(std::string_view s) {
@@ -70,38 +116,53 @@ std::size_t count_tokens(std::string_view s) {
 
 std::vector<Passage> cut_passages(const Bundle& bundle, std::size_t most) {
     std::vector<Passage> out;
+    // Puts parts together, with `between` them, as long as they fit; take(text, tokens, first part, end of the parts).
+    const auto fill = [most](const std::vector<std::string_view>& parts, char between, const auto& take) {
+        std::string text;
+        std::size_t tokens = 0, first = 0;
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            const std::size_t n = count_tokens(parts[i]);
+            if (i > first && tokens + n > most) {
+                take(std::move(text), tokens, first, i);
+                text.clear();
+                tokens = 0;
+                first = i;
+            }
+            if (i > first) text += between;
+            text += parts[i];
+            tokens += n;
+        }
+        take(std::move(text), tokens, first, parts.size());
+    };
     for (std::size_t s = 0; s < bundle.sections.size(); ++s) {
         const std::vector<BundleBlock>& blocks = bundle.sections[s].blocks;
+        Gatherer gatherer(s, most, out);
         for (std::size_t b = 0; b < blocks.size(); ++b) {
             const BundleBlock& block = blocks[b];
-            const bool paragraph = block.kind == BundleBlock::Kind::Paragraph;
-            std::vector<std::string_view> parts = paragraph ? sentences(block.text) : lines_of(block.text);
+            if (block.kind == BundleBlock::Kind::Paragraph) {
+                if (count_tokens(block.text) <= most) gatherer.add(block.text, b, block.page);
+                else fill(sentences(block.text), ' ', [&](const std::string& text, std::size_t, std::size_t, std::size_t) { gatherer.add(text, b, block.page); });
+                continue;
+            }
+            gatherer.close();
+            std::vector<std::string_view> rows = lines_of(block.text);
             std::string_view head;
-            if (!paragraph && block.text.contains('|')) {   // rows of cells: the first one names the columns
-                head = parts.front();
-                if (parts.size() > 1) parts.erase(parts.begin());
+            if (block.text.contains('|')) {   // rows of cells: the first one names the columns
+                head = rows.front();
+                if (rows.size() > 1) rows.erase(rows.begin());
             }
-            Passage piece{s, b, block.page, block.page, block.kind, true, std::string(head), {}, 0};
             int page = block.page;
-            bool open = false;
-            for (const std::string_view part : parts) {
-                const std::size_t n = count_tokens(part);
-                if (open && piece.tokens + n > most) {
-                    out.push_back(piece);
-                    piece.first = open = false;
-                    piece.page = page;
-                    piece.text.clear();
-                    piece.tokens = 0;
+            fill(rows, '\n', [&](std::string text, std::size_t tokens, std::size_t first, std::size_t end) {
+                Passage p{.section = s, .block = b, .last_block = b, .page = page, .kind = block.kind, .first = first == 0,
+                          .head = std::string(head), .text = std::move(text), .tokens = tokens};
+                for (std::size_t i = first; i < end; ++i) {
+                    if (const int mark = page_mark(rows[i]); mark > 0) page = mark;
                 }
-                if (open) piece.text += paragraph ? ' ' : '\n';
-                piece.text += part;
-                piece.tokens += n;
-                if (const int mark = paragraph ? 0 : page_mark(part); mark > 0) page = mark;
-                piece.last_page = page;
-                open = true;
-            }
-            out.push_back(std::move(piece));
+                p.last_page = page;
+                out.push_back(std::move(p));
+            });
         }
+        gatherer.close();
     }
     return out;
 }

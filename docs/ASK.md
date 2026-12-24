@@ -40,8 +40,9 @@ Then the passages, the best one first:
 | `Question: ...` | Only when there are several questions. |
 | `The document may not answer this. The closest passages:` | The best passage does not fit the question well. The passages are given all the same: `ask` never says that something is not in the document. |
 
-A piece of a table has the row that names the columns above it. Passages that
-stand one after the other are one passage. A paragraph starts on a new line.
+Every paragraph, list item and row of a table is one line. A piece of a table has
+the row that names the columns above it. Passages that follow each other in one
+section come as one, and a paragraph that was cut between them is whole again.
 
 **Exit code.** 0: there is an answer. 1: the file cannot be read. 2: the command
 is wrong, for example an empty question or one with more than 2000 characters.
@@ -111,10 +112,12 @@ else in `~/.cache/htpd`:
 
 1. **Open.** The figures keep their places, but their pictures are not drawn. The
    text is the same as in the file that `htpd convert --single` writes.
-2. **Passages.** A passage has about 70 words and signs. A paragraph is cut
-   between sentences, a table and a listing between lines, and nothing else is
-   cut: one long sentence stays in one piece. The network was trained on
-   passages cut in this way, so this step changes only together with it.
+2. **Passages.** A passage holds up to 70 words and signs of one section. Short
+   paragraphs and the items of a list stand together, one per line, until the passage
+   is full; a line that ends with ":" keeps what follows it. A long paragraph is cut
+   between sentences, a table and a listing between lines, and nothing else is cut: one
+   long sentence stays in one piece. The network was trained on passages cut in this
+   way, so this step changes only together with it.
 3. **Words.** BM25 over the stems of the words, in the text, in the first row of
    the table and in the title of the section. "started" finds "start", and
    "I2C" finds "I²C". The best 100 passages are candidates.

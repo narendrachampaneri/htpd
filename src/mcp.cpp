@@ -231,28 +231,22 @@ Result<std::string> McpServer::read(const json::Value& arguments) {
     const auto search = document(arguments);
     if (!search) return std::unexpected(search.error());
     const Bundle& b = (*search)->bundle();
-    const std::vector<Passage>& passages = (*search)->passages();
 
-    std::vector<std::size_t> which;
+    std::vector<AnswerPart> parts;
     if (by_page) {
         const auto list = page_list(pages->text);
         if (!list) return fail("'pages' must be like \"3\", \"3-5\" or \"3,7-9\"");
-        for (std::size_t i = 0; i < passages.size(); ++i) {
-            if (std::ranges::any_of(*list, [&](const auto& p) { return passages[i].last_page >= p.first && passages[i].page <= p.second; })) which.push_back(i);
-        }
-        if (which.empty()) return fail(std::format("no text on these pages; '{}' has {}", b.source_file, b.pages));
+        parts = parts_by_page(b, [&](std::size_t, int page) { return std::ranges::any_of(*list, [&](const auto& p) { return page >= p.first && page <= p.second; }); });
+        if (parts.empty()) return fail(std::format("no text on these pages; '{}' has {}", b.source_file, b.pages));
     } else {
         const auto first = find_section(b, *section);
         if (!first) return fail(std::format("no section '{}'; see contents", *section));
         std::size_t end = *first + 1;   // with all the sections below it
         while (end < b.sections.size() && b.depth(end) > b.depth(*first)) ++end;
-        for (std::size_t i = 0; i < passages.size(); ++i) {
-            if (passages[i].section >= *first && passages[i].section < end) which.push_back(i);
-        }
-        if (which.empty()) return fail(std::format("section '{}' has no text", *section));
+        parts = parts_by_page(b, [&](std::size_t s, int) { return s >= *first && s < end; });
+        if (parts.empty()) return fail(std::format("section '{}' has no text", *section));
     }
 
-    const std::vector<AnswerPart> parts = parts_by_page(b, passages, which);
     std::string out = first_line(b);
     std::size_t length = 0;
     for (std::size_t i = 0; i < parts.size(); ++i) {
