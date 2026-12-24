@@ -48,6 +48,8 @@ struct AskSettings {
     std::size_t tokens = 700;        // at most this much for one question, measured with count_tokens
     std::size_t by_words = 100;      // candidates from the word search ...
     std::size_t by_meaning = 100;    // ... and from the finder of the search network
+    std::optional<std::size_t> read; // so many of them, the best ones, are read by the first judge (0: all). Unset: as the
+                                     // file of the network says
     std::optional<float> gap;        // a passage whose score is this far below the best one is not given. Unset: as the
                                      // file of the network says, else kGap
 };
@@ -75,6 +77,10 @@ struct Ranked {
     float score = 0;
     bool judged = true;   // false: the last judge did not read it, so its score is of another kind
 };
+
+// The two lists of candidates as one. A passage gets 1 / (30 + place) for its place in each list, counted from 0: one that
+// stands high in both comes first. The sum is its score. With equal sums the first list goes first.
+std::vector<Ranked> fused(std::span<const std::size_t> by_words, std::span<const std::size_t> by_meaning);
 
 // The candidates that go into an answer: from the best one down, until the text is long enough or the score lies too far
 // below the best one. The best passage is always there. Neighbours in one section become one part.

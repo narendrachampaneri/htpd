@@ -107,7 +107,7 @@ else in `~/.cache/htpd`:
 | 2. Cut the text into passages | `src/passages.cpp` |
 | 3. Find candidates by their words | `src/word_search.cpp` |
 | 4. Find candidates by their meaning | `src/search_network.cpp` (the finder) |
-| 5. Read the candidates and give each a score | `src/search_network.cpp` (the judges), `src/net_kernels.inc` |
+| 5. Read the best candidates and give each a score | `src/search_network.cpp` (the judge), `src/net_kernels.inc` |
 | 6. Choose what is given | `src/ask.cpp` |
 
 1. **Open.** The figures keep their places, but their pictures are not drawn. The
@@ -124,11 +124,16 @@ else in `~/.cache/htpd`:
 4. **Meaning.** The finder is a table: some numbers for each of 30,000 word pieces.
    The sum over a text says what it is about. Two texts about one thing are
    close to each other, also when they have no word in common ("hot" and
-   "temperature"). The best 100 passages are candidates, too.
-5. **Judges.** Small neural networks (BERT) that read the question *together with*
-   a passage and give a score. The first one is tiny and reads all
-   candidates. It hands on the best ones, and the next one, which is larger, reads
-   only those. The score of the last judge decides.
+   "temperature"). The best 100 passages are candidates, too. Then the two lists
+   become one: a passage gets 1 / (30 + its place) from each list, counted from
+   0, and the largest sum goes first. So a passage that stands high in both lists is
+   before one that only one of them has. With equal sums the word search goes first.
+5. **Judge.** A small neural network (BERT) that reads the question *together with*
+   a passage and gives a score. It reads the best candidates of step 4, as many as
+   its file says (`read`), and its score decides. The others are not
+   given. A file may also hold up to four judges: the first one is then the fastest,
+   and it hands on its best ones to the next, which is larger. The score of the last one
+   decides.
 6. **Choice.** From the best score down, until the text is as long as `--tokens`
    says or the score lies too far below the best one. The best passage is
    always given.
@@ -163,6 +168,7 @@ head is the place of a table, counted from there.
 | `places`, `q_max`, `n_max` | Places that a judge knows; most pieces of the question; most pieces of `[CLS]` question `[SEP]` passage `[SEP]` together. |
 | `finder` | `width`: numbers for one word piece. |
 | `unsure_below` | May be missing. A best score of the last judge below it gives the line "The document may not answer this." |
+| `read` | May be missing. How many candidates, the best ones of step 4, the first judge reads; missing or 0: all of them. |
 | `gap` | May be missing (then 8). A passage is not given when its score is this much below the best one. |
 | `tensors` | For each table `name`, `type` (`i8`, `f32`, `u8`), `shape`, `at`. |
 
@@ -191,6 +197,7 @@ row that holds the answer is computed.
 |---|---|
 | `--words 100` | Candidates from the word search. |
 | `--meaning 100` | Candidates from the finder. |
+| `--read 80` | See `read` above. More of them take more time. `--read 0`: all candidates. |
 | `--gap 8` | See `gap` above. `--gap 1000000` gives everything up to `--tokens`. |
 | `--threads 4` | Processors. |
 | `--times` | Says on the error output where the time went. |

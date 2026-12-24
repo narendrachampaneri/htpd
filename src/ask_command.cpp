@@ -41,6 +41,8 @@ Options:
 Options for tuning (docs/ASK.md):
       --words <n>           Candidates from the word search (default 100)
       --meaning <n>         Candidates from the finder (default 100)
+      --read <n>            So many of these, the best ones, are read by the
+                            network (0: all; default: as its file says)
       --gap <x>             Leave out passages that score this much less than
                             the best one
       --threads <n>         Processors to use (default: all, at most 8)
@@ -103,6 +105,8 @@ int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostre
             if (!parse_number<std::size_t>(v, 0, 10'000, settings.by_words)) return usage_error("--words must be a number from 0 to 10000");
         } else if (arg == "--meaning") {
             if (!parse_number<std::size_t>(v, 0, 10'000, settings.by_meaning)) return usage_error("--meaning must be a number from 0 to 10000");
+        } else if (arg == "--read") {
+            if (!parse_number<std::size_t>(v, 0, 20'000, settings.read.emplace())) return usage_error("--read must be a number from 0 to 20000");
         } else if (arg == "--gap") {
             if (!parse_number<float>(v, 0, 1e6, settings.gap.emplace())) return usage_error("--gap must be a number from 0 up");
         } else if (arg == "--threads") {

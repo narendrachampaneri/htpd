@@ -1,16 +1,19 @@
 // The tests of `htpd ask` and of what it is built from. The harness is in harness.hpp, main() in test_main.cpp.
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <cstdio>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <random>
+#include <set>
 #include <span>
 #include <sstream>
 #include <string>
@@ -565,6 +568,60 @@ TEST(search_the_judges_work_one_after_the_other) {
     CHECK_EQ(Search(b).rank("how hot is the board?", AskSettings{}).size(), std::size_t{2});   // no network: the word search alone
 }
 
+TEST(search_makes_one_list_of_the_words_and_the_meaning) {
+    const auto order = [](std::vector<std::size_t> words, std::vector<std::size_t> meaning) {
+        std::string out;
+        for (const Ranked& r : fused(words, meaning)) out += std::format("{}{} ", r.passage, r.judged ? "!" : "");
+        return out;
+    };
+    CHECK_EQ(order({5, 3, 9}, {9, 7, 5}), "5 9 3 7 ");   // 5 and 9 stand in both lists; with equal sums the words go first
+    CHECK_EQ(order({1, 2, 3, 4}, {4, 6}), "4 1 2 6 3 ");
+    CHECK_EQ(order({}, {4, 6}), "4 6 ");
+    CHECK_EQ(order({8, 2}, {}), "8 2 ");
+    CHECK_EQ(order({}, {}), "");
+    const std::vector<std::size_t> a = {5, 3}, b = {7, 5};
+    CHECK_EQ(fused(a, b)[0].score, static_cast<float>(1.0 / 30 + 1.0 / 31));
+}
+
+TEST(search_the_first_judge_reads_only_the_best_candidates) {
+    using enum BundleBlock::Kind;
+    const std::string bytes = changed_network("\"gap\":2.5", "\"gap\":2.5,\"read\":3");
+    const auto n = SearchNetwork::read(bytes);
+    REQUIRE(n.has_value());
+    CHECK_EQ(n->candidates(), std::size_t{3});
+    CHECK_EQ(SearchNetwork::read(network_bytes())->candidates(), std::size_t{0});
+    const Bundle b = bundle_of({{"a", {{Paragraph, "power is it", 1}}}, {"b", {{Paragraph, "the board is hot", 1}}}, {"c", {{Paragraph, "temperature 85", 1}}},
+                                {"d", {{Paragraph, "get the volt", 1}}}, {"e", {{Paragraph, "may the board work", 1}}}});
+    const Search search(b, &*n, 2);
+    const std::string question = "how hot is the board?";
+    // The two lists, made here from their parts.
+    std::vector<std::size_t> words, meaning = {0, 1, 2, 3, 4};
+    for (const Ranked& r : Search(b).rank(question, {})) words.push_back(r.passage);
+    const auto close = [&](std::size_t i) { return n->likeness(n->meaning(n->pieces(question)), n->meaning(n->pieces(passage_for_network(b, search.passages()[i])))); };
+    std::ranges::stable_sort(meaning, std::greater{}, close);
+    const std::vector<Ranked> before = fused(words, meaning);
+    const auto passages = [](std::span<const Ranked> ranked) {
+        std::set<std::size_t> out;
+        for (const Ranked& r : ranked) out.insert(r.passage);
+        return out;
+    };
+    const std::vector<Ranked> ranked = search.rank(question, {});
+    REQUIRE(ranked.size() == 5 && before.size() == 5);
+    CHECK(passages(std::span(ranked).first(3)) == passages(std::span(before).first(3)));
+    CHECK(ranked[0].judged && ranked[1].judged && !ranked[2].judged);   // judge1 read three and handed on two
+    for (const std::size_t i : {3u, 4u}) {                              // no judge read these
+        CHECK_EQ(ranked[i].passage, before[i].passage);
+        CHECK_EQ(ranked[i].score, before[i].score);
+        CHECK(!ranked[i].judged);
+    }
+    AskSettings settings;
+    settings.read = 1;   // the setting goes before the file
+    const std::vector<Ranked> one = search.rank(question, settings);
+    CHECK(one[0].passage == before[0].passage && one[0].judged && !one[1].judged && one[1].score == before[1].score);
+    settings.read = 0;   // all
+    CHECK(std::ranges::none_of(search.rank(question, settings), [&](const Ranked& r) { return r.score == before[4].score; }));
+}
+
 TEST(search_the_file_of_the_network_says_what_is_unsure_and_far_below) {
     using enum BundleBlock::Kind;
     const Bundle b = bundle_of({{"a", {{Paragraph, "power is it", 1}}}, {"b", {{Paragraph, "the board is hot", 1}}}});
@@ -748,6 +805,11 @@ TEST(ask_command_takes_the_network_that_is_asked_for) {
     const Ran one = ask({pdf, "output current", "--ocr", "off", "--model", small, "--json"});
     CHECK_EQ(one.code, 0);
     CHECK_EQ(one.err, "");
+    const auto parts = [&](std::string_view read) {
+        return std::ranges::count(ask({pdf, "output current", "--ocr", "off", "--model", small, "--gap", "1000000", "--read", read}).out, '[');
+    };
+    CHECK_EQ(parts("1"), 1);
+    CHECK_EQ(parts("2"), 2);
     setenv("HTPD_MODEL", small.c_str(), 1);
     CHECK_EQ(ask({pdf, "output current", "--ocr", "off", "--json"}).out, one.out);
     setenv("HTPD_MODEL", "/does/not/exist", 1);
@@ -779,6 +841,7 @@ TEST(ask_command_says_what_is_wrong) {
     fails({pdf, std::string(10'000, 'a')}, 2, "the question has 10000 characters; at most 2000");
     fails({pdf, "a", "--tokens", "0"}, 2, "--tokens must be");
     fails({pdf, "a", "--gap", "nan"}, 2, "--gap must be");
+    fails({pdf, "a", "--read", "-1"}, 2, "--read must be");
     fails({pdf, "a", "--json", "--tokens"}, 2, "its value is missing");
     fails({pdf, "a", "--model", "/does/not/exist"}, 1, "cannot read '/does/not/exist'");
     fails({pdf, "a", "--model", pdf}, 1, "this is no search network of htpd");
