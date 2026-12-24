@@ -198,10 +198,14 @@ std::vector<AnswerPart> choose(const Bundle& bundle, const std::vector<Passage>&
     return parts;
 }
 
-Result<std::unique_ptr<SearchNetwork>> find_network(const fs::path& file) {
+fs::path network_named(const fs::path& file) {
     const char* const named = std::getenv("HTPD_MODEL");
-    const fs::path path = !file.empty() ? file : named != nullptr ? fs::path(named) : fs::path();
-    if (path.empty() && SearchNetwork::built_in().empty()) return std::unique_ptr<SearchNetwork>();
+    return !file.empty() || named == nullptr ? file : fs::path(named);
+}
+
+Result<std::unique_ptr<SearchNetwork>> find_network(const fs::path& file) {
+    const fs::path path = network_named(file);
+    if (path == "none" || (path.empty() && SearchNetwork::built_in().empty())) return std::unique_ptr<SearchNetwork>();
     auto network = path.empty() ? SearchNetwork::read(SearchNetwork::built_in()) : SearchNetwork::open(path);
     if (!network) return std::unexpected(network.error());
     return std::make_unique<SearchNetwork>(std::move(*network));

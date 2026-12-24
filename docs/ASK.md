@@ -150,6 +150,7 @@ file is taken with:
 ```sh
 make MODEL=/path/to/network.bin                          # into the program (CMake: -DHTPD_MODEL=...)
 htpd ask manual.pdf "..." --model /path/to/network.bin   # only this time
+htpd ask manual.pdf "..." --model none                   # no network: only the words are compared
 export HTPD_MODEL=/path/to/network.bin                   # for every command
 ```
 

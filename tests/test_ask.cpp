@@ -786,17 +786,17 @@ Ran ask(std::initializer_list<std::string_view> arguments, std::string input = "
 
 TEST(ask_command_answers_with_the_page) {
     const std::string pdf = data_file("sample.pdf").string();
-    const Ran one = ask({pdf, "What is the output current?", "--ocr", "off", "--tokens", "60"});
+    const Ran one = ask({pdf, "What is the output current?", "--ocr", "off", "--model", "none", "--tokens", "60"});
     CHECK_EQ(one.code, 0);
     CHECK_EQ(one.out, "sample.pdf, 5 pages\n\n[p 3 | 3.1 Thermal derating]\nIf the temperature exceeds 85 \u00B0C, the controller shall reduce the "
                       "charging current unless emergency mode is enabled.\nIf the output current exceeds 180 A for more than 2 s, "
                       "the controller shall open the contactor.\n");
-    const Ran two = ask({pdf, "--ocr", "off"}, "output current\r\n\n  \nWhen does it reduce the current?\n");
+    const Ran two = ask({pdf, "--ocr", "off", "--model", "none"}, "output current\r\n\n  \nWhen does it reduce the current?\n");
     CHECK_EQ(two.code, 0);
     CHECK(two.out.starts_with("sample.pdf, 5 pages\n\nQuestion: output current\n[p 3 | "));
     CHECK(two.out.contains("\n\nQuestion: When does it reduce the current?\n[p "));
-    CHECK(ask({pdf, "output current", "--ocr", "off", "--times", "--no-cache"}).err.contains("passages "));
-    const Ran data = ask({pdf, "output current", "--json", "--ocr", "off"});
+    CHECK(ask({pdf, "output current", "--ocr", "off", "--model", "none", "--times", "--no-cache"}).err.contains("passages "));
+    const Ran data = ask({pdf, "output current", "--json", "--ocr", "off", "--model", "none"});
     CHECK(json::parse(data.out).has_value());
 }
 
@@ -812,6 +812,10 @@ TEST(ask_command_takes_the_network_that_is_asked_for) {
     CHECK_EQ(parts("2"), 2);
     setenv("HTPD_MODEL", small.c_str(), 1);
     CHECK_EQ(ask({pdf, "output current", "--ocr", "off", "--json"}).out, one.out);
+    const Ran none = ask({pdf, "output current", "--ocr", "off", "--model", "none", "--json"});   // only the words
+    CHECK(none.code == 0 && none.err.empty() && none.out != one.out);
+    setenv("HTPD_MODEL", "none", 1);
+    CHECK_EQ(ask({pdf, "output current", "--ocr", "off", "--json"}).out, none.out);
     setenv("HTPD_MODEL", "/does/not/exist", 1);
     CHECK_EQ(ask({pdf, "output current", "--ocr", "off"}).code, 1);                     // never another one in silence
     CHECK_EQ(ask({pdf, "output current", "--ocr", "off", "--model", small}).code, 0);   // the option goes first
@@ -947,7 +951,7 @@ TEST(mcp_tools_give_the_text_with_its_pages) {
     const std::string two = tool(server, "ask", R"({"file":"sample.pdf","questions":["output current","contactor coil"],"tokens":60})");
     CHECK(two.contains("\n\nQuestion: output current\n[p 3 | ") && two.contains("\n\nQuestion: contactor coil\n[p "));
     CHECK_EQ(tool(server, "ask", R"({"file":"sample.pdf","questions":"output current","tokens":60})"),
-             ask({data_file("sample.pdf").string(), "output current", "--tokens", "60", "--ocr", "off"}).out);   // the same as the command
+             ask({data_file("sample.pdf").string(), "output current", "--tokens", "60", "--ocr", "off", "--model", "none"}).out);   // the same as the command
 }
 
 TEST(mcp_a_long_text_comes_in_parts_and_a_changed_file_is_read_again) {

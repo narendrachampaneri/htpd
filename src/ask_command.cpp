@@ -31,7 +31,8 @@ Options:
                             and signs (default 700)
       --json                The same as JSON, with scores
       --model <file>        Another search network than the one in the program
-                            (also: the environment variable HTPD_MODEL)
+                            (also: the environment variable HTPD_MODEL), or
+                            none: only the words are compared
       --no-cache            Do not keep the text of a PDF for the next question,
                             and do not use what was kept
       --password <text>     Password of an encrypted PDF (its text is not kept)
@@ -148,13 +149,20 @@ int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostre
         last = now;
     };
     // The network gets ready while the document is opened. What is wrong with a file that was named is said at once.
-    const auto network = std::async(std::launch::async, [&] { return find_network(model); }).share();
+    std::unique_ptr<SearchNetwork> network;
+    std::string wrong_network;
+    auto getting = std::async(std::launch::async, [&] {
+        if (auto found = find_network(model)) network = std::move(*found);
+        else wrong_network = found.error().message;
+    });
     const auto network_fails = [&] {
-        if (network.get()) return false;
-        err << "htpd: " << network.get().error().message << '\n';
+        if (getting.valid()) getting.get();
+        if (wrong_network.empty()) return false;
+        err << "htpd: " << wrong_network << '\n';
         return true;
     };
-    if ((!model.empty() || std::getenv("HTPD_MODEL") != nullptr) && network_fails()) return 1;
+    const bool named = !network_named(model).empty();
+    if (named && network_fails()) return 1;
 
     if (isatty(STDERR_FILENO) != 0) {
         open.on_progress = [](int done, int total) {
@@ -168,9 +176,9 @@ int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostre
     }
     lap("document");
     if (network_fails()) return 1;
-    if (*network.get() == nullptr) err << "htpd: this program was built without a search network (docs/ASK.md): only the words are compared\n";
+    if (network == nullptr && !named) err << "htpd: this program was built without a search network (docs/ASK.md): only the words are compared\n";
     lap("network");
-    const Search search(std::move(*bundle), network.get()->get(), threads);
+    const Search search(std::move(*bundle), network.get(), threads);
     lap(std::format("{} passages", search.passages().size()));
     if (search.passages().empty()) {
         err << std::format("htpd: '{}' has no text\n", file);

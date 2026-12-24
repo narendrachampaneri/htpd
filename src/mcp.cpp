@@ -275,7 +275,8 @@ int run_mcp(std::span<const std::string_view> args, std::istream& in, std::ostre
             out << "htpd mcp - PDFs for AI programs, as a server of the Model Context Protocol (standard input and output)\n\n"
                    "  --root <folder>       Where relative paths start (default: the current folder)\n"
                    "  --no-cache            Do not keep the text of PDFs\n"
-                   "  --model <file>        Another search network than the one in the program\n\n"
+                   "  --model <file>        Another search network than the one in the program,\n"
+                   "                        or none: only the words are compared\n\n"
                    "The tools: ask {file, questions, tokens}, contents {file}, read {file, pages or section}. docs/ASK.md tells\n"
                    "how to add the server to an AI program.\n";
             return 0;
@@ -296,7 +297,7 @@ int run_mcp(std::span<const std::string_view> args, std::istream& in, std::ostre
         err << "htpd: " << network.error().message << '\n';
         return 1;
     }
-    if (*network == nullptr) err << "htpd: this program was built without a search network (docs/ASK.md): only the words are compared\n";
+    if (*network == nullptr && network_named(model).empty()) err << "htpd: this program was built without a search network (docs/ASK.md): only the words are compared\n";
 
     McpServer server(network->get(), std::move(options));
     std::string line;

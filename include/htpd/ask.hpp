@@ -40,8 +40,10 @@ struct OpenOptions {
 // The text of a PDF that was opened with a password is never kept.
 Result<Bundle> open_document(const std::filesystem::path& file, const OpenOptions& options);
 
-// The search network: the file `file` when it is given, else the one the environment variable HTPD_MODEL names, else the
-// one that is part of the program. An empty pointer when there is none: then only the word search is used.
+// The file of the search network that is asked for: `file`, else what the environment variable HTPD_MODEL names, else "".
+std::filesystem::path network_named(const std::filesystem::path& file);
+// That network, or the one that is part of the program when none is named. An empty pointer when the program has none, or
+// when "none" is named: then only the word search is used.
 Result<std::unique_ptr<SearchNetwork>> find_network(const std::filesystem::path& file);
 
 struct AskSettings {
