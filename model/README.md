@@ -105,8 +105,8 @@ From `eval/report.md`, 133 test questions on two public manuals:
 
 | | R@1 | R@5 | MRR | Page | Answer in the text |
 |---|---|---|---|---|---|
-| without the re-ranker (`htpd-words`) | 0.658 | 0.928 | 0.771 | 0.613 | 0.892 |
-| with the re-ranker (`htpd-rerank`, the default) | 0.784 | 0.955 | 0.862 | 0.685 | 0.919 |
+| without the re-ranker (`htpd-words`) | 0.658 | 0.928 | 0.771 | 0.613 | 0.901 |
+| with the re-ranker (`htpd-rerank`, the default) | 0.784 | 0.955 | 0.862 | 0.685 | 0.928 |
 
 111 of the questions have an answer in the manuals, so one question is 0.009,
 and chance alone moves such a value: the 95 % range is about 0.08 up and down

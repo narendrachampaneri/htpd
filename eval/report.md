@@ -16,20 +16,20 @@ share of the whole document.
 
 | System | Questions | R@1 | R@5 | R@10 | MRR | Page | Not found | False not found | Answer in text | Tokens | Of whole | ms/question |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| B0 whole document | 133 | - | - | - | - | - | 0.000 | 0.000 | 0.991 | 46449 | 100.0 % | 0.0 |
-| B1 chunks, BM25 | 133 | 0.351 | 0.748 | 0.838 | 0.506 | 0.514 | 0.000 | 0.000 | 0.811 | 2803 | 6.6 % | 0.5 |
-| B3 HTPD sections, BM25 | 133 | 0.631 | 0.865 | 0.928 | 0.739 | 0.559 | 0.000 | 0.000 | 0.820 | 2252 | 5.4 % | 0.3 |
+| B0 whole document | 133 | - | - | - | - | - | 0.000 | 0.000 | 1.000 | 46449 | 100.0 % | 0.0 |
+| B1 chunks, BM25 | 133 | 0.351 | 0.748 | 0.838 | 0.506 | 0.514 | 0.000 | 0.000 | 0.820 | 2803 | 6.6 % | 0.4 |
+| B3 HTPD sections, BM25 | 133 | 0.631 | 0.865 | 0.928 | 0.739 | 0.559 | 0.000 | 0.000 | 0.829 | 2252 | 5.4 % | 0.5 |
 
-Bundles: aapcs64, riscv-debug. Run on 2026-12-23, Linux x86_64, Python 3.13.18.
+Bundles: aapcs64, riscv-debug. Run on 2026-12-24, Linux x86_64, Python 3.13.18.
 
 ### HTPD
 
 | System | Questions | R@1 | R@5 | R@10 | MRR | Page | Not found | False not found | Answer in text | Tokens | Of whole | ms/question |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| HTPD reader (words, tree, re-ranker) | 133 | 0.784 | 0.955 | 0.982 | 0.862 | 0.685 | 0.955 | 0.009 | 0.919 | 2455 | 5.9 % | 10.4 |
-| HTPD reader without the re-ranker | 133 | 0.658 | 0.928 | 0.973 | 0.771 | 0.613 | 0.955 | 0.009 | 0.892 | 2441 | 5.9 % | 6.1 |
+| HTPD reader (words, tree, re-ranker) | 133 | 0.784 | 0.955 | 0.982 | 0.862 | 0.685 | 0.955 | 0.009 | 0.928 | 2455 | 5.9 % | 11.0 |
+| HTPD reader without the re-ranker | 133 | 0.658 | 0.928 | 0.973 | 0.771 | 0.613 | 0.955 | 0.009 | 0.901 | 2441 | 5.9 % | 7.4 |
 
-Bundles: aapcs64, riscv-debug. Run on 2026-12-23, Linux x86_64, Python 3.13.18.
+Bundles: aapcs64, riscv-debug. Run on 2026-12-24, Linux x86_64, Python 3.13.18.
 
 ## Split: tune
 

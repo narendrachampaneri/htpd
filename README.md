@@ -307,9 +307,9 @@ Most of a file with figures is their pictures, at its very end; the text comes f
 
 | | Right section first | Right section in the first 5 | Right page | Answer in the text for the AI |
 |---|---:|---:|---:|---:|
-| **HTPD reader** | **0.78** | **0.95** | **0.68** | **0.92** |
-| Plain word search over HTPD sections | 0.63 | 0.86 | 0.56 | 0.82 |
-| Plain word search over 500-token chunks | 0.35 | 0.75 | 0.51 | 0.81 |
+| **HTPD reader** | **0.78** | **0.95** | **0.68** | **0.93** |
+| Plain word search over HTPD sections | 0.63 | 0.86 | 0.56 | 0.83 |
+| Plain word search over 500-token chunks | 0.35 | 0.75 | 0.51 | 0.82 |
 
 The text handed to the AI is about 6 % of the whole document, and the reader
 correctly says "not in this file" for 95 % of the questions the manuals do
