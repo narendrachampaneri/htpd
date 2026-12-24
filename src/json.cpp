@@ -3,7 +3,6 @@
 #include <charconv>
 #include <cmath>
 #include <format>
-#include <ranges>
 
 #include "htpd/text.hpp"
 #include "htpd/unicode.hpp"
@@ -67,12 +66,11 @@ private:
         while (true) {
             spaces();
             if (peek() != '"') return wrong("a name was expected");
-            auto& [name, member] = v.members.emplace_back();
-            if (!string(name)) return false;
+            if (!string(v.names.emplace_back())) return false;
             spaces();
             if (peek() != ':') return wrong("':' was expected");
             ++at_;
-            if (!value(member, depth + 1)) return false;
+            if (!value(v.items.emplace_back(), depth + 1)) return false;
             spaces();
             const char c = peek();
             if (c != ',' && c != '}') return wrong("',' or '}' was expected");
@@ -180,8 +178,8 @@ private:
 }  // namespace
 
 const Value* Value::find(std::string_view name) const {
-    for (const auto& [key, member] : members | std::views::reverse) {
-        if (key == name) return &member;
+    for (std::size_t i = names.size(); i > 0; --i) {
+        if (names[i - 1] == name) return &items[i - 1];
     }
     return nullptr;
 }
@@ -232,7 +230,7 @@ std::string write(const Value& v) {
             for (const Value& item : v.items) out += (out.empty() ? "" : ",") + write(item);
             return "[" + out + "]";
         case Value::Kind::Object:
-            for (const auto& [name, member] : v.members) out += (out.empty() ? "" : ",") + quote(name) + ":" + write(member);
+            for (std::size_t i = 0; i < v.names.size(); ++i) out += (i > 0 ? "," : "") + quote(v.names[i]) + ":" + write(v.items[i]);
             return "{" + out + "}";
     }
     return "null";

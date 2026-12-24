@@ -2,12 +2,14 @@
 #include <unistd.h>   // isatty
 
 #include <charconv>
+#include <chrono>
 #include <cstdio>
 #include <format>
 #include <istream>
 #include <ostream>
 
 #include "htpd/ask.hpp"
+#include "htpd/cache.hpp"
 #include "htpd/text.hpp"
 
 namespace htpd {
@@ -28,7 +30,9 @@ Options:
       --json                The same as JSON, with scores
       --model <file>        Another search network than the one in the program
                             (also: the environment variable HTPD_MODEL)
-      --password <text>     Password of an encrypted PDF
+      --no-cache            Do not keep the text of a PDF for the next question,
+                            and do not use what was kept
+      --password <text>     Password of an encrypted PDF (its text is not kept)
       --ocr <auto|on|off>   Text in pictures and scanned pages, as for convert
       --ocr-lang <langs>    Tesseract language(s), e.g. eng+deu (default eng)
 
@@ -38,6 +42,7 @@ Options for tuning (docs/ASK.md):
       --gap <x>             Leave out passages that score this much less than
                             the best one
       --threads <n>         Processors to use (default: all, at most 8)
+      --times               Say on the error output where the time went
 )";
 
 template <class T>
@@ -50,10 +55,11 @@ bool parse_number(std::string_view s, T least, T most, T& out) {
 
 int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostream& out, std::ostream& err) {
     OpenOptions open;
+    open.cache = TextCache::usual_folder();
     AskSettings settings;
     std::string file, model;
     std::vector<std::string> questions;
-    bool as_json = false, no_more_options = false;
+    bool as_json = false, no_more_options = false, times = false;
     unsigned threads = 0;
 
     const auto usage_error = [&](std::string_view message) {
@@ -77,6 +83,14 @@ int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostre
         }
         if (arg == "--json") {
             as_json = true;
+            continue;
+        }
+        if (arg == "--no-cache") {
+            open.cache.clear();
+            continue;
+        }
+        if (arg == "--times") {
+            times = true;
             continue;
         }
         if (i + 1 == args.size()) return usage_error(std::format("unknown option '{}', or its value is missing", arg));
@@ -120,12 +134,21 @@ int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostre
         if (const std::string wrong = wrong_question(q); !wrong.empty()) return usage_error(wrong);
     }
 
+    std::string took;
+    auto last = std::chrono::steady_clock::now();
+    const auto lap = [&](std::string_view what) {
+        const auto now = std::chrono::steady_clock::now();
+        took += std::format("{}{} {:.1f} ms", took.empty() ? "" : ", ", what, std::chrono::duration<double, std::milli>(now - last).count());
+        last = now;
+    };
     const auto network = find_network(model);
     if (!network) {
         err << "htpd: " << network.error().message << '\n';
         return 1;
     }
     if (*network == nullptr) err << "htpd: this program was built without a search network (docs/ASK.md): only the words are compared\n";
+
+    lap("network");
 
     if (isatty(STDERR_FILENO) != 0) {
         open.on_progress = [](int done, int total) {
@@ -137,13 +160,17 @@ int run_ask(std::span<const std::string_view> args, std::istream& in, std::ostre
         err << "htpd: " << bundle.error().message << '\n';
         return 1;
     }
+    lap("document");
     const Search search(std::move(*bundle), network->get(), threads);
+    lap(std::format("{} passages", search.passages().size()));
     if (search.passages().empty()) {
         err << std::format("htpd: '{}' has no text\n", file);
         return 1;
     }
     std::vector<Answer> answers;
     for (const std::string& q : questions) answers.push_back(search.ask(q, settings));
+    lap(std::format("{} question{}", questions.size(), questions.size() == 1 ? "" : "s"));
+    if (times) err << "htpd: " << took << '\n';
     out << (as_json ? answers_as_json(search.bundle(), answers) : answers_as_text(search.bundle(), answers));
     return 0;
 }

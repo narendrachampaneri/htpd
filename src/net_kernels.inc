@@ -3,7 +3,7 @@
 // has an instruction for it, HTPD_WIDEN (so many bytes from an address as whole numbers).
 
 #define HTPD_FN HTPD_TARGET static
-#define HTPD_IN HTPD_TARGET [[gnu::always_inline]] static inline
+#define HTPD_IN __attribute__((always_inline)) HTPD_TARGET static inline
 
 namespace HTPD_NAME {
 

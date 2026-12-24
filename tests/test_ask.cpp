@@ -1,12 +1,15 @@
 // The tests of `htpd ask` and of what it is built from. The harness is in harness.hpp, main() in test_main.cpp.
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <initializer_list>
+#include <iterator>
 #include <random>
 #include <span>
 #include <sstream>
@@ -21,6 +24,7 @@
 #include "harness.hpp"
 #include "htpd/ask.hpp"
 #include "htpd/bundle_reader.hpp"
+#include "htpd/cache.hpp"
 #include "htpd/converter.hpp"
 #include "htpd/json.hpp"
 #include "htpd/passages.hpp"
@@ -99,7 +103,7 @@ TEST(json_values_are_read_and_written_as_they_stand) {
     CHECK_EQ(json::write(*v), "{\"a\":[1,-2.5e3,0.10,true,false,null],\"b\":{\"c\":\"x\\n\u00E9\U0001F600/\"},\"a2\":\"\",\"b\":7}");
     CHECK_EQ(v->find("a")->items[1].number().value_or(0), -2500.0);
     CHECK_EQ(v->find("b")->integer().value_or(0), 7);              // a name that stands there twice: the last one
-    CHECK(v->find("none") == nullptr && v->items.empty());
+    CHECK(v->find("none") == nullptr && v->find("a")->find("a") == nullptr);
     CHECK(!v->find("a")->items[2].integer());                      // 0.10 is no whole number
     CHECK(!json::parse("1e999")->number());                        // larger than any number of the computer
     CHECK_EQ(json::quote("a\"\\\t\x01\x7F\xFF"), "\"a\\\"\\\\\\t\\u0001\\u007f\uFFFD\"");
@@ -538,6 +542,122 @@ TEST(search_the_file_of_the_network_says_what_is_unsure_and_far_below) {
     CHECK_EQ(parts("null", "1000"), "2");
 }
 
+// ---- the cache (cache.cpp) --------------------------------------------------
+
+TEST(cache_gives_back_what_was_kept_and_nothing_damaged) {
+    const fs::path folder = scratch("cache") / "a" / "htpd";
+    const TextCache cache(folder);
+    const std::string key = std::string(64, 'a') + "-deu";
+    CHECK(!cache.find(key));
+    cache.store(key, {"the text\nof a file", true});
+    const auto kept = cache.find(key);
+    REQUIRE(kept.has_value());
+    CHECK_EQ(kept->text, "the text\nof a file");
+    CHECK(kept->pictures_unread);
+    CHECK(!cache.find(std::string(64, 'a')));   // another language, another text
+    CHECK_EQ(cache.file(key).filename().string(), std::string(64, 'a') + "-" + kVersion + ".1-deu.text");
+    CHECK(fs::status(folder).permissions() == fs::perms::owner_all);
+    CHECK(fs::status(cache.file(key)).permissions() == (fs::perms::owner_read | fs::perms::owner_write));
+    CHECK_EQ(std::distance(fs::directory_iterator(folder), fs::directory_iterator()), 1);   // no unfinished file stays
+
+    const std::string good = read_file_bytes(cache.file(key)).value_or("");
+    for (std::size_t at = 0; at < good.size(); ++at) {   // any byte
+        std::string bad = good;
+        bad[at] = static_cast<char>(bad[at] ^ 1);
+        write(cache.file(key), bad);
+        CHECK(!cache.find(key));
+    }
+    for (const std::string& bad : {std::string(), good.substr(0, good.size() - 1), good + "x", std::string("\n")}) {
+        write(cache.file(key), bad);
+        CHECK(!cache.find(key));
+    }
+    cache.store(key, {"again", false});
+    CHECK(cache.find(key) && !cache.find(key)->pictures_unread);
+}
+
+TEST(cache_the_files_not_used_for_longest_go_first) {
+    const fs::path folder = scratch("room");
+    const TextCache cache(folder, 1000);
+    const auto key = [](char c) { return std::string(64, c); };
+    const auto age = [&](const fs::path& file, int hours) { fs::last_write_time(file, fs::file_time_type::clock::now() - std::chrono::hours(hours)); };
+    write(folder / "other.text", std::string(5000, 'x'));   // not a file of the cache: it does not count and is never removed
+    write(folder / (key('0') + "-x.text-1-1.part"), "x");
+    age(folder / (key('0') + "-x.text-1-1.part"), 30);
+    for (const char c : {'a', 'b', 'c'}) cache.store(key(c), {std::string(250, c), false});
+    age(cache.file(key('a')), 3);
+    age(cache.file(key('b')), 2);
+    age(cache.file(key('c')), 1);
+    CHECK(cache.find(key('a')).has_value());   // now it is the last one that was used
+    cache.store(key('d'), {std::string(250, 'd'), false});
+    CHECK(cache.find(key('a')) && !cache.find(key('b')) && cache.find(key('c')) && cache.find(key('d')));
+    cache.store(key('e'), {std::string(2000, 'e'), false});   // larger than the whole cache may be
+    CHECK(!cache.find(key('e')) && cache.find(key('d')));
+    CHECK(fs::exists(folder / "other.text") && !fs::exists(folder / (key('0') + "-x.text-1-1.part")));
+}
+
+TEST(cache_where_it_is) {
+    const std::string home = std::getenv("HOME") != nullptr ? std::getenv("HOME") : "", xdg = std::getenv("XDG_CACHE_HOME") != nullptr ? std::getenv("XDG_CACHE_HOME") : "";
+    setenv("HOME", "/home/x", 1);
+    setenv("XDG_CACHE_HOME", "/c", 1);
+    CHECK_EQ(TextCache::usual_folder().string(), "/c/htpd");
+    setenv("XDG_CACHE_HOME", "not/absolute", 1);
+    CHECK_EQ(TextCache::usual_folder().string(), "/home/x/.cache/htpd");
+    unsetenv("XDG_CACHE_HOME");
+    unsetenv("HOME");
+    CHECK(TextCache::usual_folder().empty());
+    if (!home.empty()) setenv("HOME", home.c_str(), 1);
+    if (!xdg.empty()) setenv("XDG_CACHE_HOME", xdg.c_str(), 1);
+}
+
+TEST(cache_a_pdf_is_converted_once) {
+    const fs::path dir = scratch("once");
+    fs::copy_file(data_file("sample.pdf"), dir / "first.pdf");
+    int converted = 0;
+    OpenOptions options;
+    options.ocr = OcrMode::Off;
+    options.cache = dir / "cache";
+    options.on_progress = [&](int done, int) { converted += done == 1; };
+    const auto one = open_document(dir / "first.pdf", options);
+    REQUIRE(one.has_value());
+    CHECK_EQ(converted, 1);
+    fs::rename(dir / "first.pdf", dir / "second.pdf");
+    const auto two = open_document(dir / "second.pdf", options);
+    REQUIRE(two.has_value());
+    CHECK_EQ(converted, 1);
+    CHECK_EQ(two->source_file, "second.pdf");   // the same document under its name of today
+    CHECK_EQ(cut_passages(*two).size(), cut_passages(*one).size());
+    std::ofstream(dir / "second.pdf", std::ios::app) << "\n";   // another file
+    CHECK(open_document(dir / "second.pdf", options).has_value());
+    CHECK_EQ(converted, 2);
+    options.password = "secret";   // the text of a protected PDF is not kept
+    CHECK(open_document(dir / "second.pdf", options).has_value());
+    CHECK_EQ(converted, 3);
+    options.password.clear();
+    options.cache.clear();
+    CHECK(open_document(dir / "second.pdf", options).has_value());
+    CHECK_EQ(converted, 4);
+    CHECK_EQ(std::distance(fs::directory_iterator(dir / "cache"), fs::directory_iterator()), 2);
+}
+
+TEST(cache_pictures_that_could_not_be_read_are_tried_again) {
+    const fs::path dir = scratch("pictures");
+    write(dir / "tesseract", "#!/bin/sh\necho 'tesseract 1.0'\n[ \"$1\" = --list-langs ] && echo eng\nexit 0\n");   // reads nothing, but is there
+    fs::permissions(dir / "tesseract", fs::perms::owner_all);
+    int converted = 0;
+    OpenOptions options;
+    options.cache = dir / "cache";
+    options.ocr_options.program = "/no/such/program";
+    options.on_progress = [&](int done, int) { converted += done == 1; };
+    (void)open_document(data_file("ocr.pdf"), options);
+    (void)open_document(data_file("ocr.pdf"), options);
+    CHECK_EQ(converted, 1);
+    options.ocr_options.program = (dir / "tesseract").string();
+    (void)open_document(data_file("ocr.pdf"), options);
+    CHECK_EQ(converted, 2);
+    (void)open_document(data_file("ocr.pdf"), options);
+    CHECK_EQ(converted, 2);
+}
+
 // ---- the command `htpd ask` (ask_command.cpp) -------------------------------
 
 struct Ran {
@@ -546,6 +666,7 @@ struct Ran {
 };
 Ran ask(std::initializer_list<std::string_view> arguments, std::string input = "") {
     const std::vector<std::string_view> list(arguments);
+    setenv("XDG_CACHE_HOME", (fs::temp_directory_path() / std::format("htpd-ask-test-{}", static_cast<long>(getpid())) / "usual").c_str(), 1);
     std::istringstream in(input);
     std::ostringstream out, err;
     const int code = run_ask(list, in, out, err);
@@ -562,6 +683,7 @@ TEST(ask_command_answers_with_the_page) {
     CHECK_EQ(two.code, 0);
     CHECK(two.out.starts_with("sample.pdf, 5 pages\n\nQuestion: output current\n[p 3 | "));
     CHECK(two.out.contains("\n\nQuestion: When does it reduce the current?\n[p "));
+    CHECK(ask({pdf, "output current", "--ocr", "off", "--times", "--no-cache"}).err.contains("passages "));
     const Ran data = ask({pdf, "output current", "--json", "--ocr", "off"});
     CHECK(json::parse(data.out).has_value());
 }

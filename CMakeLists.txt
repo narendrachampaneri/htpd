@@ -64,6 +64,7 @@ add_library(htpd_core STATIC
   src/ask_command.cpp
   src/bundle_reader.cpp
   src/bundle_writer.cpp
+  src/cache.cpp
   src/columns.cpp
   src/contents.cpp
   src/converter.cpp

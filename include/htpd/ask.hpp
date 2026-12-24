@@ -32,10 +32,12 @@ struct OpenOptions {
     std::string password;            // of an encrypted PDF
     OcrMode ocr = OcrMode::Auto;     // as for `htpd convert`
     OcrOptions ocr_options;
+    std::filesystem::path cache;     // the folder where the text of a converted PDF is kept (cache.hpp); empty: nowhere
     std::function<void(int done, int total)> on_progress;   // while a PDF is converted: once per page
 };
 
-// Opens a PDF (it is converted in memory), a single .htpd file or a bundle folder.
+// Opens a PDF (it is converted in memory, or its text is taken from the cache), a single .htpd file or a bundle folder.
+// The text of a PDF that was opened with a password is never kept.
 Result<Bundle> open_document(const std::filesystem::path& file, const OpenOptions& options);
 
 // The search network: the file `file` when it is given, else the one the environment variable HTPD_MODEL names, else the
@@ -50,7 +52,7 @@ struct AskSettings {
                                      // file of the network says, else kGap
 };
 
-inline constexpr float kGap = 5;     // scores of the last judge
+inline constexpr float kGap = 8;     // scores of the last judge
 
 // Passages that stand one after the other in one section.
 struct AnswerPart {

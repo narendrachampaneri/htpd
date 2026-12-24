@@ -2,9 +2,9 @@
 
 #include <algorithm>
 #include <bit>
-#include <cstring>
 #include <string>
 
+#include "fast_hash.hpp"
 #include "htpd/unicode.hpp"
 
 namespace htpd {
@@ -13,20 +13,7 @@ namespace {
 
 constexpr std::size_t kLongestWord = 100;   // characters: a longer word is unknown
 
-std::size_t hash_of(std::string_view s, bool goes_on) {
-    std::uint64_t h = goes_on ? 0x9E3779B97F4A7C15u : 0x2545F4914F6CDD1Du;
-    while (s.size() >= 8) {
-        std::uint64_t v;
-        std::memcpy(&v, s.data(), 8);
-        h = (h ^ v) * 0xFF51AFD7ED558CCDu;
-        h ^= h >> 32;
-        s.remove_prefix(8);
-    }
-    std::uint64_t v = s.size() + 1;
-    for (const char c : s) v = v << 8 | static_cast<unsigned char>(c);
-    h = (h ^ v) * 0xFF51AFD7ED558CCDu;
-    return static_cast<std::size_t>(h ^ (h >> 32));
-}
+std::size_t hash_of(std::string_view s, bool goes_on) { return static_cast<std::size_t>(fast_hash(s, goes_on ? 1 : 2)); }
 
 constexpr bool is_ascii_letter_or_digit(unsigned char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');

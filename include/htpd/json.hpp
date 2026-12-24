@@ -6,7 +6,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "htpd/types.hpp"
@@ -17,8 +16,8 @@ struct Value {
     enum class Kind : std::uint8_t { Null, Bool, Number, String, Array, Object } kind = Kind::Null;
     bool flag = false;
     std::string text;                                     // of a string; of a number: as it was written
-    std::vector<Value> items;                             // of an array
-    std::vector<std::pair<std::string, Value>> members;   // of an object, in their order
+    std::vector<Value> items;                             // of an array; of an object: the values of its members
+    std::vector<std::string> names;                       // of an object: the name of each item
 
     bool is(Kind k) const { return kind == k; }
     // The member with this name (the last one, when it stands there twice), or nullptr: also when this is no object.

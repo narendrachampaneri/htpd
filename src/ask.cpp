@@ -7,8 +7,10 @@
 #include <functional>
 #include <system_error>
 
+#include "htpd/cache.hpp"
 #include "htpd/converter.hpp"
 #include "htpd/json.hpp"
+#include "htpd/sha256.hpp"
 #include "htpd/text.hpp"
 #include "htpd/unicode.hpp"
 #include "parallel.hpp"
@@ -118,6 +120,23 @@ Result<Bundle> open_document(const fs::path& file, const OpenOptions& options) {
             return read_single_file(*content, name);
         }
     }
+    std::string key;
+    const TextCache cache(options.cache);
+    if (!options.cache.empty() && options.password.empty()) {
+        const auto digest = sha256_file(file);
+        if (!digest) return std::unexpected(digest.error());
+        key = digest->sha256_hex;
+        if (options.ocr == OcrMode::Off) key += "-no-ocr";
+        else if (options.ocr_options.language != "eng") key += "-" + options.ocr_options.language;
+        const auto kept = cache.find(key);
+        // Pictures that nobody could read then may be read now.
+        if (kept && (!kept->pictures_unread || options.ocr == OcrMode::Off || !find_ocr(options.ocr_options).available)) {
+            if (auto bundle = read_single_file(kept->text, name)) {
+                bundle->source_file = name;   // the same PDF may have had another name
+                return bundle;
+            }
+        }
+    }
     ConvertOptions convert;
     convert.input = file;
     convert.password = options.password;
@@ -127,8 +146,10 @@ Result<Bundle> open_document(const fs::path& file, const OpenOptions& options) {
     auto converted = convert_in_memory(convert);
     if (!converted) return std::unexpected(converted.error());
     auto bundle = read_single_file(converted->text, name);
+    const OcrReport& ocr = converted->report.ocr;
+    if (bundle && !key.empty()) cache.store(key, {std::move(converted->text), ocr.pages_unread + ocr.pictures_unread > 0});
     const bool has_text = bundle && std::ranges::any_of(bundle->sections, [](const BundleSection& s) { return !s.blocks.empty(); });
-    if (bundle && !has_text && converted->report.ocr.pages_unread > 0) {
+    if (bundle && !has_text && ocr.pages_unread > 0) {
         return fail(std::format("'{}' has no text: its pages are pictures (scans). Install the free Tesseract OCR program to read them "
                                 "(Ubuntu: sudo apt install tesseract-ocr)", name));
     }
