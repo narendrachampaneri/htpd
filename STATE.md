@@ -1,6 +1,6 @@
 # Where the work stands
 
-Written on 2026-12-23, 16:25 UTC. Every number here was measured. The commits of the branches and the log of
+Written on 2026-12-24. Every number here was measured. The commits of the branches and the log of
 `docs/ROADMAP.md` say more.
 
 ## In short
@@ -12,6 +12,7 @@ Written on 2026-12-23, 16:25 UTC. Every number here was measured. The commits of
 | 3. Signs with a wrong code are read from their shape | done | `claude/step-3-wrong-symbols` |
 | 4. Tables | done | `claude/step-4-tables` |
 | 4. The reader wins back its lost points, better questions | done | `claude/step-4-reader` |
+| 5. Three fixes: broken words, size of turned pages, one question | done | `claude/step-5-three-fixes` |
 | **Everything together, with the final numbers** | done | `claude/intelligent-euler-v8ycip` |
 
 `main` (f2f3fd7) was not touched, and there is no pull request. The owner decides what goes to `main`. Take the last
@@ -25,9 +26,9 @@ The 65 articles that are only measured (all stages: `tests/bench/README.md` on t
 |---|---:|---:|
 | Headings found | 77.9 % | 86.7 % |
 | False headings | 163 | 135 |
-| Paragraphs whole | 67.6 % | 74.8 % |
+| Paragraphs whole | 67.6 % | 80.5 % |
 | Cells in their row | 85.5 % | 93.0 % |
-| Tables with 90 % of their cells | 59.7 % | 79.2 % |
+| Tables with 90 % of their cells | 59.7 % | 79.9 % |
 | Signs found (±, μ, ≤, Greek letters ...) | 83.1 % | 98.0 % |
 
 The cells are counted more fairly since 2026-12-23 (a lost row does not take the row of another), so older notes have
@@ -39,9 +40,9 @@ HTPD and another free program (PyMuPDF4LLM 2.3) on the same 36 articles, one cou
 |---|---:|---:|---:|
 | Headings found | 84.4 % | 87.2 % | 78.0 % |
 | False headings | 16.1 % | 15.2 % | 18.9 % |
-| Paragraphs whole | 75.7 % | 77.8 % | 79.0 % |
+| Paragraphs whole | 75.7 % | 81.8 % | 79.0 % |
 | Cells in their row | 74.0 % | 84.2 % | 83.9 % |
-| Tables with 90 % of their cells | 42.3 % | 57.7 % | 56.4 % |
+| Tables with 90 % of their cells | 42.3 % | 59.0 % | 56.4 % |
 | Tables not found at all | 7.7 % | 7.7 % | 2.6 % |
 
 The fair part of it: only the 22 of these articles that are only counted and that nobody looked into (40 tables, so
@@ -51,20 +52,20 @@ one table is 2.5 %):
 |---|---:|---:|---:|
 | Headings found | 93.5 % | 93.5 % | 83.7 % |
 | False headings | 16.1 % | 16.1 % | 21.1 % |
-| Paragraphs whole | 78.5 % | 79.2 % | 81.8 % |
-| Cells in their row | 67.5 % | 78.8 % | 80.0 % |
-| Tables with 90 % of their cells | 37.5 % | 57.5 % | 50.0 % |
+| Paragraphs whole | 78.5 % | 84.1 % | 81.8 % |
+| Cells in their row | 67.5 % | 78.9 % | 80.0 % |
+| Tables with 90 % of their cells | 37.5 % | 60.0 % | 50.0 % |
 | Tables not found at all | 7.5 % | 7.5 % | 5.0 % |
 
 Reader, 111 test questions with an answer: right section first 0.721 -> 0.784, among the first five 0.928 -> 0.955, right
-page 0.640 -> 0.685, answer in the text 0.856 -> 0.919. Chance alone moves the first number by about 0.08.
+page 0.640 -> 0.685, answer in the text 0.856 -> 0.928 (0.009 of it by the corrected question). Chance alone moves the first number by about 0.08.
 
 Time: the public bench as before (-0.2 %). A short article takes 0.09 s of the processor, it was 0.08 s. The slowest
 article took 63 s and takes 8 s.
 
-Checks of the last state: 237 tests of the converter, 190 of the reader, its evaluation and the training, 84 of the
-bench, all in a fresh copy from GitHub, built with both build systems without a warning; the memory checker on all tests, 54
-real PDFs and 1,370 damaged ones; 546 PDFs converted, 427 of them scored.
+Checks of the last state (2026-12-24): 245 tests of the converter in both builds, 190 of the reader, its evaluation and
+the training, 84 of the bench, no warning, 27 difficult PDFs without a crash. The day before, on the state without the three
+fixes: the memory checker on all tests, 54 real PDFs and 1,370 damaged ones; 546 PDFs converted, 427 of them scored.
 
 ## Test with Claude itself
 
@@ -73,19 +74,19 @@ costs fewer tokens for exact questions about a long manual, and more when a shor
 
 ## Questions for the owner
 
-1. **An old test expects the wrong page size.** `reader_gives_the_size_of_a_rotated_page_as_shown` wants 792 x 612 for page 2
-   of `lowlevel.pdf`. Two other programs show this page as 612 x 792. `read_page` swaps the two numbers once too often.
-   With the fix exactly this one test fails, and AGENTS.md (rule 2) says: ask before a test is changed. 8 of the 546 PDFs
-   have turned pages. The change is ready: `patches/page-size.patch`. *May the test be corrected together with the code?*
-2. **A question of the evaluation expects an old way of writing.** `debug-052` wants `Essential | GND | ...`. The file has
-   `Essential [=====] | GND | ...`. *May the expected answer be brought up to date?*
-3. **Words broken at the end of a line** ("re- ported"). The 100 articles have about 3,980 of them. Today they stay as they
-   are. Rule that was tried: join the word only when the same word stands whole somewhere else in the same document. It
-   finds 3,030 cases: 2,991 right, 0 wrong, 38 where the article uses both forms, 1 unknown. It changes what the
-   documents promise today. *Should HTPD do it?*
+None is open. The owner agreed to three points on 2026-12-24, and all are done (`claude/step-5-three-fixes`):
+
+1. **Size of turned pages.** The old test expects 612 x 792 now, and `read_page` no longer swaps the two numbers. A figure at
+   the right side of a page that is stored turned was cut before (`scripts/turned_figure.py` makes such a page).
+2. **The question `debug-052`** expects the row as the file writes it.
+3. **Words broken at the end of a line** are whole when the document shows them whole in another place. In the 100 articles
+   78 % of them are whole now. `scripts/joined_words.py` holds every changed word against the publisher's text: 3,154 right,
+   11 that the article writes in both ways, 2 that the publisher's text does not have, none clearly wrong.
 
 ## Known faults, for later
 
+* About one in five broken words keeps its hyphen, because the document shows it nowhere whole. Without a dictionary
+  nothing tells that it is one word. Words in tables that are read from the tags of the PDF are not joined either.
 * A title with text behind it in the same line, and bold words at the start of a paragraph that are a title.
 * Headings of the form `2.A | Patients`.
 * One LaTeX article whose text layer holds only wrong characters.

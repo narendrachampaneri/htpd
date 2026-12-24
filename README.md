@@ -58,6 +58,7 @@ They expect the project in `/home/user/htpd` and this branch in `/tmp/htpd-work`
 | `signs_docs.sh BINARY NAME` | only the 180 articles with signs (19 s) |
 | `make_flyers.py`, `flyers.sh BINARY` | headings in 259 decorative fonts: how many are damaged (27 s) |
 | `cpu.py ROUNDS BINARY...` | processor time for 100 articles |
+| `cpu_old_new.py OLD,NEW FILE...` | the same for any PDFs, the two programs in turns |
 | `py_tests.sh [DIR]` | all Python tests, three parts at once |
 | `asan_build.sh SOURCE`, `fuzz_mutate.py SEED COUNT PDF` | the build that finds memory errors, and damaged PDFs for it |
 | `show_eval.py FILE...` | one line for each result of the evaluation of the reader |
@@ -79,6 +80,9 @@ of its day: when the script says `TEXT NOT FOUND`, the line looks different now.
 |---|---|
 | `word_faults.py NAME` | words that differ from the article only by a hyphen or a missing space |
 | `hyphen_rules.py` | how safely a word broken at the end of a line can be put together |
+| `joined_words.py OLD NEW FOLDER` | every word that NEW joins and OLD does not, against the publisher's text |
+| `same.py OLD NEW [--fig] FILE...` | converts the PDFs with both programs and shows the lines that differ |
+| `turned_figure.py FILE` | makes a page that is stored turned, with a picture at its right side |
 | `space_check.py`, `gap_label.py`, `spaces.py` | lost spaces: is each space that comes back also in the article? |
 | `hidden.py`, `lost_words.py`, `lost_where.py` | text that nobody can see; is every word that can be seen still there? |
 | `table_fail.py DIR FROM TO COUNT` | tables of which only a part was found, to look at the reasons |
