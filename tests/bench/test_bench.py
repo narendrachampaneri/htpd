@@ -27,6 +27,7 @@ sys.path.insert(0, str(HERE))
 
 import run_bench as rb  # noqa: E402
 import articles as ar  # noqa: E402
+import check_markdown as cm  # noqa: E402
 import layout_score as ls  # noqa: E402
 import table_score as ts  # noqa: E402
 
@@ -752,6 +753,137 @@ class LayoutScore(unittest.TestCase):
         self.assertNotEqual([it.text for it in d.store[0]], natural)
         truth = make_layouts.truth_of(d, "cols2")
         self.assertEqual(len(truth["pages"][0]["paragraphs"]), 6)
+
+
+PUMP_SINGLE = """---
+htpd_file: "0.1"
+title: "Pump"
+---
+
+# Contents
+
+* [S1] Contents - page 1
+
+# Sections
+
+<!-- htpd section {"n":1,"level":1,"pages":[1,1,1]} -->
+## [S1] Contents
+
+Path: Contents - page 1
+
+<!-- page 1 -->
+
+1 Use . . . . . 2 1.1 Start . . . . . 3 Figure 1. The pump . . . . . 2
+
+<!-- htpd section {"n":2,"level":1,"pages":[2,4,4]} -->
+## [S2] 1 Use
+
+Path: 1 Use - pages 2-4
+
+<!-- page 2 -->
+
+1 Use
+
+\u2022 Turn it a|b
+
+<!-- page 3 -->
+
+on.
+
+Figure 1. The pump and its parts
+
+```text
+Part | Qty
+Fan |  | 1
+```
+
+<!-- page 4 -->
+
+```text
+Part | Qty
+Fuse | 2
+```
+
+<!-- htpd links -->
+* `it` \u2192 [S3] 1.1 Start - page 4
+
+<!-- htpd section {"n":3,"level":2,"pages":[4,4,4]} -->
+## [S3] 1.1 Start
+
+Path: 1 Use > 1.1 Start - page 4
+
+<!-- page 4 -->
+
+\\# 5 turns
+
+[^source-pdf]: pump.pdf
+"""
+
+PUMP_MD = """# Pump
+
+Text of "pump.pdf" (4 pages), made by HTPD. [p N] marks the start of page N. Give the page of every fact. If the answer is not in this text, say so.
+
+[p 1]
+# Contents
+[Contents of the document on page 1 left out: the same titles are the headings and captions below.]
+
+[p 2]
+# 1 Use
+- Turn it a|b
+[p 3] on.
+
+![F1](pump_figures/F1.png)
+
+Figure 1. The pump and its parts
+
+Part | Qty
+-|-
+Fan | | 1
+[p 4] Fuse | 2
+
+## 1.1 Start
+\\# 5 turns
+
+[Not in this text: 12 characters of rotated text.]
+"""
+
+
+class MarkdownLosesNothing(unittest.TestCase):
+    def check(self, *change: str) -> dict:
+        md = PUMP_MD.replace(*change) if change else PUMP_MD
+        self.assertTrue(not change or md != PUMP_MD)
+        return cm.compare(cm.read_single(PUMP_SINGLE), cm.read_markdown(md))
+
+    def test_the_same_text_written_differently_is_the_same(self):
+        r = self.check()
+        self.assertEqual((r["lost"], r["added"], r["headings"]), ([], [], []))
+        self.assertEqual((r["contents"] > 0, r["repeated"], r["head"]), (True, 2, 2))   # "1 Use" and "Part Qty"
+
+    def test_a_lost_an_added_and_a_moved_word_are_errors(self):
+        self.assertEqual(self.check("Turn it", "Turn")["lost"], [(2, "it")])
+        self.assertEqual(self.check("Turn it", "Turn it up")["added"], [(2, "up")])
+        moved = self.check("- Turn it a|b\n[p 3] on.", "- Turn it a|b on.\n\n[p 3]")
+        self.assertEqual((moved["lost"], moved["added"]), ([(3, "on .")], [(2, "on .")]))
+        self.assertEqual(self.check("Fan | | 1", "Fan | | -1")["added"], [(3, "-")])   # a sign counts like a word
+
+    def test_a_list_of_contents_may_only_miss_what_stands_in_the_text(self):
+        r = self.check("## 1.1 Start", "## 1.1 Stop")
+        self.assertEqual((r["lost"], len(r["headings"])), ([(1, "start")], 1))
+        self.assertTrue(self.check("[Contents of the document on page 1", "[Contents of the document on page 7")["lost"])
+        self.assertEqual(self.check("Figure 1. The pump and", "Figure 2. The pump and")["lost"][0][0], 1)
+
+    def test_headings_have_the_same_level_and_page(self):
+        self.assertEqual(len(self.check("## 1.1 Start", "### 1.1 Start")["headings"]), 1)
+        self.assertEqual(len(self.check("[p 2]\n# 1 Use\n- Turn", "# 1 Use\n- [p 2] Turn")["headings"]), 1)
+
+    @NEEDS_BUILD
+    def test_the_converter_loses_nothing(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out, mock.patch.object(sys, "argv", [
+                "check_markdown.py", "--args", "--ocr off", "--converter", str(CONVERTER),
+                *(str(ROOT / "tests" / "data" / f"{n}.pdf") for n in ("sample", "multipage_table", "figures", "ruled_tables", "fonts"))]):
+            self.assertEqual(cm.main(), 0)
+        self.assertIn("5 documents", out.getvalue())
+        self.assertIn(" 0 documents with errors", out.getvalue())
 
 
 class LayoutTotals(unittest.TestCase):
