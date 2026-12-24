@@ -1,7 +1,8 @@
 # The HTPD converter
 
 `htpd` is the C++ program that turns a PDF into HTPD: a **bundle folder**
-(one file per section) or, with `--single`, **one `.htpd` file**. This page
+(one file per section) or, with `--single`, **one `.htpd` file**. With `--md`
+it writes **one lean Markdown file** for any AI chat. This page
 is the full documentation of the converter. The format itself is described
 in [`FORMAT.md`](FORMAT.md); the overview is in the [README](../README.md).
 
@@ -463,6 +464,44 @@ writes with a hyphen has lost it. In 11 places a word that the article writes in
 **Not done.** A word that the document shows only broken keeps its hyphen: without a dictionary nothing tells that it
 is one word. (The reader finds it in both forms.) So does a word in a table that is read from the tags of the PDF.
 
+### The Markdown form
+
+`--md` is for the case that the AI gets the whole document. The single `.htpd` file repeats what a tool needs (fields,
+paths, contents, links) and holds the pictures as text; in a chat all of that is paid for in tokens. The Markdown form
+(FORMAT.md section 12) holds the text, the headings, a mark for each page and the tables. It is the same document: the
+steps up to 6 are the same, only the writing differs.
+
+**What it costs**, against the plain text of the PDF (`pdftotext`), which has no headings, no tables and no page marks.
+Below 1.00 the file needs fewer tokens than that text. "Words and signs" is `count_tokens` of the reader, the rough count of this
+project; the options were `--figures off --ocr off`, so that both sides hold the same text (with both on, the words read from
+pictures come on top: median 0.90 for the manuals and 1.04 for the articles).
+
+| Documents | words and signs: median | worst | characters: median | worst |
+|---|---:|---:|---:|---:|
+| 16 public manuals (`eval/docs`) | 0.87 | 1.11 | 0.92 | 1.00 |
+| 100 `articles` | 1.02 | 1.21 | 1.00 | 1.12 |
+| 65 `articles-test`, only measured | 1.02 | 1.10 | 0.99 | 1.03 |
+
+Counted by a real model (Claude Haiku 5.5, the whole file as it comes from `htpd convert --md`):
+
+| Document | Pages | plain text | `--md` | share |
+|---|---:|---:|---:|---:|
+| RISC-V Debug Specification | 119 | 98,542 | 83,035 | 0.84 |
+| Arm AAELF64 | 45 | 39,213 | 36,848 | 0.94 |
+| the article in the middle of the 100 (PMC9740011) | 9 | 18,852 | 18,631 | 0.99 |
+
+A manual gains most from its printed contents (the dots alone are up to a quarter of the words and signs of the plain text) and
+from the headers and footers. The worst manual is `wishbone`: its drawings are set letter by letter ("D A T _ I"), and `pdftotext`
+joins the letters. The worst article has one page with 300 words and signs, of which the paragraph at the top is a sixth.
+
+**Nothing is lost.** `tests/bench/check_markdown.py` compares the two files word by word, sign by sign and page by page: on
+the 16 manuals, the 165 articles and the 26 PDFs of `tests/data` (2.6 million words and signs) nothing is missing but what FORMAT.md
+section 12 leaves out - entries of printed contents, each of them found as a heading or caption of the file; a paragraph
+that repeats its heading; the head of a table printed again on the next page - and nothing is added. An independent
+reader of GitHub Markdown (`marked`) read all 1,755 tables of the 181 manuals and articles as they were meant.
+
+**Time**: as `--single`, and less when the document has figures (no picture is turned into text).
+
 ## Build
 
 ### 1. Get PDFium
@@ -517,6 +556,7 @@ Both ways build the same sources with the same options.
 ```sh
 htpd convert manual.pdf                  # writes the folder manual.htpd/ in the current folder
 htpd convert manual.pdf --single         # writes ONE file manual.htpd, to hand to an AI chat
+htpd convert manual.pdf --md             # writes ONE lean file manual.md: the fewest tokens, for any AI
 htpd convert manual.pdf -o out/manual    # another output folder
 htpd convert manual.pdf --force          # replace a bundle made before
 htpd info manual.pdf                     # show what would be found, write nothing
@@ -527,6 +567,8 @@ htpd info manual.pdf                     # show what would be found, write nothi
 | Option | What it does |
 |---|---|
 | `--single` | One `.htpd` file instead of a folder: reading rules for the AI, the contents, every section with its pages ([FORMAT.md](FORMAT.md) section 11). |
+| `--md`, `--markdown` | One lean Markdown file instead of a folder, and the pictures of the figures in `<name>_figures/` beside it: the text with its headings, page marks and tables, and nothing else ([FORMAT.md](FORMAT.md) section 12, "The Markdown form" below). |
+| `--force` | Replaces the output of an earlier conversion. Files of somebody else are never replaced, also not with `--force`. |
 | `--headings auto` | Default. Uses the bookmarks of the PDF, and adds numbered headings found in the text below them. Without bookmarks: a table of contents printed in the document, or the headings found in the text. |
 | `--headings bookmarks` | Only the bookmarks. |
 | `--headings text` | Ignores bookmarks; finds headings in the text. |
@@ -536,7 +578,7 @@ htpd info manual.pdf                     # show what would be found, write nothi
 | `--tags auto\|on\|off` | The structure tags of a tagged PDF (headings, tables, lists, figures, page furniture), used where they agree with the page text. `auto` (default): when the PDF is tagged and the headings found without the tags are poor (see "Tagged PDFs"). `on`: whenever the PDF has tags. `off`: read every PDF as if it had no tags. Reading the tags costs time, see "Tagged PDFs". |
 | `--order auto\|stored` | The order of the text of a page. `auto` (default): a page that has columns, a box or a pull quote in the middle of a sentence, a margin note, or an order that is clearly wrong (columns stored line by line, a caption stored far from its figure) is read in the order a person reads it; every other page keeps the order of the PDF, byte for byte. `stored`: always the order of the PDF. See "Reading order". |
 | `--tables auto\|text` | How the cells of a table are found. `auto` (default): from the PDF's tags, from the lines drawn on the page (lattice) and from the text. `text`: not from the lines drawn on the page. See "Tables". |
-| `--table-pages split\|join` | A table that goes on over a page break. `split` (default): one block per page. `join`: one block, with a row-level page mark (`<!-- page N -->` between two rows) where the page changes - when the columns match and the header is printed again or the table ends at the bottom and goes on at the top of the next page. Off by default: a reader that takes the page of a block from the mark above it (the reader of this project) then gives the first page for all the rows (page accuracy of the evaluation 0.640 -> 0.505), see "Tables". |
+| `--table-pages split\|join` | A table that goes on over a page break. `split` (default): one block per page. `join`: one block, with a row-level page mark (`<!-- page N -->` between two rows) where the page changes - when the columns match and the header is printed again or the table ends at the bottom and goes on at the top of the next page. Off by default: a reader that takes the page of a block from the mark above it (the reader of this project) then gives the first page for all the rows (page accuracy of the evaluation 0.640 -> 0.505), see "Tables". With `--md`, `join` is the default: there the mark stands in the row. |
 | `--ocr auto\|on\|off` | Read text from pictures and scanned pages with Tesseract. `auto` (default): when it is installed. `on`: stop with an error when it is not. `off`: never. |
 | `--ocr-lang <langs>` | Tesseract languages, e.g. `eng+deu` (default `eng`). Each must be installed (`tesseract --list-langs`). |
 | `--figures on\|off` | Store figures (pictures and drawings) as PNG pictures in the bundle (default `on`). |
@@ -570,7 +612,9 @@ whether it understands the document.
 
 The program never deletes anything that is not its own. An output folder
 that is not empty is only replaced with `--force`, and only when it holds
-a bundle.
+a bundle. A file is only replaced with `--force`, and only when this program
+made it (a `.md` file is known by its second paragraph); of the folder with the
+pictures only the pictures `F<n>.png` are replaced.
 
 ## How it works
 
@@ -595,7 +639,8 @@ One PDF goes through seven steps. Each step is one small file.
 | 4b. Structure | `src/structure.cpp` | For documents with few headings: a running header that changes starts a section with its text as title. Text longer than a few pages is cut into parts of about 2 pages, where a sentence ends (FORMAT.md 3.3). |
 | 5. Sections | `src/sections.cpp` | The text is cut at the headings. Lines become paragraphs, table rows (wrapped cells and tables stored cell by cell are put together) and code blocks. The tree of sections is built. |
 | 6. Links | `src/links.cpp` | The links of the pages become links from section to section. |
-| 7. Write | `src/bundle_writer.cpp` | The files of the bundle are written. |
+| 7. Write | `src/bundle_writer.cpp` | The files of the bundle, or the single file, are written. |
+| 7. Write (`--md`) | `src/contents.cpp`, `src/markdown_writer.cpp` | The Markdown form: first the printed lists of contents, whose titles stand in the text anyway, are left out; then the text is written with the fewest signs. |
 
 `src/converter.cpp` runs the steps. `cli/main.cpp` is the command-line
 tool, a thin layer on top. `src/text.cpp` and `src/sha256.cpp` are helpers.
@@ -641,7 +686,7 @@ as values (`std::expected`); the library does not throw for a bad PDF.
 
 ## What was tested
 
-* **245 automatic tests** (`make test`). Most build their input in memory.
+* **267 automatic tests** (`make test`). Most build their input in memory.
   The others convert small PDFs in `tests/data` through the real PDF
   library: rotated pages, scaled fonts, text spaced only by kerning,
   two columns, code listings, fonts whose names lie about their widths,
@@ -795,6 +840,7 @@ honest about the rest.
   in the middle of a section's text; on a page of columns they are read last.
 * **The bundle is not smaller than the text of the PDF.** It is organised,
   not compressed. The gain is that an AI can read 3 kB instead of 5 MB.
+  When the AI gets the whole document, use `--md`: that file is smaller.
   The converter does not make any AI faster or smarter by itself; that
   depends on the reader (part B).
 * **Linux only** for now.

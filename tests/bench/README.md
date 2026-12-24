@@ -217,6 +217,20 @@ there to learn from, `articles-test` are only measured:
 | tables stored cell by cell | 86.7 % | 135 | 74.8 % | 93.0 % | 79.2 % | 98.0 % |
 | words broken at line ends | 86.7 % | 135 | 80.5 % | 93.0 % | 79.9 % | 98.0 % |
 
+## The Markdown form
+
+```sh
+python3 tests/bench/check_markdown.py                               # data, eval and articles
+python3 tests/bench/check_markdown.py --set articles-test --no-text # only numbers
+python3 tests/bench/check_markdown.py my.pdf --args '--ocr off'
+```
+
+converts every PDF with `--single` and with `--md` and compares the two files: every word and every sign of the text, on the same
+page and in the same order, and every heading with its level and page. What the Markdown form leaves out (FORMAT.md section 12)
+is checked, too: an entry of a printed list of contents may only be missing when the file has its title as a heading or
+a caption. Anything else is an error, and the exit code is 1. It also prints the words and signs and the characters of the `.md` files as
+a share of those of `pdftotext`, and the time of both conversions.
+
 ## How far to trust the numbers
 
 The reference is `pdftotext`, not the truth. Be aware of what it gets wrong, so you do not chase it:

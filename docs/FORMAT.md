@@ -732,3 +732,114 @@ Path: 4 Electrical characteristics > 4.1 Chip-level conditions > 4.1.5 ... - pag
   and a block ` ```base64 ` with the PNG in base64, 76 characters per line.
   The pictures stand at the very end so that the text comes first: a model
   that reads only the start of a long file still gets all of the text.
+
+## 12. The Markdown form
+
+`htpd convert manual.pdf --md` writes the same document as **one lean Markdown
+file**, `manual.md`, for any AI. It is made to be uploaded to a chat, where
+every token is paid for: it holds the text and what is needed to read it, and
+nothing else. There are no fields, no IDs, no path lines, no lists of links
+and no contents of our own. The reader (`htpd-read`) works with the other two
+forms, not with this one.
+
+The pictures of the figures stand beside it in the folder `manual_figures/`
+(`F1.png`, `F2.png`, ...; the name is that of the Markdown file). `--figures
+off` stores none.
+
+```
+# ACME DC Charger Controller Reference Manual
+
+Text of "sample.pdf" (5 pages), made by HTPD. [p N] marks the start of page N. Give the page of every fact. If the answer is not in this text, say so.
+
+[p 1] ACME DC Charger Controller
+
+[p 2]
+# 1 Introduction
+The controller supervises the power stage and the vehicle interface. It samples ...
+
+## 1.2 Terms
+- EVSE: electric vehicle supply equipment.
+- CCS: combined charging system.
+
+### 2.1.1 Limits
+Parameter | Min | Typ | Max | Unit
+-|-|-|-|-
+Logic supply voltage | 3.0 | 3.3 | 3.6 | V
+Output current | 0 | | 200 | A
+```
+
+* **Start.** The title of the document (section 3.2), and one paragraph that
+  tells the AI what the file is. When the first heading of the document is
+  this title, it is not written a second time.
+* **Headings.** `#` for level 1, `##` for level 2, ... (six at most), and the
+  title as it is printed. What the converter only made up is no heading:
+  "Front matter", "Page 5" and the parts "... - pages 12-13" of a long text
+  (when the running header gives such a part a topic, the topic is its
+  heading). A first paragraph that only repeats its heading is left out.
+* **Page marks.** `[p 27]` stands where page 27 begins: everything behind it
+  is on page 27, until the next mark. It stands
+  * at the start of a line of text: `[p 27] The contactor opens.` - also when
+    a paragraph goes on over the page break: then the new page starts a line
+    inside the paragraph;
+  * behind the sign of a list item: `- [p 27] The fan runs on.`;
+  * in the first cell of a table row: `[p 27] P004 | Bolt | 4`;
+  * on a line of its own before a heading or a listing, when the page begins
+    with it. So a heading is on the page of the mark above it, too.
+
+  `[p 27, OCR]` is a page with words that were read from a picture. A page
+  without text has no mark. A paragraph of the PDF that begins like a mark
+  gets a backslash (section 4.3).
+* **Tables** are tables of GitHub Markdown with the fewest signs. The first
+  row is the head, a row of `-|-|-` follows, one row stands on each line with
+  ` | ` between two cells. There is no bar at the ends of a row, except where
+  Markdown needs one: before an empty first cell, before a first cell that
+  would begin another block (`#`, `- `, `1. `, `>`), and behind an empty last
+  cell of the head. Empty cells at the end of any other row are not written:
+  Markdown adds them. A bar inside a cell is `\|`. `[>]` and `[=]` stand for
+  wide and tall cells (section 4.6).
+  * One row alone is a line of text: it has no names over its cells.
+  * Rows with different numbers of cells are no Markdown table. The converter
+    was not sure of their columns (section 4.2), and Markdown would put the
+    cells under the wrong names. They stand line by line in a block with
+    ` ``` `.
+  * A table that goes on over a page break is one table where it is certain
+    (the rules of `--table-pages join`, section 4.2). A head that is printed
+    again on the next page is left out.
+* **Listings** stand between two lines of ` ``` ` as in section 4.2.
+* **Lists.** Every bullet (`•`, `◦`, `▪`, `●` ...) becomes `- `. A bullet that
+  first appears right behind an item is one level deeper: two blanks more in
+  front. A dash, a middle dot or a square counts as a bullet only when the
+  next or the last item has the same sign. Numbers stay, and so does `*`: it
+  is as often the sign of a note.
+* **Nothing is escaped** inside the text: `abstractcs_busy` stays as it is.
+  The one backslash of section 4.3 is the only one.
+* **Figures** are a link at their place: `![F3](manual_figures/F3.png)`. The
+  caption is not repeated in it, because it stands in the text. Only a
+  description that no page shows (from the tags of the PDF, or "picture of the
+  whole page") is written into the link: `![F4: A pump with two valves](...)`.
+* **Printed lists of contents.** A table of contents, or a list of figures or
+  tables, that the PDF prints itself is left out, and a line stands in its
+  place:
+  `[Contents of the document on pages 2-5 left out: the same titles are the headings below.]`
+  This is done entry by entry, and only where it is certain: the title must be
+  a heading (or a caption) of the text, and its page number must fit - the
+  distance between the printed number and the page of the PDF is the same for
+  the entries of the list, at least five of them. The entries that are not
+  certain stay, and the line ends with `; its other entries:`. When less than
+  half of a list is certain, all of it stays. The dots between a title and its
+  page number become one space in every list (three such lines or more on a
+  page); all other dots stay, such as those of the bits `31 . . . . 26`.
+* **End.** When there is something to know, one paragraph in square brackets
+  says it: the text of the running header and footer that was taken out (one
+  example of each; not page numbers, and not a header that names the chapter),
+  characters and words that are missing, the pages without text, and that
+  words read by OCR may be wrong.
+
+What a program must know to read such a file: the second block of the file
+holds `made by HTPD. [p N] marks the start of page N.`; outside of blocks a
+page mark is `[p `, a number, perhaps `, OCR`, and `]` at the start of a line,
+of a list item or of a table row; a backslash at the start of a paragraph is
+not part of the text.
+
+`tests/bench/check_markdown.py` compares this form with the single file, word
+by word and page by page.

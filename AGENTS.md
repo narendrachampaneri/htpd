@@ -115,7 +115,8 @@ same for `eval/tests` and `model/tests`). Tests must not need the internet.
 | 4b. Structure for few headings, parts of long text | `src/structure.cpp` |
 | 5. Sections, paragraphs, tables, code | `src/sections.cpp` |
 | 6. Links between sections | `src/links.cpp` |
-| 7. Write the bundle | `src/bundle_writer.cpp` |
+| 7. Write the bundle or the single file | `src/bundle_writer.cpp` |
+| 7. Write the Markdown form (`--md`): leave out printed lists of contents, write the text | `src/contents.cpp`, `src/markdown_writer.cpp` |
 
 `src/converter.cpp` runs the steps. `cli/main.cpp` is the command-line
 tool. The public header is `include/htpd/converter.hpp`.
