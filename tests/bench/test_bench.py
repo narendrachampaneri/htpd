@@ -638,10 +638,6 @@ class ArticleInTheBench(unittest.TestCase):
             self.assertNotIn("Nowhere", (Path(tmp) / "bench.details.json").read_text())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TableScore(unittest.TestCase):
     TRUTH = {"rows": [["Name", "Min", "Max"], ["Supply", "3.0", ""], ["Group [=]", "A", "1"], ["", "B", "2"]],
              "row_pages": [1, 1, 1, 2]}
@@ -893,3 +889,7 @@ class LayoutTotals(unittest.TestCase):
         total = rb.totals(docs)
         self.assertAlmostEqual(total["coverage_order"], 0.9)    # not 90 of 150
         self.assertAlmostEqual(total["coverage_words"], 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
