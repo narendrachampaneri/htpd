@@ -54,7 +54,7 @@ headings can add "extra" ones), but each one needs an explanation.
 
 `tests/bench/make_long_tagged.py <folder>` writes two tagged PDFs of 320 pages without bookmarks (headings set
 like body text, and headings set bold and larger) to measure what the tag gate of `--tags auto` costs and gives:
-`run_bench.py <folder>` (see "Tagged PDFs" in [`docs/CONVERTER.md`](../../docs/CONVERTER.md)).
+`run_bench.py <folder>` (see "Tagged PDFs" in [`docs/INTERNALS.md`](../../docs/INTERNALS.md#tagged-pdfs)).
 
 The default (`--set auto`) takes `private` when it holds PDFs, then every
 public set that is present. `--set public` takes only `data,eval,zoo,tables,layouts,articles`;

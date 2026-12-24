@@ -129,7 +129,7 @@ for the first column and 0.04 for the second.
 
 Many PDFs print signs such as `±`, `°`, `≤` or a Greek letter with a font of
 their own and store them as another character or without a code
-(`docs/CONVERTER.md`, "Signs with a wrong code"). This network says which
+(`docs/INTERNALS.md`, "Signs with a wrong code"). This network says which
 character a picture shows. The rules in `src/signs.cpp` decide what is done
 with that.
 
@@ -190,7 +190,7 @@ publisher. A character counts once per article, font, code and look.
 
 The 12 look like the sign that is written for them (`△` as `Δ`, `▪` as `•`).
 Of 22 023 characters with a right code in the same small fonts none was changed.
-What this gives in whole documents: `docs/CONVERTER.md`.
+What this gives in whole documents: `docs/INTERNALS.md`.
 
 ## Limits
 

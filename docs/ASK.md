@@ -199,7 +199,7 @@ row that holds the answer is computed.
 
 * `ask` gives passages, not an answer. An AI or a person must read them.
 * It searches text. What only a picture shows cannot be found, except words
-  that OCR reads (see "OCR" in [`CONVERTER.md`](CONVERTER.md)).
+  that OCR reads (see [OCR](INTERNALS.md#ocr)).
 * The network was trained on English. The word search works in every language that
   puts spaces between words, not in Chinese, Japanese or Thai.
 * An answer that needs passages from many places of the document may come out
