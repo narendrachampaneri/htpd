@@ -55,7 +55,7 @@ struct Table {
 
     std::vector<float> floats() const {
         std::vector<float> out(bytes.size() / sizeof(float));
-        std::memcpy(out.data(), bytes.data(), out.size() * sizeof(float));
+        if (!out.empty()) std::memcpy(out.data(), bytes.data(), out.size() * sizeof(float));   // a table that is missing has no bytes at all
         return out;
     }
     const std::int8_t* small() const { return reinterpret_cast<const std::int8_t*>(bytes.data()); }
