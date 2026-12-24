@@ -775,7 +775,7 @@ std::string single_file_markdown(const std::vector<Section>& sections, const Bun
         }
     }
     md += std::format("[^{}]: {}\n", kSourceId, info.source_file);
-    if (!info.figures.empty()) {
+    if (std::ranges::any_of(info.figures, [](const FigureFile& f) { return !f.png.empty(); })) {
         md += "\n# Figures\n\nThe pictures of the figures, for tools that can show them: PNG images in "
               "base64, one block per figure. This is not text of the document.\n\n";
         for (const FigureFile& f : info.figures) {
@@ -814,6 +814,11 @@ Result<void> write_whole_file(const fs::path& file, std::string_view content) {
     return {};
 }
 
+std::string single_file_text(std::vector<Section>& sections, const BundleInfo& info) {
+    name_sections(sections);
+    return single_file_markdown(sections, info, document_title(info));
+}
+
 Result<WriteReport> write_single_file(const fs::path& file, std::vector<Section>& sections,
                                       const BundleInfo& info, const WriteOptions& options) {
     std::error_code ec;
@@ -831,8 +836,7 @@ Result<WriteReport> write_single_file(const fs::path& file, std::vector<Section>
             return fail(std::format("'{}' exists; use --force to replace it", file.string()));
         }
     }
-    name_sections(sections);
-    const std::string content = single_file_markdown(sections, info, document_title(info));
+    const std::string content = single_file_text(sections, info);
     if (auto written = write_whole_file(file, content); !written) return std::unexpected(written.error());
     return WriteReport{1, content.size()};
 }

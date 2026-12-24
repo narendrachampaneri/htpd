@@ -85,6 +85,14 @@ struct ConvertReport {
 // Converts a PDF into an HTPD bundle on disk.
 Result<ConvertReport> convert(const ConvertOptions& options);
 
+// The same conversion without writing anything: the text of the single file (docs/FORMAT.md section 11). The figures
+// keep their places, but their pictures are not drawn. `output_dir`, `single_file` and `markdown` are not used.
+struct ConvertedText {
+    std::string text;
+    ConvertReport report;
+};
+Result<ConvertedText> convert_in_memory(const ConvertOptions& options);
+
 struct InspectReport {
     DocumentMeta meta;
     std::size_t bookmarks = 0;

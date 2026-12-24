@@ -60,6 +60,9 @@ set_target_properties(htpd_pdfium PROPERTIES
 
 # ---- the converter library ------------------------------------------------------
 add_library(htpd_core STATIC
+  src/ask.cpp
+  src/ask_command.cpp
+  src/bundle_reader.cpp
   src/bundle_writer.cpp
   src/columns.cpp
   src/contents.cpp
@@ -67,6 +70,7 @@ add_library(htpd_core STATIC
   src/furniture.cpp
   src/tags.cpp
   src/headings.cpp
+  src/json.cpp
   src/layout.cpp
   src/links.cpp
   src/markdown_writer.cpp
@@ -77,6 +81,7 @@ add_library(htpd_core STATIC
   src/ocr.cpp
   src/png.cpp
   src/figures.cpp
+  src/passages.cpp
   src/pdf_reader_pdfium.cpp
   src/sections.cpp
   src/sha256.cpp
@@ -85,6 +90,7 @@ add_library(htpd_core STATIC
   src/text.cpp
   src/unicode.cpp
   src/unicode_tables.cpp
+  src/word_search.cpp
   src/words.cpp)
 target_include_directories(htpd_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 # Only src/pdf_reader_pdfium.cpp uses PDFium; the HTPD headers do not show it.

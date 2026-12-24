@@ -3,12 +3,14 @@
 #include <cstdio>
 #include <format>
 #include <iostream>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include <unistd.h>   // isatty
 
+#include "htpd/ask.hpp"
 #include "htpd/converter.hpp"
 
 namespace {
@@ -18,6 +20,8 @@ constexpr std::string_view kUsage = R"(htpd - convert a PDF into an AI-readable 
 Usage:
   htpd convert <file.pdf> [options]   Convert a PDF
   htpd info <file.pdf> [options]      Show what would be found, write nothing
+  htpd ask <file> "question" ...      Only the passages that answer a question,
+                                      with their pages (htpd ask --help)
   htpd --version
   htpd --help
 
@@ -281,6 +285,7 @@ int main(int argc, char** argv) {
         print(kUsage);
         return 2;
     }
+    if (argv_view[0] == "ask") return htpd::run_ask(std::span(argv_view).subspan(1), std::cin, std::cout, std::cerr);
 
     Args args;
     for (std::size_t i = 0; i < argv_view.size(); ++i) {

@@ -122,6 +122,7 @@ struct AnalysisOptions {
     TagMode tags = TagMode::Auto;
     TableMode tables = TableMode::Auto;
     OrderMode order = OrderMode::Auto;
+    bool draw_figures = true;             // false: a figure keeps its place in the text, but no picture is made
 };
 
 Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptions& options) {
@@ -256,6 +257,15 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
 
             // Draws a figure, or points at the same picture stored before.
             const auto store_figure = [&](const Figure& f, float dpi) {
+                if (!options.draw_figures) {
+                    FigureFile& place = a.figures.emplace_back();
+                    place.id = static_cast<int>(a.figures.size());
+                    place.page = p;
+                    place.kind = f.kind;
+                    place.caption = f.caption;
+                    insert_figure_mark(pages[index], f, a.figures.back().id);
+                    return;
+                }
                 // The same picture shown before (a logo, a repeated photo): stored once, not drawn again.
                 const std::size_t key = box_key(f.picture, f.box);
                 if (key != 0) {
@@ -343,7 +353,10 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
                         box.width() * box.height() < kMinPictureArea || has_text_inside(pages[index], box)) {
                         continue;
                     }
-                    if (!ocr_ready()) break;
+                    if (!ocr_ready()) {
+                        ++a.ocr.pictures_unread;
+                        break;
+                    }
                     const std::uint64_t picture = k < page->image_keys.size() ? page->image_keys[k] : 0;
                     read_picture(p, box, false, box_key(picture, box), [&]() -> std::optional<Image> {
                         auto image = doc.render(p, box, scale);
@@ -538,9 +551,8 @@ Result<Analysis> analyse_with_gate(const std::filesystem::path& input, const Ana
     return analyse(input, again);
 }
 
-}  // namespace
-
-Result<ConvertReport> convert(const ConvertOptions& options) {
+// The whole conversion. With `text`, the single file goes there and nothing is written.
+Result<ConvertReport> convert_to(const ConvertOptions& options, std::string* text) {
     const auto started = std::chrono::steady_clock::now();
     if (options.input.empty()) return fail("no input file given");
     if (options.single_file && options.markdown) return fail("a single file is either an HTPD file or a Markdown file, not both");
@@ -551,7 +563,7 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     auto analysed = analyse_with_gate(options.input, {options.password, options.figures, options.figure_dpi, options.ocr,
                                             options.ocr_options,
                                             options.keep_furniture, options.margin_band, options.headings,
-                                            options.on_progress, options.tags, options.tables, options.order});
+                                            options.on_progress, options.tags, options.tables, options.order, text == nullptr});
     if (!analysed) return std::unexpected(analysed.error());
     Analysis& a = *analysed;
 
@@ -612,7 +624,9 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
 
     WriteOptions write_options;
     write_options.force = options.force;
-    auto written = options.markdown      ? write_markdown_file(out_dir, sections, info, write_options)
+    if (text != nullptr) *text = single_file_text(sections, info);
+    auto written = text != nullptr       ? Result<WriteReport>(WriteReport{0, text->size()})
+                   : options.markdown    ? write_markdown_file(out_dir, sections, info, write_options)
                    : options.single_file ? write_single_file(out_dir, sections, info, write_options)
                                          : write_bundle(out_dir, sections, info, write_options);
     if (!written) return std::unexpected(written.error());
@@ -651,6 +665,18 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     report.bundle_bytes = written->bytes;
     report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return report;
+}
+
+}  // namespace
+
+Result<ConvertReport> convert(const ConvertOptions& options) { return convert_to(options, nullptr); }
+
+Result<ConvertedText> convert_in_memory(const ConvertOptions& options) {
+    ConvertedText out;
+    auto report = convert_to(options, &out.text);
+    if (!report) return std::unexpected(report.error());
+    out.report = std::move(*report);
+    return out;
 }
 
 Result<InspectReport> inspect(const std::filesystem::path& input, const std::string& password,

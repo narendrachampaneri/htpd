@@ -94,6 +94,9 @@ Result<WriteReport> write_single_file(const std::filesystem::path& file,
                                       std::vector<Section>& sections, const BundleInfo& info,
                                       const WriteOptions& options = {});
 
+// The text of that file. A figure without a picture (it was not drawn) has its line in the text, but nothing at the end.
+std::string single_file_text(std::vector<Section>& sections, const BundleInfo& info);
+
 // Writes `content` to `file` in one step: first beside it, then with its name, so that nobody ever finds half a
 // file. Makes the folder when it is missing.
 Result<void> write_whole_file(const std::filesystem::path& file, std::string_view content);
