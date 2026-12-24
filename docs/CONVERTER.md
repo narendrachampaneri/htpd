@@ -6,6 +6,10 @@ it writes **one lean Markdown file** for any AI chat. This page
 is the full documentation of the converter. The format itself is described
 in [`FORMAT.md`](FORMAT.md); the overview is in the [README](../README.md).
 
+The same program also answers "where does the document say this?":
+`htpd ask manual.pdf "question"` gives only the passages that answer a question,
+and `htpd mcp` does the same for AI programs. See [`ASK.md`](ASK.md).
+
 ## What you get
 
 ```
@@ -651,11 +655,12 @@ The source tree:
 include/htpd/     the headers (the public one is converter.hpp)
 src/              the converter library
 cli/main.cpp      the command-line tool
-tests/            test_main.cpp, small test PDFs in tests/data, the stress test in tests/stress,
+tests/            test_main.cpp, test_ask.cpp, small test PDFs in tests/data, the stress test in tests/stress,
                   the document zoo in tests/zoo, the benchmark in tests/bench
 scripts/          get_pdfium.sh
 docs/FORMAT.md    the format
 docs/CONVERTER.md this page
+docs/ASK.md       htpd ask and htpd mcp, and the files they are made of
 examples/         a converted bundle to look at
 ```
 
