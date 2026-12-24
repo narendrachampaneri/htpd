@@ -66,6 +66,11 @@ Checks of the last state: 237 tests of the converter, 190 of the reader, its eva
 bench, all in a fresh copy from GitHub, built with both build systems without a warning; the memory checker on all tests, 54
 real PDFs and 1,370 damaged ones; 546 PDFs converted, 427 of them scored.
 
+## Test with Claude itself
+
+The prompt for new sessions is `scripts/claude-test-prompt.txt`, the first results are in `results/claude-pdf-or-htpd.md`: HTPD
+costs fewer tokens for exact questions about a long manual, and more when a short document is read completely.
+
 ## Questions for the owner
 
 1. **An old test expects the wrong page size.** `reader_gives_the_size_of_a_rotated_page_as_shown` wants 792 x 612 for page 2
