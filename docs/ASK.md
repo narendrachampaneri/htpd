@@ -128,12 +128,11 @@ else in `~/.cache/htpd`:
    become one: a passage gets 1 / (30 + its place) from each list, counted from
    0, and the largest sum goes first. So a passage that stands high in both lists is
    before one that only one of them has. With equal sums the word search goes first.
-5. **Judge.** A small neural network (BERT) that reads the question *together with*
-   a passage and gives a score. It reads the best candidates of step 4, as many as
-   its file says (`read`), and its score decides. The others are not
-   given. A file may also hold up to four judges: the first one is then the fastest,
-   and it hands on its best ones to the next, which is larger. The score of the last one
-   decides.
+5. **Judge.** One neural network (BERT, six layers) that reads the question *together
+   with* a passage and gives a score. It reads only the first passages of the list of
+   step 4, as many as its file says (`read`), and its score decides. The others are not
+   given. The file may hold up to four judges: then the first one hands on its best
+   passages to the next, which is larger, and the score of the last one decides.
 6. **Choice.** From the best score down, until the text is as long as `--tokens`
    says or the score lies too far below the best one. The best passage is
    always given.
@@ -198,7 +197,7 @@ row that holds the answer is computed.
 |---|---|
 | `--words 100` | Candidates from the word search. |
 | `--meaning 100` | Candidates from the finder. |
-| `--read 80` | See `read` above. More of them take more time. `--read 0`: all candidates. |
+| `--read 80` | How many of these candidates the judge reads, from the best one down (`read` above; without the option, what the file says). The time grows with it. `--read 0`: all. |
 | `--gap 8` | See `gap` above. `--gap 1000000` gives everything up to `--tokens`. |
 | `--threads 4` | Processors. |
 | `--times` | Says on the error output where the time went. |
