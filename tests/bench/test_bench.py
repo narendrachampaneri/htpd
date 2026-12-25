@@ -12,6 +12,7 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -31,6 +32,7 @@ import check_markdown as cm  # noqa: E402
 import layout_score as ls  # noqa: E402
 import table_score as ts  # noqa: E402
 import text_score as tx  # noqa: E402
+import claude_test as ck  # noqa: E402
 import compare_tools as ct  # noqa: E402
 
 CONVERTER = ROOT / "build" / "htpd"
@@ -1064,6 +1066,46 @@ class ToolsPage(unittest.TestCase):
         self.assertIn("2 scientific articles, 1 pages", ct.short(self.numbers()))
         self.assertIn("| Headings found | 80.0 % | - | **90.0 %** |", ct.short(self.numbers()))
         self.assertNotIn("Paragraphs set apart", ct.short(self.numbers()))
+
+
+class ClaudeTest(unittest.TestCase):
+    def data(self):
+        def answers(*right):
+            return [dict(id=str(i), question="?", key="k", answer="a", right=r) for i, r in enumerate(right)]
+        return dict(pages=119, machine="one", seconds_first=1.24, seconds=0.31, ways=dict(text=dict(tokens=100000, answers=answers(True, False, True, True)),
+                                         ask=dict(tokens=5000, answers=answers(True, True, True, None))))
+
+    def test_one_question_costs_the_whole_text_or_its_passages_and_only_a_checked_answer_is_right(self):
+        lines = ck.table(self.data()).split("\n")
+        self.assertIn("a manual of 119 pages", lines[0])
+        self.assertEqual(lines[2:4], ["| Whole PDF as plain text | 100,000 | 3 of 4 |", "| **`htpd ask`** | 1,250 | 3 of 4 |"])
+        self.assertIn("needs 1.2 s for the first question about this PDF and 0.3 s for each question after it, on one.", lines[5])
+
+    def test_the_table_goes_between_the_marks(self):
+        mark = "<!-- made by tests/bench/claude_test.py: {} -->\n"
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder) / "README.md"
+            page.write_text("a\n" + mark.format("begin") + "old\n" + mark.format("end") + "b\n", encoding="utf-8")
+            ck.write(self.data(), [page])
+            self.assertEqual(page.read_text(encoding="utf-8"),
+                             "a\n" + mark.format("begin") + "\n" + ck.table(self.data()) + "\n" + mark.format("end") + "b\n")
+
+    @unittest.skipUnless(shutil.which("sh"), "needs a shell")
+    def test_an_answer_is_the_line_with_its_number_and_all_tokens_count(self):
+        """A small program stands in for `claude`: it keeps the message it gets and answers two of three questions."""
+        reply = {"result": "1 | 5 V | 3\n 3 | Not in the document | -", "usage": {
+            "input_tokens": 1, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 300}}
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "claude"
+            program.write_text(f"#!/bin/sh\ncat > {folder}/message\ncat {folder}/reply\n", encoding="utf-8")
+            program.chmod(0o755)
+            Path(folder, "reply").write_text(json.dumps(reply), encoding="utf-8")
+            with mock.patch.dict("os.environ", PATH=f"{folder}:{os.environ['PATH']}"):
+                got = ck.ask_claude("opus", "The text.", ["Which voltage?", "Which fuse?", "Which colour?"])
+            message = Path(folder, "message").read_text(encoding="utf-8")
+        self.assertEqual(got, dict(tokens=321, answers=["5 V | 3", "", "Not in the document | -"]))
+        self.assertTrue(message.startswith("<document>\nThe text.\n</document>"))
+        self.assertTrue(message.endswith("1. Which voltage?\n2. Which fuse?\n3. Which colour?"))
 
 
 if __name__ == "__main__":

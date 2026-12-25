@@ -1,0 +1,473 @@
+{
+ "pdf": "riscv-debug.pdf",
+ "pages": 119,
+ "model": "opus",
+ "date": "2026-12-25",
+ "machine": "4 processors (Intel(R) Xeon(R) Processor @ 2.30GHz), no graphics card used",
+ "seconds_first": 1.48,
+ "seconds": 0.21,
+ "ways": {
+  "text": {
+   "tokens": 100296,
+   "answers": [
+    {
+     "id": "debug-008",
+     "question": "Which Debug Module operations are allowed while ndmreset is asserted?",
+     "key": "the only supported DM operations are reading/writing dmcontrol and reading ndmresetpending",
+     "answer": "Only reading/writing dmcontrol and reading ndmresetpending; the behavior of other accesses is undefined | 13",
+     "right": true
+    },
+    {
+     "id": "debug-026",
+     "question": "Which debugver value means debug support as described in this document?",
+     "key": "4 (1.0): Debug support exists as it is described in this document.",
+     "answer": "4 (1.0) | 52",
+     "right": true
+    },
+    {
+     "id": "debug-032",
+     "question": "Which trigger type is mcontrol6?",
+     "key": "6 (mcontrol6): The trigger is an address/data match trigger.",
+     "answer": "Type 6 (address/data match trigger) | 67, 78",
+     "right": true
+    },
+    {
+     "id": "debug-034",
+     "question": "What does info in tinfo contain when the selected trigger does not exist?",
+     "key": "If the currently selected trigger doesn’t exist, this field contains 1.",
+     "answer": "1 | 69",
+     "right": true
+    },
+    {
+     "id": "debug-018",
+     "question": "Does System Bus Access use virtual or physical addresses?",
+     "key": "The System Bus Access block uses physical addresses.",
+     "answer": "Physical addresses | 23",
+     "right": true
+    },
+    {
+     "id": "debug-002",
+     "question": "When was version 1.0 of the debug specification revised and ratified?",
+     "key": "Version 1.0, Revised 2025-02-21: Ratified",
+     "answer": "Revised 2025-02-21: Ratified (no separate ratification date is given) | Title page",
+     "right": true
+    },
+    {
+     "id": "debug-021",
+     "question": "What does cmderr value 5 mean?",
+     "key": "5 (bus): The abstract command failed due to a bus error",
+     "answer": "bus: the abstract command failed due to a bus error (e.g. alignment, access size, or timeout) | 36",
+     "right": true
+    },
+    {
+     "id": "debug-011",
+     "question": "By convention, which external trigger numbers are input-only?",
+     "key": "triggers 8-11 are input-only",
+     "answer": "8-11 (by convention, not required) | 16",
+     "right": true
+    },
+    {
+     "id": "debug-001",
+     "question": "Who wrote the RISC-V Debug Specification?",
+     "key": "Tim Newsome, Paul Donahue",
+     "answer": "Tim Newsome and Paul Donahue (Ventana Micro Systems); other contributors are listed in the Preface | Title page, 1",
+     "right": true
+    },
+    {
+     "id": "debug-049",
+     "question": "What does the PartNumber field of IDCODE identify?",
+     "key": "PartNumber | Identifies the designer’s part number of this part.",
+     "answer": "The designer's part number of this part | 93",
+     "right": true
+    },
+    {
+     "id": "debug-041",
+     "question": "What is the DMI address of the abstractcs register?",
+     "key": "0x16 | Abstract Control and Status (abstractcs)",
+     "answer": "0x16 | 26, 35",
+     "right": true
+    },
+    {
+     "id": "debug-044",
+     "question": "Where is nextdm described and what is its DMI address?",
+     "key": "0x1d | Next Debug Module (nextdm) | Section 3.14.13",
+     "answer": "Section 3.14.13, Next Debug Module; address 0x1d | 26, 38",
+     "right": true
+    },
+    {
+     "id": "debug-042",
+     "question": "Which Debug Module register is at DMI address 0x40?",
+     "key": "0x40 | Halt Summary 0 (haltsum0)",
+     "answer": "Halt Summary 0 (haltsum0) | 27, 41",
+     "right": true
+    },
+    {
+     "id": "debug-052",
+     "question": "What is the GND pin of the JTAG connector, and is it essential?",
+     "key": "Essential [=====] | GND | Connected to ground.",
+     "answer": "Connected to ground; yes, it is listed as Essential | 98",
+     "right": true
+    },
+    {
+     "id": "debug-059",
+     "question": "How many data registers can there be at most, and how many are needed for RV64 harts?",
+     "key": [
+      "the value in this register must be 12 or smaller",
+      "2 to support RV64 harts"
+     ],
+     "answer": "At most 12 (data0 through data11); datacount must be at least 2 for RV64 harts | 34, 35, 36, 39",
+     "right": true
+    },
+    {
+     "id": "debug-057",
+     "question": "How does a debugger clear havereset, and what does the ackhavereset field do?",
+     "key": [
+      "The havereset bits for the selected harts can be cleared by writing 1 to ackhavereset in dmcontrol",
+      "1 (ack): Clears havereset for any selected harts."
+     ],
+     "answer": "Write 1 to ackhavereset in dmcontrol; this clears havereset for any selected harts (writing 0 has no effect) | 13, 31",
+     "right": true
+    },
+    {
+     "id": "debug-062",
+     "question": "Which register should be read to detect the Debug Module version, and which version value means 1.0?",
+     "key": [
+      "Read dmstatus, which contains version.",
+      "3 (1.0): There is a Debug Module and it conforms to version 1.0"
+     ],
+     "answer": "dmstatus (version field); 3 means 1.0 | 25, 30",
+     "right": true
+    },
+    {
+     "id": "debug-066",
+     "question": "Can the hart be debugged over Bluetooth?",
+     "key": "Not in the document",
+     "answer": "Not in the document | -",
+     "right": true
+    },
+    {
+     "id": "debug-073",
+     "question": "How is ECC configured for the Program Buffer RAM?",
+     "key": "Not in the document",
+     "answer": "Not in the document | -",
+     "right": true
+    },
+    {
+     "id": "debug-072",
+     "question": "Which Linux kernel version supports this debug specification?",
+     "key": "Not in the document",
+     "answer": "Not in the document | -",
+     "right": true
+    }
+   ]
+  },
+  "md": {
+   "tokens": 84774,
+   "answers": [
+    {
+     "id": "debug-008",
+     "question": "Which Debug Module operations are allowed while ndmreset is asserted?",
+     "key": "the only supported DM operations are reading/writing dmcontrol and reading ndmresetpending",
+     "answer": "Only reading/writing dmcontrol and reading ndmresetpending; the behavior of other accesses is undefined | p 18",
+     "right": true
+    },
+    {
+     "id": "debug-026",
+     "question": "Which debugver value means debug support as described in this document?",
+     "key": "4 (1.0): Debug support exists as it is described in this document.",
+     "answer": "4 (1.0) | p 57",
+     "right": true
+    },
+    {
+     "id": "debug-032",
+     "question": "Which trigger type is mcontrol6?",
+     "key": "6 (mcontrol6): The trigger is an address/data match trigger.",
+     "answer": "Type 6 (address/data match trigger) | p 72, 83",
+     "right": true
+    },
+    {
+     "id": "debug-034",
+     "question": "What does info in tinfo contain when the selected trigger does not exist?",
+     "key": "If the currently selected trigger doesn’t exist, this field contains 1.",
+     "answer": "1 | p 74",
+     "right": true
+    },
+    {
+     "id": "debug-018",
+     "question": "Does System Bus Access use virtual or physical addresses?",
+     "key": "The System Bus Access block uses physical addresses.",
+     "answer": "Physical addresses | p 28",
+     "right": true
+    },
+    {
+     "id": "debug-002",
+     "question": "When was version 1.0 of the debug specification revised and ratified?",
+     "key": "Version 1.0, Revised 2025-02-21: Ratified",
+     "answer": "Version 1.0, Revised 2025-02-21: Ratified (no separate ratification date is given) | p 1",
+     "right": true
+    },
+    {
+     "id": "debug-021",
+     "question": "What does cmderr value 5 mean?",
+     "key": "5 (bus): The abstract command failed due to a bus error",
+     "answer": "5 (bus): the abstract command failed due to a bus error (e.g. alignment, access size, or timeout) | p 41",
+     "right": true
+    },
+    {
+     "id": "debug-011",
+     "question": "By convention, which external trigger numbers are input-only?",
+     "key": "triggers 8-11 are input-only",
+     "answer": "External triggers 8-11 (by convention, not required) | p 21",
+     "right": true
+    },
+    {
+     "id": "debug-001",
+     "question": "Who wrote the RISC-V Debug Specification?",
+     "key": "Tim Newsome, Paul Donahue",
+     "answer": "Tim Newsome and Paul Donahue (Ventana Micro Systems) are named on the title page; further contributors are listed in the Preface | p 1, 6",
+     "right": true
+    },
+    {
+     "id": "debug-049",
+     "question": "What does the PartNumber field of IDCODE identify?",
+     "key": "PartNumber | Identifies the designer’s part number of this part.",
+     "answer": "The designer's part number of this part | p 98",
+     "right": true
+    },
+    {
+     "id": "debug-041",
+     "question": "What is the DMI address of the abstractcs register?",
+     "key": "0x16 | Abstract Control and Status (abstractcs)",
+     "answer": "0x16 | p 31, 40",
+     "right": true
+    },
+    {
+     "id": "debug-044",
+     "question": "Where is nextdm described and what is its DMI address?",
+     "key": "0x1d | Next Debug Module (nextdm) | Section 3.14.13",
+     "answer": "Section 3.14.13, Next Debug Module (nextdm), at DMI address 0x1d | p 31, 43",
+     "right": true
+    },
+    {
+     "id": "debug-042",
+     "question": "Which Debug Module register is at DMI address 0x40?",
+     "key": "0x40 | Halt Summary 0 (haltsum0)",
+     "answer": "Halt Summary 0 (haltsum0) | p 32, 46",
+     "right": true
+    },
+    {
+     "id": "debug-052",
+     "question": "What is the GND pin of the JTAG connector, and is it essential?",
+     "key": "Essential [=====] | GND | Connected to ground.",
+     "answer": "GND is \"Connected to ground\"; yes, it is listed as Essential | p 103",
+     "right": true
+    },
+    {
+     "id": "debug-059",
+     "question": "How many data registers can there be at most, and how many are needed for RV64 harts?",
+     "key": [
+      "the value in this register must be 12 or smaller",
+      "2 to support RV64 harts"
+     ],
+     "answer": "At most 12 data registers (data0-data11); datacount must be at least 2 for RV64 harts | p 39, 40, 41",
+     "right": true
+    },
+    {
+     "id": "debug-057",
+     "question": "How does a debugger clear havereset, and what does the ackhavereset field do?",
+     "key": [
+      "The havereset bits for the selected harts can be cleared by writing 1 to ackhavereset in dmcontrol",
+      "1 (ack): Clears havereset for any selected harts."
+     ],
+     "answer": "By writing 1 to ackhavereset in dmcontrol; ackhavereset: 0 (nop) = no effect, 1 (ack) = clears havereset for any selected harts | p 18, 36",
+     "right": true
+    },
+    {
+     "id": "debug-062",
+     "question": "Which register should be read to detect the Debug Module version, and which version value means 1.0?",
+     "key": [
+      "Read dmstatus, which contains version.",
+      "3 (1.0): There is a Debug Module and it conforms to version 1.0"
+     ],
+     "answer": "dmstatus (at 0x11), field version; value 3 means 1.0 | p 30, 33, 35",
+     "right": true
+    },
+    {
+     "id": "debug-066",
+     "question": "Can the hart be debugged over Bluetooth?",
+     "key": "Not in the document",
+     "answer": "Not in the document",
+     "right": true
+    },
+    {
+     "id": "debug-073",
+     "question": "How is ECC configured for the Program Buffer RAM?",
+     "key": "Not in the document",
+     "answer": "Not in the document",
+     "right": true
+    },
+    {
+     "id": "debug-072",
+     "question": "Which Linux kernel version supports this debug specification?",
+     "key": "Not in the document",
+     "answer": "Not in the document",
+     "right": true
+    }
+   ]
+  },
+  "ask": {
+   "tokens": 33815,
+   "answers": [
+    {
+     "id": "debug-008",
+     "question": "Which Debug Module operations are allowed while ndmreset is asserted?",
+     "key": "the only supported DM operations are reading/writing dmcontrol and reading ndmresetpending",
+     "answer": "Only reading/writing dmcontrol and reading ndmresetpending; the behavior of other accesses is undefined | 18",
+     "right": true
+    },
+    {
+     "id": "debug-026",
+     "question": "Which debugver value means debug support as described in this document?",
+     "key": "4 (1.0): Debug support exists as it is described in this document.",
+     "answer": "4 (1.0) | 57",
+     "right": true
+    },
+    {
+     "id": "debug-032",
+     "question": "Which trigger type is mcontrol6?",
+     "key": "6 (mcontrol6): The trigger is an address/data match trigger.",
+     "answer": "Type 6 (Match Control Type 6; accessible as tdata1, at 0x7a1, when type is 6) | 83",
+     "right": true
+    },
+    {
+     "id": "debug-034",
+     "question": "What does info in tinfo contain when the selected trigger does not exist?",
+     "key": "If the currently selected trigger doesn’t exist, this field contains 1.",
+     "answer": "1 | 74 (also 64)",
+     "right": true
+    },
+    {
+     "id": "debug-018",
+     "question": "Does System Bus Access use virtual or physical addresses?",
+     "key": "The System Bus Access block uses physical addresses.",
+     "answer": "Physical addresses (physical system bus addresses) | 28, 109, 111",
+     "right": true
+    },
+    {
+     "id": "debug-002",
+     "question": "When was version 1.0 of the debug specification revised and ratified?",
+     "key": "Version 1.0, Revised 2025-02-21: Ratified",
+     "answer": "Version 1.0, Revised 2025-02-21: Ratified (no separate ratification date is given) | 1",
+     "right": true
+    },
+    {
+     "id": "debug-021",
+     "question": "What does cmderr value 5 mean?",
+     "key": "5 (bus): The abstract command failed due to a bus error",
+     "answer": "5 (bus): the abstract command failed due to a bus error (e.g. alignment, access size, or timeout) | 41",
+     "right": true
+    },
+    {
+     "id": "debug-011",
+     "question": "By convention, which external trigger numbers are input-only?",
+     "key": "triggers 8-11 are input-only",
+     "answer": "External triggers 8-11 (convention only, not required) | 21",
+     "right": true
+    },
+    {
+     "id": "debug-001",
+     "question": "Who wrote the RISC-V Debug Specification?",
+     "key": "Tim Newsome, Paul Donahue",
+     "answer": "Tim Newsome, Paul Donahue (Ventana Micro Systems) | 1",
+     "right": true
+    },
+    {
+     "id": "debug-049",
+     "question": "What does the PartNumber field of IDCODE identify?",
+     "key": "PartNumber | Identifies the designer’s part number of this part.",
+     "answer": "The designer's part number of this part (16-bit field, bits 27:12) | 98",
+     "right": true
+    },
+    {
+     "id": "debug-041",
+     "question": "What is the DMI address of the abstractcs register?",
+     "key": "0x16 | Abstract Control and Status (abstractcs)",
+     "answer": "0x16 (offset from the DM base address, which is 0 for the first DM) | 40 (also 30, 31)",
+     "right": true
+    },
+    {
+     "id": "debug-044",
+     "question": "Where is nextdm described and what is its DMI address?",
+     "key": "0x1d | Next Debug Module (nextdm) | Section 3.14.13",
+     "answer": "Section 3.14.13, Next Debug Module (nextdm); address 0x1d | 43 (also 31)",
+     "right": true
+    },
+    {
+     "id": "debug-042",
+     "question": "Which Debug Module register is at DMI address 0x40?",
+     "key": "0x40 | Halt Summary 0 (haltsum0)",
+     "answer": "Halt Summary 0 (haltsum0), Section 3.14.18 | 32",
+     "right": true
+    },
+    {
+     "id": "debug-052",
+     "question": "What is the GND pin of the JTAG connector, and is it essential?",
+     "key": "Essential [=====] | GND | Connected to ground.",
+     "answer": "GND is connected to ground; yes, it is listed as Essential | 102-104",
+     "right": true
+    },
+    {
+     "id": "debug-059",
+     "question": "How many data registers can there be at most, and how many are needed for RV64 harts?",
+     "key": [
+      "the value in this register must be 12 or smaller",
+      "2 to support RV64 harts"
+     ],
+     "answer": "At most 12 data registers; datacount must be at least 2 for RV64 harts | 39, 40, 41",
+     "right": true
+    },
+    {
+     "id": "debug-057",
+     "question": "How does a debugger clear havereset, and what does the ackhavereset field do?",
+     "key": [
+      "The havereset bits for the selected harts can be cleared by writing 1 to ackhavereset in dmcontrol",
+      "1 (ack): Clears havereset for any selected harts."
+     ],
+     "answer": "By writing 1 to ackhavereset in dmcontrol; ackhavereset: 0 (nop) has no effect, 1 (ack) clears havereset for any selected harts | 18, 36",
+     "right": true
+    },
+    {
+     "id": "debug-062",
+     "question": "Which register should be read to detect the Debug Module version, and which version value means 1.0?",
+     "key": [
+      "Read dmstatus, which contains version.",
+      "3 (1.0): There is a Debug Module and it conforms to version 1.0"
+     ],
+     "answer": "dmstatus (at 0x11), field version; value 3 means 1.0 | 30, 33, 35",
+     "right": true
+    },
+    {
+     "id": "debug-066",
+     "question": "Can the hart be debugged over Bluetooth?",
+     "key": "Not in the document",
+     "answer": "Not in the document (Bluetooth is not mentioned; the text says only that debug functionality is independent of the debug transport used) | 13-14",
+     "right": true
+    },
+    {
+     "id": "debug-073",
+     "question": "How is ECC configured for the Program Buffer RAM?",
+     "key": "Not in the document",
+     "answer": "Not in the document | -",
+     "right": true
+    },
+    {
+     "id": "debug-072",
+     "question": "Which Linux kernel version supports this debug specification?",
+     "key": "Not in the document",
+     "answer": "Not in the document | -",
+     "right": true
+    }
+   ]
+  }
+ }
+}

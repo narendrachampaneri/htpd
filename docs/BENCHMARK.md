@@ -1,9 +1,18 @@
 # HTPD beside other tools
 
+Three tests:
+
+1. **Reading a PDF**: this page, from here on. HTPD and six other free tools
+   make text of the same articles.
+2. **[What one question costs an AI](#what-one-question-costs-an-ai)**: Claude
+   answers the same questions with the whole PDF and with `htpd ask`.
+3. **Finding the answer**: how often the passages of `htpd ask` hold it, beside
+   the usual ways to search. That stands in the
+   [model card](../model/search/README.md#how-good-it-is) of the network.
+
 How good is the text that a free tool makes of a PDF, when an AI model shall
-read it? This page compares HTPD with six other tools: the same articles, the
-same rules, the same machine, every tool with its default settings. Where
-another tool is better, the page says so.
+read it? Same articles, same rules, same machine, every tool with its default
+settings. Where another tool is better, the page says so.
 
 All numbers between here and "How it was measured" are written by
 `tests/bench/compare_tools.py`. None is typed by hand.
@@ -72,6 +81,32 @@ same text written in the ways of the different tools.
 * Docling writes the text of a wide table cell into every column that the cell
   covers. Such words count as written twice, although they can help a reader.
 
+## What one question costs an AI
+
+One manual, the [RISC-V Debug Specification](https://github.com/riscv/riscv-debug-spec) (free licence), and 20 questions
+about it ([`claude-questions.jsonl`](../tests/bench/claude-questions.jsonl)): facts, values from tables, answers that stand in
+two places, and three questions that the manual does not answer. Claude got the text and the questions in one chat, without
+tools, and the order to use nothing else.
+
+<!-- made by tests/bench/claude_test.py: begin -->
+
+| What Claude gets for one question about a manual of 119 pages | Tokens | Right answers |
+|---|---:|---:|
+| Whole PDF as plain text | 100,296 | 20 of 20 |
+| Whole PDF, `htpd convert --md` | 84,774 | 20 of 20 |
+| **`htpd ask`** | 1,691 | 20 of 20 |
+
+`htpd ask` needs 1.5 s for the first question about this PDF and 0.2 s for each question after it, on 4 processors (Intel(R) Xeon(R) Processor @ 2.30GHz), no graphics card used.
+
+<!-- made by tests/bench/claude_test.py: end -->
+
+* The tokens are those that Claude counts. With the whole text they are the same for one question and for twenty, but
+  every new chat reads them again. For `htpd ask` they are divided by the 20 questions.
+* All answers stand beside the right ones in [`claude-test.json`](../tests/bench/claude-test.json), so everybody can check
+  the verdict. An AI compared them, not a person.
+* It is one manual, and its questions use many words of the document. The harder test, with 538 questions in the words of
+  people who do not know the document, is the one of the [model card](../model/search/README.md#how-good-it-is).
+
 ## Do it again
 
 You need Python 3.11 or newer, `pdftotext` (poppler-utils), Tesseract, and about 10 GB
@@ -85,7 +120,14 @@ python3 tests/bench/compare_tools.py --times                              # the 
 python3 tests/bench/compare_tools.py --times --set articles               # the table of the other 100 articles
 ```
 
-The outputs stay in `build/compare/`. A run that was stopped goes on where it
+The test with Claude needs [Claude Code](https://claude.com/claude-code), and it costs money:
+
+```sh
+python3 tests/bench/claude_test.py riscv-debug.pdf tests/bench/claude-questions.jsonl     # then set `right` for each answer
+python3 tests/bench/claude_test.py --report                                               # writes the table
+```
+
+The outputs of the tools stay in `build/compare/`. A run that was stopped goes on where it
 was. `--install` takes the versions named above when
 [`compare-tools.json`](../tests/bench/compare-tools.json) holds them. A tool that
 is not installed is left out and named.
