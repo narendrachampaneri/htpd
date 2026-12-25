@@ -976,6 +976,22 @@ TEST(mcp_a_long_text_comes_in_parts_and_a_changed_file_is_read_again) {
     CHECK(tool(server, "read", R"({"file":"a.htpd","pages":"1"})").ends_with("New.\n"));
 }
 
+TEST(mcp_contents_without_a_file_names_the_documents_of_the_folder) {
+    const fs::path dir = scratch("server_folder");
+    for (const char* file : {"b.PDF", "a/c.pdf", "a/d.htpd", "a/notes.txt", ".git/x.pdf", "e.htpd/document.md", "e.htpd/inside.pdf"}) {
+        fs::create_directories((dir / file).parent_path());
+        write(dir / file, "x");
+    }
+    McpServer server(nullptr, server_options(dir));
+    CHECK_EQ(tool(server, "contents", "{}"), "4 documents\na/c.pdf\na/d.htpd\nb.PDF\ne.htpd\n");
+    for (int i = 0; i < 230; ++i) write(dir / std::format("n{:03}.pdf", i), "x");
+    const std::string many = tool(server, "contents", "{}");
+    CHECK(many.starts_with("234 documents\n") && many.contains("\nn195.pdf\n") && !many.contains("n196.pdf") && many.ends_with("\nThese are the first 200.\n"));
+    const fs::path none = scratch("server_folder_without");
+    McpServer other(nullptr, server_options(none));
+    CHECK_EQ(tool(other, "contents", "{}"), "error: no PDF and no .htpd file in the folder of the server; give the path of a file");
+}
+
 TEST(mcp_command_reads_line_by_line_until_the_end) {
     std::string input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\n\n" + std::string((16 << 20) + 10, ' ') + "\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}";
     std::istringstream in(input);
