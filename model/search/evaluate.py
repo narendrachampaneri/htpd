@@ -179,7 +179,7 @@ def measure(questions: list[dict], docs: Path, tokens: int, answer) -> dict:
 RESULTS, PAGES = HERE / "results.json", (HERE / "README.md", ROOT / "README.md")
 WAYS = {"ask": "**`htpd ask`**", "vectors": "Pieces of {size} words, found by a neural network (bge-small-en-v1.5)",
         "chunks": "Pieces of {size} words, found by their words (BM25)", "reader": "Whole sections, found by the older reader in Python"}
-TABLE = re.compile(r"(<!-- numbers: (?P<name>[^,]+), (?P<what>.+) -->\n)[^\0]*?(<!-- numbers: end -->)")
+TABLE = re.compile(r"(<!-- numbers(?P<short>, short)?: (?P<name>[^,]+), (?P<what>.+) -->\n)[^\0]*?(?P<end><!-- numbers: end -->)")
 
 
 def keep(name: str, new: list[dict], results: Path = RESULTS, pages: Iterable[Path] = PAGES) -> None:
@@ -189,13 +189,19 @@ def keep(name: str, new: list[dict], results: Path = RESULTS, pages: Iterable[Pa
     known[name] = sorted(({kind(r): r for r in [*known.get(name, []), *new]}).values(), key=kind)
     results.write_text(json.dumps(known, indent=1) + "\n", encoding="utf-8")
     for page in pages:
-        page.write_text(TABLE.sub(lambda m: m[1] + table(known.get(m["name"], []), m["what"]) + m[4], page.read_text(encoding="utf-8")),
-                        encoding="utf-8")
+        write = lambda m: m[1] + table(known.get(m["name"], []), m["what"], m["short"] is not None) + m["end"]   # noqa: E731
+        page.write_text(TABLE.sub(write, page.read_text(encoding="utf-8")), encoding="utf-8")
 
 
-def table(results: list[dict], what: str) -> str:
+def table(results: list[dict], what: str, short: bool = False) -> str:
     if not results:
         raise SystemExit("a page wants a table for which there are no numbers")
+    if short:   # each other way with the size that suits it best, and without our own older reader
+        shares: dict[tuple, float] = defaultdict(float)
+        for r in results:
+            shares[r["system"], r.get("size")] += r[what]
+        best = {system: max((sum_, size) for (s, size), sum_ in shares.items() if s == system)[1] for system, _ in shares}
+        results = [r for r in results if r["system"] != "reader" and r.get("size") == best[r["system"]]]
     limits = sorted({r["limit"] for r in results})
     rows: dict[str, dict[int, str]] = defaultdict(dict)
     for r in results:

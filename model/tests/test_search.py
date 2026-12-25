@@ -152,6 +152,19 @@ after
             with self.assertRaises(SystemExit):
                 evaluate.keep("hidden", [], kept, [page])       # a table without numbers
 
+    def test_the_short_table_has_the_best_size_of_each_other_way(self):
+        def result(system, limit, share, size=0):
+            return {"system": system, "limit": limit, "size": size, "answer in the text": share}
+        results = [result("ask", 300, 0.6), result("ask", 700, 0.7), result("reader", 300, 0.2), result("reader", 700, 0.3)]
+        for size, one, two in ((50, 0.41, 0.5), (100, 0.4, 0.55), (500, 0.1, 0.52)):
+            results += [result("chunks", 300, one, size), result("chunks", 700, two, size)]
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder) / "page.md"
+            page.write_text("<!-- numbers, short: hidden, answer in the text -->\n<!-- numbers: end -->\n")
+            evaluate.keep("hidden", results, Path(folder) / "results.json", [page])
+            self.assertEqual(page.read_text().split("\n")[3:-1], ["| **`htpd ask`** | **60.0 %** | **70.0 %** |",
+                             "| Pieces of 100 words, found by their words (BM25) | 40.0 % | 55.0 % |", "<!-- numbers: end -->"])
+
 
 @unittest.skipUnless(NUMPY and TORCH, "needs numpy and PyTorch")
 class Network(unittest.TestCase):
