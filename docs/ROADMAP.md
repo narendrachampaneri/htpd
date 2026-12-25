@@ -21,6 +21,9 @@ and never at the price of the first.
 
 **Text accuracy**
 
+- A small heading that stands inside the first line of its paragraph ("*2.1. Subjects.* The study was ...") starts a
+  section. Today it stays text. It is the largest group of headings that HTPD still misses in scientific articles.
+- A line of text that starts with a number ("3.5 years after ...") is never taken for a heading.
 - A column edge that was worked out from gaps never cuts a word (`Sym | bol`).
 - One stored line that holds two columns in different sizes: each part keeps its own size.
 - Header rows of tables without lines, also when a header has two lines.

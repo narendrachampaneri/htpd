@@ -28,7 +28,8 @@ the file format may still change ([`docs/FORMAT.md`](docs/FORMAT.md), section 10
 
 - The Claude Code plugin answers a question about a PDF in one step, without converting it first.
 - Headings are found in many more documents: `1 | Introduction`, headings that differ only in colour or
-  weight. Entries of a list of references, web addresses and the captions of figures are no headings any more.
+  weight, headings that the bookmarks of the PDF leave out. Entries of a list of references, web addresses, the
+  captions of figures and words in italics that fill a line are no headings any more.
 - Paragraphs that only a set-in first line tells apart (most journals, many books) are paragraphs of their own.
 - Tables that the PDF stores cell by cell, and columns set close together, come out in the right rows.
 - Words broken at the end of a line are written whole when the document shows them whole in another place.
@@ -41,6 +42,7 @@ the file format may still change ([`docs/FORMAT.md`](docs/FORMAT.md), section 10
 - The head of a table that stands at the top of every page (a parts list) was taken for a header of the page and left out.
 - Text that a cropped picture hides is left out. Before, some articles held an older page of themselves.
 - The space behind a letter that leans over it is kept (`of study`, not `ofstudy`).
+- A bookmark is found on its page also when its title is long or holds the codes of a web page (`&gamma;` for `γ`).
 - A figure at the edge of a page that is stored turned is no longer cut.
 - Pages with very many shapes: the slowest article takes 8 s instead of 63 s.
 - Font names in the notes are always valid UTF-8, so the reader opens every file.
