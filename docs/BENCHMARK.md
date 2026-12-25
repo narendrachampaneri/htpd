@@ -104,8 +104,9 @@ tools, and the order to use nothing else.
   every new chat reads them again. For `htpd ask` they are divided by the 20 questions.
 * All answers stand beside the right ones in [`claude-test.json`](../tests/bench/claude-test.json), so everybody can check
   the verdict. An AI compared them, not a person.
-* It is one manual, and its questions use many words of the document. The harder test, with 538 questions in the words of
-  people who do not know the document, is the one of the [model card](../model/search/README.md#how-good-it-is).
+* It is one manual, and its questions use many words of the document. The harder test is the one of the
+  [model card](../model/search/README.md#how-good-it-is): 538 questions about 40 documents, 233 of them in the everyday
+  words of people who do not know the document.
 
 ## Do it again
 
