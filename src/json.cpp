@@ -121,10 +121,11 @@ private:
     }
 
     bool four_digits(char32_t& c) {
-        c = 0;
+        std::uint32_t v = 0;
         if (s_.size() - at_ < 4) return wrong("four hex digits were expected");
-        const auto [end, ec] = std::from_chars(s_.data() + at_, s_.data() + at_ + 4, reinterpret_cast<std::uint32_t&>(c), 16);
+        const auto [end, ec] = std::from_chars(s_.data() + at_, s_.data() + at_ + 4, v, 16);
         if (ec != std::errc{} || end != s_.data() + at_ + 4) return wrong("four hex digits were expected");
+        c = static_cast<char32_t>(v);
         at_ += 4;
         return true;
     }
