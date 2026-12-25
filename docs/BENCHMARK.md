@@ -19,7 +19,62 @@ All numbers between here and "How it was measured" are written by
 
 <!-- made by tests/bench/compare_tools.py: begin -->
 
-The numbers follow: `python3 tests/bench/compare_tools.py --times` writes them here.
+65 scientific articles, 797 pages, measured on 2026-12-25. The best number of each row is bold; `-`: the tool does not write this.
+
+| | HTPD | pdftotext | pypdf | PyMuPDF | PyMuPDF4LLM | MarkItDown | Docling |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Words of the article found, in the right order | **99.6 %** | 94.7 % | 97.7 % | 98.8 % | 98.1 % | 54.8 % | **99.6 %** |
+| Paragraphs in one piece | **95.9 %** | 80.8 % | 82.6 % | 86.0 % | 83.8 % | 25.3 % | 93.9 % |
+| Paragraphs set apart from the text around them | 83.7 % | 13.0 % | 1.2 % | 1.2 % | 77.2 % | 15.4 % | **88.1 %** |
+| Headings found | **86.7 %** | - | - | - | 81.6 % | - | 83.8 % |
+| Headings written that are no title of the article | **7.9 %** | - | - | - | 15.2 % | - | 18.5 % |
+| Table cells in the right row | **93.0 %** | - | - | - | 86.4 % | 38.4 % | 88.6 % |
+| Tables with 90 % of their cells right | **80.5 %** | - | - | - | 67.9 % | 9.4 % | 67.3 % |
+| Special signs found (± ≤ × μ β ...) | **98.0 %** | 83.0 % | 83.5 % | 83.2 % | 83.4 % | 83.1 % | 79.9 % |
+| Words that the PDF does not hold, or written twice | 1.8 % | 0.4 % | 0.7 % | **0.1 %** | 2.1 % | 9.8 % | 0.7 % |
+| The same with OCR switched off | 0.6 % | 0.4 % | 0.7 % | **0.1 %** | 0.5 % | 9.8 % | 0.5 % |
+| Says on which page a text stands | yes | only where a page ends | only where a page ends | only where a page ends | no | no | no |
+| Tokens per page | **1,097** | 1,132 | 1,147 | 1,143 | 1,298 | 1,301 | 1,113 |
+| Seconds per page | 0.042 | 0.007 | 0.018 | **0.002** | 0.348 | 0.092 | 1.847 |
+| Seconds until the first page is done | 0.06 | **0.02** | 0.10 | 0.12 | 0.71 | 0.44 | 7.47 |
+
+## Where HTPD is better, and where another tool is
+
+HTPD is better than every other tool in:
+
+* Paragraphs in one piece: 95.9 %; next is Docling with 93.9 %
+* Headings found: 86.7 %; next is Docling with 83.8 %
+* Headings written that are no title of the article: 7.9 %; next is PyMuPDF4LLM with 15.2 %
+* Table cells in the right row: 93.0 %; next is Docling with 88.6 %
+* Tables with 90 % of their cells right: 80.5 %; next is PyMuPDF4LLM with 67.9 %
+* Special signs found (± ≤ × μ β ...): 98.0 %; next is pypdf with 83.5 %
+* Tokens per page: 1,097; next is Docling with 1,113
+
+Another tool is better in:
+
+* Paragraphs set apart from the text around them: Docling 88.1 %; HTPD 83.7 %
+* Words that the PDF does not hold, or written twice: PyMuPDF 0.1 %, pdftotext 0.4 %, Docling 0.7 %, pypdf 0.7 %; HTPD 1.8 %
+* The same with OCR switched off: PyMuPDF 0.1 %, pdftotext 0.4 %, Docling 0.5 %, PyMuPDF4LLM 0.5 %; HTPD 0.6 %
+* Seconds per page: PyMuPDF 0.002, pdftotext 0.007, pypdf 0.018; HTPD 0.042
+* Seconds until the first page is done: pdftotext 0.02; HTPD 0.06
+
+HTPD is best together with another tool in:
+
+* Words of the article found, in the right order: 99.6 %, as Docling
+
+## The tools
+
+All ran on 4 processors (Intel(R) Xeon(R) Processor @ 2.30GHz), no graphics card used.
+
+| Tool | Version | Called with |
+|---|---|---|
+| pdftotext | 24.02.0 | `pdftotext file.pdf` |
+| pypdf | 7.4.2 | `page.extract_text() of every page` |
+| PyMuPDF | 2.3 | `page.get_text() of every page` |
+| PyMuPDF4LLM | 2.3 | `pymupdf.open("file.pdf").to_markdown()` |
+| MarkItDown | 0.1.10 | `MarkItDown().convert("file.pdf").markdown` |
+| Docling | 2.159.2 | `DocumentConverter().convert("file.pdf").document.export_to_markdown()` |
+| HTPD | 0.1.2 (commit c369d56) | `htpd convert file.pdf --md` |
 
 <!-- made by tests/bench/compare_tools.py: end -->
 

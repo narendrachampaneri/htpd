@@ -363,7 +363,7 @@ ROWS = [
     ("Words that the PDF does not hold, or written twice", share("noise", "out_words"), "{:.1%}", min),
     ("The same with OCR switched off", without_ocr, "{:.1%}", min),
     ("Says on which page a text stands", says_the_page, "{}", None),
-    ("Tokens per page", lambda t, d: t["tokens"] / d["pages"] if "tokens" in t else None, "{:.0f}", min),
+    ("Tokens per page", lambda t, d: t["tokens"] / d["pages"] if "tokens" in t else None, "{:,.0f}", min),
     ("Seconds per page", lambda t, d: t["seconds"] / d["pages"] if "seconds" in t else None, "{:.3f}", min),
     ("Seconds until the first page is done", lambda t, d: t.get("first_page"), "{:.2f}", min),
 ]
