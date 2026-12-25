@@ -85,6 +85,20 @@ were chosen with them, so the hidden test is the fairer one.
 | Whole sections, found by the older reader in Python | 25.9 % | 32.6 % | 39.0 % | 42.2 % |
 <!-- numbers: end -->
 
+**Older test**: 111 questions about two manuals, in the words of the manual ([`eval/questions`](../../eval/questions)).
+Such questions are easy for every search that compares words, and the older reader was made for them.
+
+<!-- numbers: older test, answer in the text -->
+| What the AI gets, at most | 500 tokens | 1,000 tokens | 2,000 tokens | 3,000 tokens |
+|---|---:|---:|---:|---:|
+| **`htpd ask`** | **87.4 %** | **92.8 %** | **96.4 %** | **97.3 %** |
+| Pieces of 100 words, found by a neural network (bge-small-en-v1.5) | 69.4 % | 81.1 % | 85.6 % | 89.2 % |
+| Pieces of 500 words, found by a neural network (bge-small-en-v1.5) | 32.4 % | 45.9 % | 57.7 % | 66.7 % |
+| Pieces of 100 words, found by their words (BM25) | 73.0 % | 83.8 % | 89.2 % | 92.8 % |
+| Pieces of 500 words, found by their words (BM25) | 55.0 % | 71.2 % | 80.2 % | 87.4 % |
+| Whole sections, found by the older reader in Python | 64.9 % | 77.5 % | 83.8 % | 92.8 % |
+<!-- numbers: end -->
+
 All numbers, also for the other kinds of questions: [`results.json`](results.json).
 
 ## Limits
