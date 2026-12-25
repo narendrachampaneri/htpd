@@ -139,7 +139,9 @@ The same OKF fields (`type: Document`, `tags: [htpd, document]`), and under
 | `body_font_size` | Font size of the ordinary text in points. |
 | `children` | IDs of the top-level sections, in order. |
 
-The `title` of the document is the title stored in the PDF. When the PDF
+The `title` of the document is the title stored in the PDF. When the codes of a
+web page stand in it (`&gamma;`) and the first page prints the same title
+without them, the printed one is taken. When the PDF
 has none (or only "untitled" or "(anonymous)"), it is the text of the `Title`
 element of the PDF's tags (when the tags were read, section 4.6), then the
 title printed on the first page - its line or lines in the largest font,

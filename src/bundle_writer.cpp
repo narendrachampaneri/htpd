@@ -654,6 +654,11 @@ std::string document_title(const BundleInfo& info) {
     const std::string lowered = text::to_lower_ascii(text::collapse_spaces(info.meta.title));
     const bool says_nothing = lowered.empty() || lowered == "untitled" || lowered == "(anonymous)" ||
                               lowered == "anonymous";
+    // "&gamma;" in the title of the PDF, and "γ" on its first page: the page is right.
+    if (info.meta.title.contains('&') &&
+        text::skeleton(info.printed_title) == text::skeleton(text::without_html_codes(info.meta.title))) {
+        return info.printed_title;
+    }
     if (!says_nothing) return info.meta.title;
     if (!info.tag_title.empty()) return info.tag_title;
     if (!info.printed_title.empty()) return info.printed_title;

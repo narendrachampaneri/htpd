@@ -1,6 +1,8 @@
 #include "htpd/text.hpp"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cstdint>
 #include <format>
 
@@ -305,6 +307,34 @@ std::size_t letter_count(std::string_view s) {
     std::size_t n = 0;
     for (std::size_t i = 0; i < s.size();) n += is_letter(decode_utf8(s, i));
     return n;
+}
+
+std::string without_html_codes(std::string_view title) {
+    static constexpr std::array<std::string_view, 25> kGreek = {
+        "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu",
+        "xi", "omicron", "pi", "rho", "sigmaf", "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega"};
+    std::string out;
+    while (!title.empty()) {
+        const std::size_t end = title[0] == '&' ? title.substr(0, 12).find(';') : std::string_view::npos;
+        if (end == std::string_view::npos) {
+            out += title[0];
+            title.remove_prefix(1);
+            continue;
+        }
+        const std::string_view name = title.substr(1, end - 1);
+        const std::string lower = to_lower_ascii(name);
+        if (const auto greek = std::ranges::find(kGreek, lower); greek != kGreek.end()) {
+            append_utf8(out, (name[0] < 'a' ? U'\u0391' : U'\u03B1') + static_cast<char32_t>(greek - kGreek.begin()));
+        } else if (lower.starts_with('#')) {
+            const bool hex = lower.starts_with("#x");
+            unsigned code = 0;
+            const char* const last = lower.data() + lower.size();
+            const auto read = std::from_chars(lower.data() + (hex ? 2 : 1), last, code, hex ? 16 : 10);
+            if (read.ec == std::errc{} && read.ptr == last && code > 0) append_utf8(out, static_cast<char32_t>(code));
+        }
+        title.remove_prefix(end + 1);
+    }
+    return out;
 }
 
 bool ends_with_sentence_punct(std::string_view s) {

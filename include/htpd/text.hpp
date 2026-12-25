@@ -64,4 +64,9 @@ std::size_t word_count(std::string_view s);
 std::size_t letter_count(std::string_view s);   // ASCII letters + all non-ASCII letters
 bool ends_with_sentence_punct(std::string_view s);
 
+// A title without the codes of a web page, to look for it on the page of the PDF: "&gamma;" and "&#947;" are "γ" there.
+// The other names go. Most of them stand for signs ("&ndash;"), which skeleton() leaves out; with the name of an accented
+// letter the title is not found, and stays as it is.
+std::string without_html_codes(std::string_view title);
+
 }  // namespace htpd::text

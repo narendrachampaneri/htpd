@@ -2347,6 +2347,60 @@ TEST(headings_from_bookmarks_are_located_in_the_text) {
     CHECK_EQ(result.headings[2].line_index, std::size_t{6});
 }
 
+TEST(a_bookmark_with_codes_of_html_finds_its_heading) {
+    // Some publishers leave the codes of their web page in the bookmarks. The page shows the letters.
+    std::vector<Line> lines;
+    const auto section = [&](const char* title) {
+        const float y = 100 + 60 * static_cast<float>(lines.size() / 2);
+        lines.push_back(make_line(0, title, y, 14, true));
+        lines.push_back(make_line(0, "Text of this section.", y + 20));
+    };
+    section("1 THE ROLE OF γδ T CELLS");
+    section("2 Growth of Δ-cells – a review");
+    section("3 Effects on β2 receptors");
+    section("4 How to write &gamma; on a web page");
+    std::vector<OutlineEntry> outline;
+    outline.push_back({"1 The Role of &gamma;&delta; T Cells", 1, 0, {}, {}});
+    outline.push_back({"2 Growth of &Delta;&hyphen;cells &ndash; a review", 1, 0, {}, {}});
+    outline.push_back({"3 Effects on &#946;2&#x20;receptors", 1, 0, {}, {}});
+    outline.push_back({"4 How to write &gamma; on a web page", 1, 0, {}, {}});
+    outline.push_back({"5 Not on the page: &gamma; &unknown;", 1, 0, {}, {}});
+    const HeadingResult result = detect_headings(lines, outline, std::vector<Affine>(1));
+    CHECK_EQ(result.bookmarks_located, std::size_t{4});
+    REQUIRE(result.headings.size() == 5);
+    CHECK(titles(result.headings) == (std::vector<std::string>{"1 THE ROLE OF γδ T CELLS", "2 Growth of Δ-cells – a review",
+                                                               "3 Effects on β2 receptors", "4 How to write &gamma; on a web page",
+                                                               "5 Not on the page: &gamma; &unknown;"}));
+}
+
+TEST(a_bookmark_finds_a_title_that_wraps_over_many_lines) {
+    std::vector<Line> lines;
+    const char* rows[] = {"4 Comparison of the", "mode of action of", "these cells in different", "locations in mice", "and humans"};
+    for (int k = 0; k < 5; ++k) lines.push_back(make_line(0, rows[k], 100 + 16.0f * static_cast<float>(k), 13, true));
+    for (int k = 0; k < 12; ++k) lines.push_back(make_line(0, "A line of the text of this section, in the size of the body.", 190 + 14.0f * static_cast<float>(k)));
+    const std::string title = "4 Comparison of the mode of action of these cells in different locations in mice and humans";
+    const HeadingResult result = detect_headings(lines, std::vector<OutlineEntry>(1, {title, 1, 0, {}, {}}), std::vector<Affine>(1),
+                                                 {.mode = HeadingMode::Bookmarks});
+    REQUIRE(result.bookmarks_located == 1);
+    CHECK_EQ(result.headings[0].line_count, std::size_t{5});
+    CHECK_EQ(result.headings[0].title, title);
+    // The same words in small print are the citation of the article ("(2024) Comparison of ..."), not its title.
+    for (int k = 0; k < 5; ++k) lines[static_cast<std::size_t>(k)].size = 7;
+    CHECK_EQ(detect_headings(lines, std::vector<OutlineEntry>(1, {title, 1, 0, {}, {}}), std::vector<Affine>(1),
+                             {.mode = HeadingMode::Bookmarks}).bookmarks_located, std::size_t{0});
+}
+
+TEST(a_title_with_codes_of_html_is_taken_from_the_page) {
+    BundleInfo info;
+    info.source_file = "article.pdf";
+    info.meta.title = "Mouse and Human &gamma;&delta; T Cells";
+    CHECK_EQ(document_title(info), std::string("Mouse and Human &gamma;&delta; T Cells"));   // nothing on the page says better
+    info.printed_title = "Mouse and Human γδ T Cells";
+    CHECK_EQ(document_title(info), std::string("Mouse and Human γδ T Cells"));
+    info.printed_title = "Review";
+    CHECK_EQ(document_title(info), std::string("Mouse and Human &gamma;&delta; T Cells"));
+}
+
 TEST(a_bookmark_that_is_not_in_the_text_is_placed_by_its_position) {
     std::vector<Line> lines;
     lines.push_back(make_line(0, "1 Overview", 100, 16, true));

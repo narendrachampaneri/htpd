@@ -759,8 +759,11 @@ struct Match {
 // 17); among lines of about the same size (less than 1.3 times apart) one
 // that equals the whole bookmark title beats one that only matches without
 // its section number, then the larger and the bold one.
+//
+// A title of more than three lines in small print is the citation of the
+// article, not its title.
 std::optional<Match> find_title(std::span<const Line> lines, std::span<const std::string> skeletons,
-                                std::size_t begin, std::size_t end, std::string_view title_sk) {
+                                std::size_t begin, std::size_t end, std::string_view title_sk, float body_size) {
     if (title_sk.size() < 2) return std::nullopt;
     struct Found {
         Match match;
@@ -769,10 +772,11 @@ std::optional<Match> find_title(std::span<const Line> lines, std::span<const std
     std::vector<Found> found;
     for (std::size_t i = begin; i < end; ++i) {
         std::string joined;
-        for (std::size_t k = 0; k < 3 && i + k < end; ++k) {
+        for (std::size_t k = 0; k < 8 && i + k < end; ++k) {   // narrow columns wrap a long title often
             joined += skeletons[i + k];
             const bool exact = joined == title_sk;
             if (exact || titles_match(joined, title_sk)) {
+                if (k >= 3 && lines[i].size < 0.95f * body_size) break;
                 found.push_back({Match{i, k + 1}, exact});
                 break;
             }
@@ -827,23 +831,28 @@ HeadingResult detect_from_bookmarks(std::span<const Line> lines,
         const std::size_t page_begin = first_line[page];
         const std::size_t page_end = first_line[page + 1];
         const std::size_t ordered_begin = std::clamp(cursor, page_begin, page_end);
-        const std::string title_sk = text::skeleton(entry.title);
 
         Heading h;
         h.level = std::max(entry.level, 1);
         h.page = entry.page;
         h.source = HeadingSource::Bookmark;
 
-        auto match = find_title(lines, skeletons, ordered_begin, page_end, title_sk);
-        if (!match && ordered_begin > page_begin) {
-            match = find_title(lines, skeletons, page_begin, page_end, title_sk);
-        }
-        // A bookmark that points at the end of a page whose heading stands at
-        // the top of the next one.
-        if (!match && page + 1 < page_count) {
-            const std::size_t next_end = std::min(first_line[page + 1] + 3, first_line[page + 2]);
-            match = find_title(lines, skeletons, std::max(first_line[page + 1], ordered_begin), next_end, title_sk);
-        }
+        const auto locate = [&](std::string_view title) {
+            const std::string title_sk = text::skeleton(title);
+            auto found = find_title(lines, skeletons, ordered_begin, page_end, title_sk, result.body_size);
+            if (!found && ordered_begin > page_begin) {
+                found = find_title(lines, skeletons, page_begin, page_end, title_sk, result.body_size);
+            }
+            // A bookmark that points at the end of a page whose heading stands at
+            // the top of the next one.
+            if (!found && page + 1 < page_count) {
+                const std::size_t next_end = std::min(first_line[page + 1] + 3, first_line[page + 2]);
+                found = find_title(lines, skeletons, std::max(first_line[page + 1], ordered_begin), next_end, title_sk, result.body_size);
+            }
+            return found;
+        };
+        auto match = locate(entry.title);
+        if (!match && entry.title.contains('&')) match = locate(text::without_html_codes(entry.title));
         if (match && taken[match->line]) match.reset();   // two bookmarks, one line
 
         if (match) {
