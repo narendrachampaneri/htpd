@@ -45,6 +45,7 @@ std::uint64_t key_of(const Line& line, std::span<const FontFacts> fonts) {
 struct Block {
     int style = -1;
     int next = -1;           // style of the line after it on the page, -1 when none
+    int goes_on_from = -1;   // style of the line above, when its sentence goes on in this block, else -1
     std::size_t length = 0;
     std::size_t words = 0;
     bool open = true;        // ends without a full stop, comma or semicolon
@@ -52,6 +53,16 @@ struct Block {
 
 bool ends_closed(std::string_view s) {
     return !s.empty() && (s.back() == '.' || s.back() == ',' || s.back() == ';');
+}
+
+// "all the steps." and "all the steps.⁽¹⁷⁾" are over, "all the steps that are part of" and "all the steps," are not.
+bool sentence_is_over(std::string_view s) {
+    const std::size_t end = s.find_last_of(".:;!?");
+    for (std::size_t i = end == std::string_view::npos ? 0 : end; i < s.size();) {
+        const char32_t c = text::decode_utf8(s, i);
+        if (text::is_letter(c) && (c < 0x2070 || c > 0x209F)) return false;   // small raised signs are the number of a note
+    }
+    return true;
 }
 
 std::string pt_text(int size2) {
@@ -273,7 +284,11 @@ StyleSheet build_style_sheet(std::span<const std::vector<Line>> pages, std::span
             b.length = end - k;
             for (std::size_t m = k; m < end; ++m) b.words += text::word_count(pages[p][seq[m]].text);
             b.open = !ends_closed(pages[p][seq[end - 1]].text);
-            (void)first;
+            if (k > 0) {
+                const Line& above = pages[p][seq[k - 1]];
+                const float step = first.baseline - above.baseline;
+                if (step > 0 && step <= 1.5f * first.size && !sentence_is_over(above.text)) b.goes_on_from = style_of[p][seq[k - 1]];
+            }
             blocks.push_back(b);
             k = end;
         }
@@ -283,7 +298,18 @@ StyleSheet build_style_sheet(std::span<const std::vector<Line>> pages, std::span
         ++st.blocks;
         st.short_blocks += b.length <= 3 && b.words <= 20;
         st.open_blocks += b.open;
-        st.before_body += b.next == sheet.body;
+    }
+    // Text in small print is text as well: an abstract, a list of references. It comes in long blocks, the words in a
+    // figure or below a title do not.
+    const auto long_text = [&](int s) {
+        if (s < 0 || s == sheet.body) return s >= 0;
+        const Style& st = styles[static_cast<std::size_t>(s)];
+        return st.role == Role::Other && st.lines >= 5 * st.blocks && st.bytes * 20 >= total_bytes;
+    };
+    for (const Block& b : blocks) {
+        Style& st = styles[static_cast<std::size_t>(b.style)];
+        st.before_body += long_text(b.next);
+        st.in_sentence += long_text(b.goes_on_from);
     }
 
     // 5. Heading styles: rare, short, standing alone before text, not a caption or a header.
@@ -296,12 +322,13 @@ StyleSheet build_style_sheet(std::span<const std::vector<Line>> pages, std::span
         if (options.page_count >= 4 && st.pages < 2) continue;
         if (st.short_blocks * 10 < st.blocks * 9 || st.open_blocks * 10 < st.blocks * 8) continue;
         if (st.bytes * 100 > total_bytes * 12) continue;
+        if (st.in_sentence * 2 >= st.blocks) continue;   // words in italics that fill a line by chance
         if ((st.edge * 10 >= st.lines * 9 && st.size2 <= body2) || st.table_like * 10 >= st.lines * 3) continue;
         candidate[s] = 1;
     }
     for (const Block& b : blocks) {
         if (!candidate[static_cast<std::size_t>(b.style)]) continue;
-        const bool text_after = b.next >= 0 && (styles[static_cast<std::size_t>(b.next)].role == Role::Body ||
+        const bool text_after = b.next >= 0 && (long_text(b.next) ||
                                                  styles[static_cast<std::size_t>(b.next)].role == Role::TableText ||
                                                  styles[static_cast<std::size_t>(b.next)].role == Role::Code ||
                                                  candidate[static_cast<std::size_t>(b.next)]);

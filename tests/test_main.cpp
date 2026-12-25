@@ -6714,6 +6714,63 @@ TEST(styles_a_heading_that_differs_only_by_weight_is_found) {
     CHECK_EQ(detect_headings(lines, {}, {}).headings.size(), std::size_t{0});
 }
 
+TEST(styles_a_whole_line_of_emphasis_inside_a_sentence_is_no_heading) {
+    // A name in bold fills a line of its own by chance: the sentence goes on from the line above and into the one below.
+    const auto pages = [](float gap, const char* above) {
+        std::vector<Line> lines;
+        for (int p = 0; p < 4; ++p) {
+            float y = 100;
+            for (int k = 0; k < 2; ++k) {
+                add_body(lines, p, y, 9);
+                lines.push_back(make_line(p, above, y));
+                y += gap;
+                lines.push_back(make_line(p, "The Standards for Reporting Diagnostic Studies", y, 10, true));
+                y += 14;
+                lines.push_back(make_line(p, "and was approved by the committee of the hospital.", y));
+                y += 26;
+            }
+        }
+        return lines;
+    };
+    const auto level = [&](const std::vector<Line>& lines) { return sheet_of(lines, 4).heading_level(lines[10]); };
+    CHECK_EQ(level(pages(14, "This study followed all the steps that are part of")), 0);
+    // The same lines are headings where the sentence above is over, or where they stand apart.
+    CHECK_EQ(level(pages(14, "This study followed all the steps.")), 1);
+    CHECK_EQ(level(pages(14, "This study followed all the steps.⁽¹⁷⁾")), 1);
+    CHECK_EQ(level(pages(26, "This study followed all the steps that are part of")), 1);
+}
+
+TEST(styles_a_heading_before_small_print_is_a_heading_too) {
+    // An article: the abstract and the references are set smaller than the text, and their headings look like all others.
+    const auto pages = [](int rows) {
+        std::vector<Line> lines;
+        const char* heads[] = {"ABSTRACT", "KEYWORDS", "INTRODUCTION", "METHODS", "RESULTS", "DISCUSSION", "REFERENCES", "CONTRIBUTIONS"};
+        for (int p = 0; p < 4; ++p) {
+            float y = 100;
+            for (int k = 0; k < 2; ++k) {
+                lines.push_back(make_line(p, heads[p * 2 + k], y, 10, true));
+                y += 16;
+                if (p == 1 || p == 2) {
+                    add_body(lines, p, y, 14);
+                    continue;
+                }
+                for (int i = 0; i < rows; ++i, y += 10) {
+                    lines.push_back(make_line(p, "Small print number " + std::to_string(i) + " of an abstract or a list of references", y, 8));
+                }
+                y += 12;
+            }
+        }
+        return lines;
+    };
+    const std::vector<Line> article = pages(10);
+    const StyleSheet sheet = sheet_of(article, 4);
+    CHECK(sheet.role_of(article[1]) != Role::Body);
+    CHECK_EQ(sheet.heading_level(article[0]), 1);
+    // Single small lines are no text that a heading leads to: labels in a figure, the names below a title.
+    const std::vector<Line> labels = pages(1);
+    CHECK_EQ(sheet_of(labels, 4).heading_level(labels[0]), 0);
+}
+
 TEST(styles_two_heading_levels_of_one_size_keep_the_order_they_come_in) {
     // Level 1 and level 2 differ by colour only; a level 1 heading is directly followed by a level 2 one.
     std::vector<Line> lines;
