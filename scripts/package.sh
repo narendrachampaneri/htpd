@@ -4,7 +4,8 @@
 #
 #   make && scripts/package.sh [OUT]          (default: dist)
 #
-# In the package: htpd with its search network, libpdfium.so, and all licenses.
+# In the package: htpd with its search network, libpdfium.so, and all licenses. The same program gives the same package,
+# byte for byte: so the SHA-256 is known before the release (docs/DEVELOPMENT.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -46,5 +47,6 @@ Optional, to read scanned pages: sudo apt install tesseract-ocr
 
 Documents and source: https://github.com/narendrachampaneri/htpd
 TEXT
-tar -C "$work" --owner=0 --group=0 --sort=name -czf "$out/$name.tar.gz" "$name"
+chmod -R u=rwX,go=rX "$work/$name"
+tar -C "$work" --owner=0 --group=0 --numeric-owner --sort=name --mtime=2020-01-01T00:00Z -cf - "$name" | gzip -n -9 > "$out/$name.tar.gz"
 (cd "$out" && sha256sum "$name.tar.gz" | tee "$name.tar.gz.sha256")

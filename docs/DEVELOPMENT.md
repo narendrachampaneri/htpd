@@ -64,8 +64,15 @@ A document whose file did not change needs no further check. For the documents t
 
 ## A release
 
-The maintainer publishes releases. The version of the program stands in `include/htpd/types.hpp`,
-`CMakeLists.txt` and `skills/convert/scripts/convert.sh`, the version of the reader in `pyproject.toml`,
-`reader/htpd_reader/__init__.py`, `.claude-plugin/plugin.json` and `server.json`. `CHANGELOG.md` gets a
-heading for the release. When it is published on GitHub, `.github/workflows/publish.yml` puts the reader
-on PyPI and lists its MCP server.
+The maintainer publishes releases.
+
+1. **Version.** The version of the program stands in `include/htpd/types.hpp`, `CMakeLists.txt` and
+   `skills/convert/scripts/convert.sh`; that of the reader in `pyproject.toml`, `reader/htpd_reader/__init__.py`,
+   `.claude-plugin/plugin.json` and `server.json`. `CHANGELOG.md` gets a heading for the release.
+2. **Packages.** Push this as a pull request. `.github/workflows/package.yml` builds the program for x64 and Arm on an
+   old Linux, tries it on others, and shows the SHA-256 of both packages. Put them into `convert.sh`: one line for each
+   package, `Linux-x86_64) PACKAGE="htpd-linux-x64"; SHA256="..." ;;` and the same for `Linux-aarch64` with
+   `htpd-linux-arm64`. The Claude Code plugin downloads only these.
+3. **Publish.** Merge, and publish a release on GitHub with the tag `v<version>`. `package.yml` builds the packages
+   again - the same program gives the same package, byte for byte - and puts them on the release page.
+   `publish.yml` puts the reader on PyPI and lists its MCP server.

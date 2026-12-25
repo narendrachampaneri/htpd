@@ -37,7 +37,7 @@ jobs:
       - name: Test
         run: make test
       - name: Pack
-        run: scripts/package.sh dist
+        run: scripts/package.sh dist | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v5
         with:
           name: htpd-linux-${{ matrix.arch }}
@@ -72,6 +72,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
           path: dist/
@@ -81,3 +82,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
+      - name: The plugin knows these packages
+        run: |
+          for file in dist/*.sha256; do
+            grep -q "$(cut -d' ' -f1 "$file")" skills/convert/scripts/convert.sh ||
+              { echo "::error::Put the SHA-256 of $(basename "$file" .sha256) into skills/convert/scripts/convert.sh: $(cat "$file")"; exit 1; }
+          done

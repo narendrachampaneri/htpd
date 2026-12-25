@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -205,6 +207,57 @@ printf '%s\\n' "$@" > "{self.args}"
         self.assertEqual(self.args.read_text().splitlines(), ["convert", "docs/a.pdf", "--md", "-o", "docs/a.md"])
         self.run_script("docs/a.pdf", "--single", program=self.program("convert"))
         self.assertEqual(self.args.read_text().splitlines()[-1], "docs/a.htpd")
+
+    def with_download(self, machine: str) -> tuple[Path, Path]:
+        """A copy of the script that expects a small package, and a folder with a `curl` that gives it."""
+        script = (ROOT / "skills" / "convert" / "scripts" / "convert.sh").read_text(encoding="utf-8")
+        package = re.search(rf'Linux-{machine}\) PACKAGE="([^"]+)"', script)[1]
+        version = re.search(r'^VERSION="(.+)"$', script, re.M)[1]
+        inside = self.t / package.replace("${VERSION}", version)
+        inside.mkdir()
+        self.program("convert ask mcp").rename(inside / "htpd")
+        packed = self.t / "package.tar.gz"
+        with tarfile.open(packed, "w:gz") as tar:
+            tar.add(inside, arcname=inside.name)
+        script = re.sub(r'SHA256="[0-9a-f]{64}"', f'SHA256="{hashlib.sha256(packed.read_bytes()).hexdigest()}"', script)
+        (self.t / "convert.sh").write_text(script)
+        tools = self.t / "tools"
+        tools.mkdir()
+        (tools / "uname").write_text(f'#!/bin/sh\n[ "$1" = -m ] && echo {machine} || echo Linux\n')
+        (tools / "curl").write_text(f'#!/bin/sh\necho "$2" >> {self.t}/urls\ncp {packed} "$4"\n')
+        for tool in tools.iterdir():
+            tool.chmod(0o755)
+        return tools, packed
+
+    def ask_with(self, tools: Path) -> subprocess.CompletedProcess:
+        return subprocess.run(["bash", str(self.t / "convert.sh"), str(self.t / "data"), "ask", "a.pdf", "How hot?"], capture_output=True,
+                              text=True, env={"PATH": f"{tools}:/usr/bin:/bin", "HOME": str(self.t)}, cwd=self.t, timeout=60)
+
+    def test_the_program_is_downloaded_once(self) -> None:
+        tools, _ = self.with_download("x86_64")
+        for _ in range(2):
+            r = self.ask_with(tools)
+            self.assertEqual((r.returncode, self.args.read_text().splitlines()), (0, ["ask", "a.pdf", "How hot?"]), r.stderr)
+            self.args.unlink()
+        urls = (self.t / "urls").read_text().splitlines()
+        self.assertEqual(len(urls), 1)
+        self.assertRegex(urls[0], r"^https://github\.com/narendrachampaneri/htpd/releases/download/v[0-9.]+/htpd-.*linux-x64\.tar\.gz$")
+
+    def test_a_download_that_is_not_the_package_is_refused(self) -> None:
+        tools, packed = self.with_download("x86_64")
+        packed.write_bytes(packed.read_bytes() + b"x")
+        r = self.ask_with(tools)
+        self.assertEqual(r.returncode, 4)
+        self.assertIn("checksum", r.stderr)
+        self.assertEqual(list((self.t / "data").iterdir()), [])
+
+    def test_a_system_without_a_package_gets_told_what_to_do(self) -> None:
+        tools, _ = self.with_download("x86_64")
+        (tools / "uname").write_text('#!/bin/sh\n[ "$1" = -m ] && echo riscv64 || echo Linux\n')
+        r = self.ask_with(tools)
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("build it from source", r.stderr)
+        self.assertFalse((self.t / "urls").exists())
 
 
 if __name__ == "__main__":

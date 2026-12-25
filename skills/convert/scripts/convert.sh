@@ -7,16 +7,18 @@
 #
 # A converted file goes next to the PDF (file.htpd, with --md file.md) unless -o says otherwise.
 #
-# The program is used from, in this order: $HTPD_CONVERTER, `htpd` on the PATH, DATA_DIR/htpd-<version>-linux-x64/htpd.
-# When none is there, the release for Linux x64 is downloaded once from GitHub into DATA_DIR and its SHA-256 is
-# checked. Nothing else is downloaded, and the PDF never leaves this computer. `mcp` never downloads: until the
-# program is there, the server in Python answers from .htpd files.
+# The program is used from, in this order: $HTPD_CONVERTER, `htpd` on the PATH, DATA_DIR/htpd-<version>/htpd. When none
+# is there, the release is downloaded once from GitHub into DATA_DIR and its SHA-256 is checked. Nothing else is
+# downloaded, and the PDF never leaves this computer. `mcp` never downloads: until the program is there, the server
+# in Python answers from .htpd files.
 set -euo pipefail
 
+# The packages of the release. docs/DEVELOPMENT.md tells what changes here with the next one.
 VERSION="0.1.2"
-SHA256="fcfc2fadef4343b4be5e16e47381fe1f8016dc16b1343436df92627e90271791"
-NAME="htpd-${VERSION}-linux-x64"
-URL="https://github.com/narendrachampaneri/htpd/releases/download/v${VERSION}/${NAME}.tar.gz"
+case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64) PACKAGE="htpd-${VERSION}-linux-x64"; SHA256="fcfc2fadef4343b4be5e16e47381fe1f8016dc16b1343436df92627e90271791" ;;
+    *) PACKAGE="" ;;
+esac
 
 if [ $# -lt 2 ]; then
     echo "usage: convert.sh DATA_DIR [ask] file.pdf [\"question\" ...] [options]" >&2
@@ -31,7 +33,7 @@ case "$1" in ask|mcp) command="$1"; shift ;; esac
 find_converter() {
     if [ -n "${HTPD_CONVERTER:-}" ] && [ -x "$HTPD_CONVERTER" ]; then echo "$HTPD_CONVERTER"; return; fi
     if command -v htpd >/dev/null 2>&1; then command -v htpd; return; fi
-    if [ -x "$data/$NAME/htpd" ]; then echo "$data/$NAME/htpd"; return; fi
+    if [ -x "$data/htpd-$VERSION/htpd" ]; then echo "$data/htpd-$VERSION/htpd"; return; fi
 }
 conv="$(find_converter || true)"
 knows() {     # an older program has no ask and no mcp: it answers with its general help
@@ -46,7 +48,7 @@ if [ "$command" = mcp ]; then
 fi
 
 if [ -z "$conv" ]; then
-    if [ "$(uname -s)" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then
+    if [ -z "$PACKAGE" ]; then
         echo "htpd: the ready program is for Linux x64 (and WSL); build it from source on this system:" >&2
         echo "      https://github.com/narendrachampaneri/htpd#build-from-source" >&2
         exit 3
@@ -55,18 +57,19 @@ if [ -z "$conv" ]; then
     tmp="$(mktemp -d "$data/.download.XXXXXX")"
     trap 'rm -rf "$tmp"' EXIT
     echo "htpd: downloading the program, version $VERSION, once into $data" >&2
+    url="https://github.com/narendrachampaneri/htpd/releases/download/v${VERSION}/${PACKAGE}.tar.gz"
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL "$URL" -o "$tmp/htpd.tar.gz"
+        curl -fsSL "$url" -o "$tmp/htpd.tar.gz"
     else
-        wget -q "$URL" -O "$tmp/htpd.tar.gz"
+        wget -q "$url" -O "$tmp/htpd.tar.gz"
     fi
     echo "$SHA256  $tmp/htpd.tar.gz" | sha256sum -c --quiet - || { echo "htpd: checksum does not match" >&2; exit 4; }
     tar xzf "$tmp/htpd.tar.gz" -C "$tmp"
-    rm -rf "${data:?}/$NAME"
-    mv "$tmp/$NAME" "$data/$NAME"
+    rm -rf "${data:?}/htpd-$VERSION"
+    mv "$tmp/$PACKAGE" "$data/htpd-$VERSION"
     rm -rf "$tmp"
     trap - EXIT
-    conv="$data/$NAME/htpd"
+    conv="$data/htpd-$VERSION/htpd"
 fi
 
 if [ "$command" = ask ]; then
