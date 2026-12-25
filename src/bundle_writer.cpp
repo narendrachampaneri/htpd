@@ -364,6 +364,11 @@ std::string conversion_notes(const BundleInfo& info) {
                                   "where the style of their text agrees (`heading_from: tags`).\n",
                                   info.headings_from_tags_below);
             }
+            if (info.headings_from_styles > 0) {
+                md += std::format("* {} more headings are missing in the bookmarks. They are set in the same style as "
+                                  "headings that the bookmarks name.\n",
+                                  info.headings_from_styles);
+            }
             break;
         case HeadingSource::Numbering:
             md += "* Headings were detected in the text from section numbers and font style.\n";

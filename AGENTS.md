@@ -87,8 +87,9 @@ same for `eval/tests` and `model/tests`). Tests must not need the internet.
 * Python is not part of the converter's build.
   `tests/data/make_test_pdfs.py` needs only `reportlab`, and it only makes
   the test PDFs again.
-* `--headings auto` means: use the bookmarks, and add the numbered
-  headings found in the text below them. It does not "pick the best mode".
+* `--headings auto` means: use the bookmarks, and add the headings they
+  leave out (numbered ones below them, and those set in the same style). It
+  does not "pick the best mode".
 * `src/layout.cpp` does not work out columns. It keeps the order in which
   the PDF stores the text. Only a page stored from bottom to top, or in no
   order at all, is sorted. `src/order.cpp` (XY-cut) then changes the order of

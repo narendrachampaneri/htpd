@@ -55,6 +55,7 @@ struct HeadingResult {
     std::size_t captions = 0;             // ... of which are captions of figures and tables: no headings
     std::size_t text_added = 0;           // headings added below the bookmark level
     std::size_t tags_added = 0;           // ... of which come from the structure tags (deeper than the bookmarks)
+    std::size_t styles_added = 0;         // headings that the bookmarks leave out, known by their style
     std::size_t contents_entries = 0;     // entries of a printed table of contents (source Contents)
 };
 

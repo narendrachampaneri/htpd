@@ -49,6 +49,7 @@ struct BundleInfo {
     std::size_t contents_located = 0;   // ... found as headings in the text
     std::size_t headings_from_text = 0; // found in the text below the bookmark level
     std::size_t headings_from_tags_below = 0;   // taken from the tags below the bookmark level
+    std::size_t headings_from_styles = 0;       // left out by the bookmarks, known by the style they share with them
     std::size_t running_titles = 0;     // sections started where the running header changes
     std::size_t page_parts = 0;         // parts of long text, cut by pages
 

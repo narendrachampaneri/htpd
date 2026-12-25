@@ -999,6 +999,46 @@ void refine_with_tag_headings(HeadingResult& result, const HeadingResult& from_t
     std::ranges::stable_sort(result.headings, {}, &Heading::line_index);
 }
 
+// Adds the headings that the bookmarks leave out: some programs write bookmarks for a few headings only. Where three
+// bookmarks or more lead to lines of one heading style, the headings in this style that stand below the first of them
+// are taken as well, with the level that most of these bookmarks have. What stands above it belongs to the title of the
+// document ("Review", the authors), and a title that comes three times or more is a label ("Note").
+void refine_with_styled_headings(HeadingResult& result, const HeadingResult& from_text, std::span<const Line> lines,
+                                 const StyleSheet* styles) {
+    if (styles == nullptr) return;
+    std::vector<bool> taken(lines.size(), false);
+    struct Known {
+        std::size_t first_line;
+        std::vector<int> levels;
+    };
+    std::map<int, Known> known;   // heading style: what its bookmarks say; they are sorted by line
+    for (const Heading& h : result.headings) {
+        for (std::size_t k = 0; k < h.line_count; ++k) taken[h.line_index + k] = true;
+        if (h.source == HeadingSource::Bookmark && h.line_count > 0 && styles->heading_level(lines[h.line_index]) > 0) {
+            known.try_emplace(styles->find(lines[h.line_index]), Known{h.line_index, {}}).first->second.levels.push_back(h.level);
+        }
+    }
+    std::map<std::string, std::size_t> times;
+    for (const Heading& t : from_text.headings) ++times[text::skeleton(t.title)];
+    std::vector<Heading> added;
+    for (const Heading& t : from_text.headings) {
+        const auto style = known.find(styles->find(lines[t.line_index]));
+        if (style == known.end() || times[text::skeleton(t.title)] >= 3) continue;
+        if (std::ranges::contains(taken | std::views::drop(t.line_index) | std::views::take(t.line_count), true)) continue;
+        const auto& [first_line, levels] = style->second;
+        if (levels.size() < 3 || t.line_index < first_line) continue;
+        // "CHAPTER" and below it "TWO": the number of the chapter whose title comes next.
+        if (t.line_index > 0 && std::ranges::contains(kKeywords, text::skeleton(lines[t.line_index - 1].text))) continue;
+        Heading h = t;
+        h.level = std::ranges::max(levels, {}, [&](int level) { return std::ranges::count(levels, level); });
+        added.push_back(std::move(h));
+    }
+    result.styles_added = added.size();
+    result.headings.insert(result.headings.end(), std::make_move_iterator(added.begin()),
+                           std::make_move_iterator(added.end()));
+    std::ranges::stable_sort(result.headings, {}, &Heading::line_index);
+}
+
 // ---- a printed table of contents --------------------------------------
 //
 // Many PDFs have no bookmarks but print a table of contents, and their
@@ -1434,8 +1474,10 @@ HeadingResult detect_headings(std::span<const Line> lines, std::span<const Outli
     HeadingResult result = detect_from_bookmarks(lines, outline, page_transforms);
     if (options.mode == HeadingMode::Auto) {
         drop_captions(result, lines);
-        refine_with_text_headings(result, detect_from_text(lines, options.styles, options.producer), lines.size());
+        const HeadingResult from_text = detect_from_text(lines, options.styles, options.producer);
+        refine_with_text_headings(result, from_text, lines.size());
         refine_with_tag_headings(result, detect_from_tags(lines), lines, options.styles);
+        refine_with_styled_headings(result, from_text, lines, options.styles);
     }
     return result;
 }

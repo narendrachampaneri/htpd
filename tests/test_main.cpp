@@ -4013,6 +4013,18 @@ TEST(the_notes_count_the_paragraphs_put_together_at_a_page_break) {
     CHECK(read_file(dir / "two/document.md").contains("* 2 paragraphs that the end of a column or a page cuts in the middle of a sentence are read"));
 }
 
+TEST(the_notes_count_the_headings_that_the_bookmarks_leave_out) {
+    std::vector<Section> sections = build_sections(std::vector<Line>{make_line(0, "Text.", 100)}, {});
+    BundleInfo info = example_info();
+    info.heading_source = HeadingSource::Bookmark;
+    const fs::path dir = fresh_temp_dir("styles_note");
+    REQUIRE(write_bundle(dir / "none", sections, info).has_value());
+    CHECK(!read_file(dir / "none/document.md").contains("missing in the bookmarks"));
+    info.headings_from_styles = 5;
+    REQUIRE(write_bundle(dir / "five", sections, info).has_value());
+    CHECK(read_file(dir / "five/document.md").contains("* 5 more headings are missing in the bookmarks. They are set in the same style"));
+}
+
 TEST(a_paragraph_over_a_page_break_carries_the_page_mark_inside) {
     // A paragraph that runs on onto the next page: the text of that page is
     // cited with its own page, so the page mark stands where it begins.
@@ -6769,6 +6781,57 @@ TEST(styles_a_heading_before_small_print_is_a_heading_too) {
     // Single small lines are no text that a heading leads to: labels in a figure, the names below a title.
     const std::vector<Line> labels = pages(1);
     CHECK_EQ(sheet_of(labels, 4).heading_level(labels[0]), 0);
+}
+
+TEST(styles_headings_that_the_bookmarks_leave_out_are_added) {
+    const auto pages = [](std::initializer_list<const char*> heads) {
+        std::vector<Line> lines;
+        int k = 0;
+        for (const char* head : heads) {
+            float y = 100 + 300 * static_cast<float>(k % 2);
+            lines.push_back(make_line(k / 2, head, y, 10, true));
+            y += 16;
+            add_body(lines, k++ / 2, y, 8);
+        }
+        return lines;
+    };
+    const auto found = [](const std::vector<Line>& lines, std::initializer_list<std::pair<const char*, int>> bookmarks) {
+        std::vector<OutlineEntry> outline;
+        for (const auto& [title, page] : bookmarks) outline.push_back({title, 2, page, {}, {}});
+        const StyleSheet sheet = sheet_of(lines, 4);
+        HeadingOptions with;
+        with.styles = &sheet;
+        return detect_headings(lines, outline, std::vector<Affine>(4), with).headings;
+    };
+    // The bookmarks name three of the eight headings. The others look the same.
+    const std::vector<Line> lines = pages({"Introduction", "Methods", "Design", "Setting", "Analysis", "Results", "Harms", "Discussion"});
+    const std::vector<Heading> all = found(lines, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}});
+    CHECK(titles(all) == (std::vector<std::string>{"Introduction", "Methods", "Design", "Setting", "Analysis", "Results", "Harms", "Discussion"}));
+    CHECK(std::ranges::all_of(all, [](const Heading& h) { return h.level == 2; }));
+    // Two are too few to know the style by. One of the three stands in another style here.
+    std::vector<Line> mixed = lines;
+    mixed[0].size = 14;
+    CHECK_EQ(found(mixed, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}}).size(), std::size_t{3});
+    // A heading directly above the next one ("Methods", "Design") is one, but "CHAPTER" and "TWO" on two lines above the
+    // title of the chapter are its number.
+    REQUIRE(lines[9].text == "Methods" && lines[18].text == "Design");
+    std::vector<Line> direct = lines;
+    direct.erase(direct.begin() + 10, direct.begin() + 18);
+    CHECK(titles(found(direct, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}})) == titles(all));
+    std::vector<Line> chapters = lines;
+    const float y = lines[18].baseline;
+    chapters.insert(chapters.begin() + 18, {make_line(1, "CHAPTER", y - 60, 8), make_line(1, "TWO", y - 40, 10, true)});
+    CHECK(titles(found(chapters, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}})) == titles(all));
+    // A heading of two lines of which a bookmark names the second: this line belongs to one heading only.
+    std::vector<Line> two = lines;
+    two.insert(two.begin() + 18, make_line(1, "Rules of the", y - 14, 10, true));
+    const std::vector<Heading> once = found(two, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}});
+    REQUIRE(once.size() >= 3);
+    for (std::size_t i = 1; i < once.size(); ++i) CHECK(once[i - 1].line_index + once[i - 1].line_count <= once[i].line_index);
+    // A word that comes again and again is a label, and so is what stands above the first of these headings.
+    const std::vector<Line> labels = pages({"Original article", "Introduction", "Note", "Design", "Note", "Analysis", "Note", "Results"});
+    CHECK(titles(found(labels, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}})) ==
+          (std::vector<std::string>{"Introduction", "Design", "Analysis", "Results"}));
 }
 
 TEST(styles_two_heading_levels_of_one_size_keep_the_order_they_come_in) {

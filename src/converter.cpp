@@ -594,6 +594,7 @@ Result<ConvertReport> convert_to(const ConvertOptions& options, std::string* tex
     info.contents_located = a.headings.source == HeadingSource::Contents ? a.headings.headings.size() : 0;
     info.headings_from_text = a.headings.text_added;
     info.headings_from_tags_below = a.headings.tags_added;
+    info.headings_from_styles = a.headings.styles_added;
     info.running_titles = a.structure.running_titles;
     info.page_parts = a.structure.page_parts;
     info.furniture_removed = !options.keep_furniture;
