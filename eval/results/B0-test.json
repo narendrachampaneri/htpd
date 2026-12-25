@@ -8,7 +8,7 @@
     "aapcs64",
     "riscv-debug"
   ],
-  "when": "2026-12-24",
+  "when": "2026-12-25",
   "machine": "Linux x86_64, Python 3.13.18",
   "metrics": {
     "questions": 133,
@@ -24,7 +24,7 @@
     "answer_in_text": 1.0,
     "tokens_mean": 46449.15037593985,
     "tokens_vs_whole": 1.0,
-    "ms_per_question": 0.014669571429205695,
+    "ms_per_question": 0.0030508723776941572,
     "by_kind": {}
   },
   "misses": [

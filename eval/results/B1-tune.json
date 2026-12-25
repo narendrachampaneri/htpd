@@ -8,7 +8,7 @@
     "aaelf64",
     "riscv-priv"
   ],
-  "when": "2026-12-23",
+  "when": "2026-12-25",
   "machine": "Linux x86_64, Python 3.13.18",
   "metrics": {
     "questions": 121,
@@ -24,7 +24,7 @@
     "answer_in_text": 0.9278350515463918,
     "tokens_mean": 2668.2314049586776,
     "tokens_vs_whole": 0.0699516409448421,
-    "ms_per_question": 0.3244213884206771,
+    "ms_per_question": 0.22382715707697737,
     "by_kind": {
       "1": {
         "n": 72,
