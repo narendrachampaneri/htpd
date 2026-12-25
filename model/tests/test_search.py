@@ -301,6 +301,13 @@ class Candidates(unittest.TestCase):
         found = [document.passages[i].text for i in document.candidates("How hot may the controller get?")]
         self.assertTrue(any("temperature" in t for t in found[:3]), found[:3])
 
+    def test_the_neighbours_of_a_good_candidate_are_candidates_too(self):
+        """The same cases as in tests/test_ask.cpp."""
+        from model.search.candidates import with_neighbours
+
+        for score, order in (({1: 10, 4: 8}, [1, 4, 0, 2]), ({4: 8, 1: 7, 2: 6}, [4, 1, 2, 0, 3]), ({2: 5, 4: 5, 0: 5}, [2, 4, 0, 1, 3]), ({}, [])):
+            self.assertEqual(with_neighbours(score, ["A", "A", "A", "A", "B"]), order)
+
     @unittest.skipUnless(TORCH and importlib.util.find_spec("transformers"), "needs PyTorch and transformers")
     def test_a_question_without_numbers_of_passages_takes_those_that_hold_the_answer(self):
         from model.search.label import choose

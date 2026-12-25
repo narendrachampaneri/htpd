@@ -84,6 +84,11 @@ struct Ranked {
 // stands high in both comes first. The sum is its score. With equal sums the first list goes first.
 std::vector<Ranked> fused(std::span<const std::size_t> by_words, std::span<const std::size_t> by_meaning);
 
+// The list with the neighbours of its passages, in the same section. A passage is short, and what answers a question often
+// stands beside the passage that has its words. So each one comes nearer to its better neighbour, by 0.3 of what lies between
+// them; a neighbour that was not in the list had 0. With equal scores the order stays.
+std::vector<Ranked> with_neighbours(std::span<const Ranked> ranked, const std::vector<Passage>& passages);
+
 // The candidates that go into an answer: from the best one down, until the text is long enough or the score lies too far
 // below the best one. The best passage is always there. Neighbours in one section become one part.
 std::vector<AnswerPart> choose(const Bundle& bundle, const std::vector<Passage>& passages, std::span<const Ranked> ranked,

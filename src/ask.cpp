@@ -181,6 +181,32 @@ std::vector<Ranked> fused(std::span<const std::size_t> by_words, std::span<const
     return out;
 }
 
+std::vector<Ranked> with_neighbours(std::span<const Ranked> ranked, const std::vector<Passage>& passages) {
+    const auto beside = [&](std::size_t i) {
+        std::vector<std::size_t> out;
+        if (i > 0 && passages[i - 1].section == passages[i].section) out.push_back(i - 1);
+        if (i + 1 < passages.size() && passages[i + 1].section == passages[i].section) out.push_back(i + 1);
+        return out;
+    };
+    std::vector<Ranked> out(ranked.begin(), ranked.end());
+    std::unordered_map<std::size_t, float> own;   // the score that each one came with
+    for (const Ranked& r : ranked) own.emplace(r.passage, r.score);
+    for (const Ranked& r : ranked) {
+        for (const std::size_t i : beside(r.passage)) {
+            if (own.emplace(i, 0.0f).second) out.push_back({i, 0, false});
+        }
+    }
+    for (Ranked& r : out) {
+        float best = r.score;
+        for (const std::size_t i : beside(r.passage)) {
+            if (const auto it = own.find(i); it != own.end()) best = std::max(best, it->second);
+        }
+        r.score += 0.3f * (best - r.score);
+    }
+    std::ranges::stable_sort(out, std::greater{}, &Ranked::score);
+    return out;
+}
+
 std::vector<AnswerPart> choose(const Bundle& bundle, const std::vector<Passage>& passages, std::span<const Ranked> ranked, std::size_t tokens,
                                float gap) {
     std::vector<Ranked> picked;   // in the order of the document
@@ -248,7 +274,7 @@ std::vector<Ranked> Search::rank(std::string_view question, const AskSettings& s
         std::ranges::partial_sort(close, close.begin() + static_cast<std::ptrdiff_t>(most), better);
         for (std::size_t i = 0; i < most; ++i) by_meaning.push_back(close[i].passage);
     }
-    ranked = fused(by_words, by_meaning);
+    ranked = with_neighbours(fused(by_words, by_meaning), passages_);
 
     // The judges: the first one reads the best candidates, each other one what the one before handed on. The rest stays
     // behind, in the order it had.

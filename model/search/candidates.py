@@ -17,6 +17,22 @@ from .word_search import WordSearch, stems
 
 FROM_EACH = 100      # candidates from each of the two lists
 FUSE = 30            # a passage at place n (from 0) of a list gets 1 / (FUSE + n)
+BESIDE = 0.3         # and it comes nearer to its better neighbour by this share of what lies between them
+
+
+def with_neighbours(score: dict[int, float], sections: list[str]) -> list[int]:
+    """The passages, best first, together with the neighbours of each in its section: what answers a question often stands
+    beside the passage that has its words."""
+    def beside(i: int) -> list[int]:
+        return [j for j in (i - 1, i + 1) if 0 <= j < len(sections) and sections[j] == sections[i]]
+
+    def lifted(i: int) -> float:
+        own = score.get(i, 0.0)
+        return own + BESIDE * (max([own, *(score.get(j, 0.0) for j in beside(i))]) - own)
+
+    order = sorted(score, key=lambda i: -score[i])
+    order += dict.fromkeys(j for i in order for j in beside(i) if j not in score)
+    return sorted(order, key=lambda i: -lifted(i))
 
 
 class Finder:
@@ -34,6 +50,7 @@ class Finder:
 class Document:
     def __init__(self, file: Path, finder: Finder) -> None:
         self.passages: list[Passage] = cut(open_bundle(str(file)))
+        self.sections = [p.section for p in self.passages]
         self.texts = [p.for_network() for p in self.passages]
         self.finder = finder
         self.pieces = [finder.pieces.cut(t) for t in self.texts]
@@ -49,4 +66,4 @@ class Document:
         for ranked in (by_words, by_meaning):
             for n, i in enumerate(ranked):
                 score[i] = score.get(i, 0.0) + 1 / (FUSE + n)
-        return sorted(score, key=lambda i: -score[i])
+        return with_neighbours(score, self.sections)

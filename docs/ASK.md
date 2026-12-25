@@ -129,6 +129,9 @@ else in `~/.cache/htpd`:
    become one: a passage gets 1 / (30 + its place) from each list, counted from
    0, and the largest sum goes first. So a passage that stands high in both lists is
    before one that only one of them has. With equal sums the word search goes first.
+   Then the passages before and after each of them, in the same section, come in as
+   well, because what answers a question often stands beside the passage that has its
+   words: when a neighbour has the larger sum, a passage gets 0.3 of the difference on top.
 5. **Judge.** One neural network (BERT, six layers) that reads the question *together
    with* a passage and gives a score. It reads only the first passages of the list of
    step 4, as many as its file says (`read`), and its score decides. The others are not

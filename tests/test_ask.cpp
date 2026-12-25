@@ -583,6 +583,33 @@ TEST(search_makes_one_list_of_the_words_and_the_meaning) {
     CHECK_EQ(fused(a, b)[0].score, static_cast<float>(1.0 / 30 + 1.0 / 31));
 }
 
+TEST(search_the_neighbours_of_a_good_candidate_are_candidates_too) {
+    using enum BundleBlock::Kind;
+    const Bundle b = bundle_of({{"1 A", {{Paragraph, "One two. Three four. Five six. Seven eight.", 1}}}, {"2 B", {{Paragraph, "Nine.", 2}}}});
+    const std::vector<Passage> passages = cut_passages(b, 4);
+    REQUIRE(passages.size() == 5);   // four of section A and one of section B
+    const auto order = [&](std::vector<Ranked> ranked) {
+        std::string out;
+        for (const Ranked& r : with_neighbours(ranked, passages)) out += std::format("{}:{:.1f}{} ", r.passage, r.score, r.judged ? "!" : "");
+        return out;
+    };
+    CHECK_EQ(order({{1, 10, false}, {4, 8, false}}), "1:10.0 4:8.0 0:3.0 2:3.0 ");           // 3 stands in another section than 4
+    CHECK_EQ(order({{4, 8, false}, {1, 7, false}, {2, 6, false}}), "4:8.0 1:7.0 2:6.3 0:2.1 3:1.8 ");   // each once; 3 is beside 2 as it was
+    CHECK_EQ(order({{2, 5, false}, {4, 5, false}, {0, 5, false}}), "2:5.0 4:5.0 0:5.0 1:1.5 3:1.5 ");   // alike: as they came
+    CHECK_EQ(order({}), "");
+
+    // The search uses it: one passage has the word, and the one beside it is ranked too.
+    std::string text = "The board.", other = "It.";
+    for (int i = 0; i < 40; ++i) (text += " it") += i < 39 ? "" : ".", (other += " is") += i < 39 ? "" : ".";
+    const auto n = SearchNetwork::read(network_bytes());
+    REQUIRE(n.has_value());
+    const Search search(bundle_of({{"a", {{Paragraph, text, 1}, {Paragraph, other, 1}}}}), &*n, 1);
+    REQUIRE(search.passages().size() == 2);
+    AskSettings settings;
+    settings.by_meaning = 0;
+    CHECK_EQ(search.rank("the board", settings).size(), std::size_t{2});
+}
+
 TEST(search_the_first_judge_reads_only_the_best_candidates) {
     using enum BundleBlock::Kind;
     const std::string bytes = changed_network("\"gap\":2.5", "\"gap\":2.5,\"read\":3");
