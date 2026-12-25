@@ -117,6 +117,31 @@ class Measuring(unittest.TestCase):
         self.assertGreater(len(got["parts"]), 1)
         self.assertLessEqual(count_tokens("\n".join(got["parts"])), 250)
 
+    def test_the_numbers_go_into_the_pages_by_program(self):
+        def result(system, limit, share, **more):
+            return {"system": system, "limit": limit, "answer in the text": share, "answer in the text, everyday": share / 2, **more}
+        first = [result("chunks", 300, 0.3851, size=100), result("ask", 700, 0.7), result("ask", 300, 0.5996)]
+        with tempfile.TemporaryDirectory() as folder:
+            page, kept = Path(folder) / "page.md", Path(folder) / "results.json"
+            page.write_text("before\n<!-- numbers: hidden, answer in the text -->\nold\n<!-- numbers: end -->\nafter\n")
+            evaluate.keep("hidden", first, kept, [page])
+            evaluate.keep("hidden", [result("ask", 300, 0.61)], kept, [page])     # measured again: takes the place of the old one
+            self.assertEqual(page.read_text(), """before
+<!-- numbers: hidden, answer in the text -->
+| What the AI gets, at most | 300 tokens | 700 tokens |
+|---|---:|---:|
+| **`htpd ask`** | **61.0 %** | **70.0 %** |
+| Pieces of 100 words, found by their words (BM25) | 38.5 % | - |
+<!-- numbers: end -->
+after
+""")
+            page.write_text("<!-- numbers: hidden, answer in the text, everyday -->\n<!-- numbers: end -->\n")
+            evaluate.keep("hidden", [], kept, [page])
+            self.assertIn("| **`htpd ask`** | **30.5 %** | **35.0 %** |", page.read_text())
+            page.write_text("<!-- numbers: other, answer in the text -->\n<!-- numbers: end -->\n")
+            with self.assertRaises(SystemExit):
+                evaluate.keep("hidden", [], kept, [page])       # a table without numbers
+
 
 @unittest.skipUnless(NUMPY and TORCH, "needs numpy and PyTorch")
 class Network(unittest.TestCase):
@@ -265,6 +290,23 @@ class Candidates(unittest.TestCase):
         document = Document(SAMPLE, finder)
         found = [document.passages[i].text for i in document.candidates("How hot may the controller get?")]
         self.assertTrue(any("temperature" in t for t in found[:3]), found[:3])
+
+    @unittest.skipUnless(TORCH and importlib.util.find_spec("transformers"), "needs PyTorch and transformers")
+    def test_a_question_without_numbers_of_passages_takes_those_that_hold_the_answer(self):
+        from model.search.label import choose
+
+        class Known:
+            texts = ["nothing", "up to 85 °C", "the fuse has 5 A", "also 85 °C", "again 85 °C"]
+            passages = texts
+
+            def candidates(self, question):
+                return [3, 0, 4, 2, 1]
+
+        question = dict(doc="d", q="how hot?", a="85 °C", answerable=True)
+        picked, right = choose(question, Known())
+        self.assertEqual((picked[:right], sorted(picked)), ([3, 4], [0, 1, 2, 3, 4]))
+        picked, right = choose(dict(question, p=[1]), Known())      # known, and the answer is too short to tell another one
+        self.assertEqual(picked[:right], [1])
 
 
 if __name__ == "__main__":

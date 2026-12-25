@@ -13,6 +13,9 @@ text word for word, so the numbers are a lower limit: another passage may answer
 * `chunks`: the usual way, pieces of `--size` words and signs, found by their words (BM25);
 * `vectors`: the usual way with a neural network, the same pieces found by BAAI/bge-small-en-v1.5. This one needs PyTorch
   and transformers; for the others the Python standard library is enough.
+
+`--name NAME` keeps the numbers in results.json under this name and writes the tables of README.md and of the model card
+again, so nobody types a number.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ import argparse
 import functools
 import json
 import math
+import re
 import subprocess
 import sys
 import time
@@ -28,7 +32,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+HERE, ROOT = Path(__file__).resolve().parent, Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "reader"))
 
 from eval.questions import norm                                      # noqa: E402
@@ -157,6 +161,36 @@ def measure(questions: list[dict], docs: Path, tokens: int, answer) -> dict:
             "documents": len(by_doc), "seconds for a question": (time.time() - start) / len(questions)}
 
 
+RESULTS, PAGES = HERE / "results.json", (HERE / "README.md", ROOT / "README.md")
+WAYS = {"ask": "**`htpd ask`**", "vectors": "Pieces of {size} words, found by a neural network (bge-small-en-v1.5)",
+        "chunks": "Pieces of {size} words, found by their words (BM25)", "reader": "Whole sections, found by the older reader in Python"}
+TABLE = re.compile(r"(<!-- numbers: (?P<name>[^,]+), (?P<what>.+) -->\n)[^\0]*?(<!-- numbers: end -->)")
+
+
+def keep(name: str, new: list[dict], results: Path = RESULTS, pages: Iterable[Path] = PAGES) -> None:
+    """Puts new numbers into results.json, in the place of older ones of the same kind, and writes all tables again."""
+    kind = lambda r: (list(WAYS).index(r["system"]), r.get("size", 0), r["limit"])   # noqa: E731
+    known = json.loads(results.read_text(encoding="utf-8")) if results.exists() else {}
+    known[name] = sorted(({kind(r): r for r in [*known.get(name, []), *new]}).values(), key=kind)
+    results.write_text(json.dumps(known, indent=1) + "\n", encoding="utf-8")
+    for page in pages:
+        page.write_text(TABLE.sub(lambda m: m[1] + table(known.get(m["name"], []), m["what"]) + m[4], page.read_text(encoding="utf-8")),
+                        encoding="utf-8")
+
+
+def table(results: list[dict], what: str) -> str:
+    if not results:
+        raise SystemExit("a page wants a table for which there are no numbers")
+    limits = sorted({r["limit"] for r in results})
+    rows: dict[str, dict[int, str]] = defaultdict(dict)
+    for r in results:
+        share = f"{r[what] * 100:.1f} %"
+        rows[WAYS[r["system"]].format(size=r.get("size"))][r["limit"]] = f"**{share}**" if r["system"] == "ask" else share
+    lines = ["| What the AI gets, at most | " + " | ".join(f"{t:,} tokens" for t in limits) + " |", "|---|" + "---:|" * len(limits)]
+    lines += [f"| {way} | " + " | ".join(row.get(t, "-") for t in limits) + " |" for way, row in rows.items()]
+    return "\n".join(lines) + "\n"
+
+
 def main() -> None:
     a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     a.add_argument("questions", type=Path)
@@ -166,7 +200,8 @@ def main() -> None:
     a.add_argument("--size", type=int, default=500, help="of the pieces of `chunks` and `vectors`")
     a.add_argument("--program", default=str(ROOT / "build" / "htpd"))
     a.add_argument("--model", help="another search network than the one in the program")
-    a.add_argument("--out", type=Path)
+    a.add_argument("--out", type=Path, help="a file for the numbers")
+    a.add_argument("--name", help="keep the numbers under this name, for the pages")
     args = a.parse_args()
     questions = [json.loads(line) for line in open(args.questions, encoding="utf-8")]
     options = ["--model", args.model] if args.model else []
@@ -175,7 +210,8 @@ def main() -> None:
     report = []
     for name in args.system:
         for tokens in args.tokens:
-            result = dict(system=name, limit=tokens, **measure(questions, args.docs, tokens, ways[name]))
+            size = {"size": args.size} if name in ("chunks", "vectors") else {}
+            result = dict(system=name, limit=tokens, **size, **measure(questions, args.docs, tokens, ways[name]))
             report.append(result)
             print(f"{name:7} {tokens:5} tokens: answer in the text {result['answer in the text']:.3f} (+-{result['plus or minus']:.3f}), "
                   f"in the first part {result['answer in the first part']:.3f}, {result['tokens']:.0f} tokens, "
@@ -183,6 +219,8 @@ def main() -> None:
                   f"{result['seconds for a question']:.2f} s", flush=True)
     if args.out:
         args.out.write_text(json.dumps(report, indent=1) + "\n")
+    if args.name:
+        keep(args.name, report)
 
 
 if __name__ == "__main__":

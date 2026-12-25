@@ -51,24 +51,16 @@ def download() -> None:
                 raise SystemExit(f"{file} is not the file that was expected ({found}). Delete it and try again.")
 
 
-def word_vectors(file: Path = FINDER / "model.safetensors") -> np.ndarray:
-    """The table of the finder it starts from: 256 numbers for each word piece."""
+def finder_table(width: int = 128, file: Path = FINDER / "model.safetensors") -> np.ndarray:
+    """The table of the finder: the free word vectors (256 numbers for each word piece), turned so that the directions
+    in which they differ most come first, and the first `width` of them. A training on our questions made it no better."""
     data = file.read_bytes()
     length = struct.unpack("<Q", data[:8])[0]
     table = json.loads(data[8:8 + length])["embeddings"]
     start, end = (8 + length + x for x in table["data_offsets"])
     kind = {"F32": np.float32, "F16": np.float16}[table["dtype"]]
-    return np.frombuffer(data[start:end], kind).reshape(table["shape"]).astype(np.float32)
-
-
-def first_directions(vectors: np.ndarray, width: int) -> np.ndarray:
-    """The directions in which the vectors differ most: a smaller table keeps these."""
-    return np.linalg.svd(vectors, full_matrices=False)[2][:width].T.copy()
-
-
-def first_table(width: int) -> np.ndarray:
-    vectors = word_vectors()
-    return vectors @ first_directions(vectors, width)
+    vectors = np.frombuffer(data[start:end], kind).reshape(table["shape"]).astype(np.float32)
+    return vectors @ np.linalg.svd(vectors, full_matrices=False)[2][:width].T
 
 
 if __name__ == "__main__":

@@ -3,7 +3,8 @@
     python -m model.search.label QUESTIONS.jsonl --docs DIR --out model/data/search/scores.jsonl
 
 Slow: about 60 questions in a minute on 4 processors, no graphics card needed. It can be stopped and started again; it
-goes on where it was. A line of the result holds all that the training needs: the question, the texts of the passages
+goes on where it was. The questions: README.md, and `p`, the numbers of the passages that answer, when they are known.
+A line of the result holds all that the training needs: the question, the texts of the passages
 (the right ones first, `right` says how many) and their scores. Needs PyTorch and transformers.
 """
 
@@ -15,14 +16,13 @@ import random
 from collections import defaultdict
 from pathlib import Path
 
-import numpy as np
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 from eval.questions import norm
 
 from .candidates import Document, Finder
-from .get_models import FINDER, TEACHER, first_table
+from .get_models import FINDER, TEACHER, finder_table
 
 LONGEST = 200           # word pieces that the teacher reads
 RIGHT = 3               # right passages of a question at most
@@ -53,9 +53,9 @@ def choose(question: dict, document: Document) -> tuple[list[int], int]:
     """The passages that the teacher reads for a question, and how many of them, the first ones, are right."""
     rng = random.Random(question["doc"] + question["q"])
     candidates = document.candidates(question["q"])
-    right = list(question["p"])
-    answer = norm(question["a"] or "")
-    if len(answer) > 12:
+    right = list(question.get("p", []))
+    answer = norm(question.get("a", ""))
+    if len(answer) > 12 or (answer and not right):      # a short answer may stand in other places by chance
         right += [i for i in candidates if answer in norm(document.texts[i]) and i not in right][:2]
     others = [i for i in candidates if i not in right]
     picked = right[:RIGHT]
@@ -71,11 +71,10 @@ def main() -> None:
     a.add_argument("questions", type=Path)
     a.add_argument("--docs", type=Path, required=True, help="the documents, DOC.htpd")
     a.add_argument("--out", type=Path, required=True)
-    a.add_argument("--finder", type=Path, help="a table made by train_finder; default: the one it starts from")
     a.add_argument("--threads", type=int, default=4)
     args = a.parse_args()
     torch.set_num_threads(args.threads)
-    finder = Finder(FINDER, np.load(args.finder) if args.finder else first_table(128))
+    finder = Finder(FINDER, finder_table())
     teacher = Teacher(TEACHER)
     done = {(x["doc"], x["q"]) for x in map(json.loads, open(args.out, encoding="utf-8"))} if args.out.exists() else set()
     todo = defaultdict(list)
@@ -89,7 +88,7 @@ def main() -> None:
                 picked, right = choose(question, document)
                 texts = [document.texts[i] for i in picked]
                 scores = teacher.scores([(question["q"], t) for t in texts])
-                line = dict(doc=doc, q=question["q"], answerable=question["answerable"], right=right if question["answerable"] else 0,
+                line = dict(doc=doc, q=question["q"], style=question.get("style"), answerable=question["answerable"], right=right if question["answerable"] else 0,
                             texts=texts, scores=[round(s, 3) for s in scores])
                 out.write(json.dumps(line, ensure_ascii=False) + "\n")
             out.flush()
