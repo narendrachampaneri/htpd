@@ -497,7 +497,7 @@ pictures come on top: median 0.90 for the manuals and 1.04 for the articles).
 | 100 `articles` | 1.02 | 1.21 | 1.00 | 1.12 |
 | 65 `articles-test`, only measured | 1.02 | 1.10 | 0.99 | 1.03 |
 
-Counted by a real model (Claude Haiku 5.5, the whole file as it comes from `htpd convert --md`):
+Counted by a real model (Claude Haiku, the whole file as it comes from `htpd convert --md`):
 
 | Document | Pages | plain text | `--md` | share |
 |---|---:|---:|---:|---:|
