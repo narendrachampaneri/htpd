@@ -38,7 +38,7 @@ Then the passages, the best one first:
 | `[p 18-19 \| ...]` | The passage goes over two pages. |
 | `[p 18, OCR \| ...]` | The page is a picture and was read by OCR. A word may be misread. |
 | `Question: ...` | Only when there are several questions. |
-| `The document may not answer this. The closest passages:` | The best passage does not fit the question well. The passages are given all the same: `ask` never says that something is not in the document. |
+| `The document may not answer this. The closest passages:` | Nothing in the document comes near the question. The closest passages are given all the same. Without this line, too, they are only the closest ones: read them to see whether they answer. |
 
 Every paragraph, list item and row of a table is one line. A piece of a table has
 the row that names the columns above it. Passages that follow each other in one
@@ -202,7 +202,7 @@ row that holds the answer is computed.
 | `--words 100` | Candidates from the word search. |
 | `--meaning 100` | Candidates from the finder. |
 | `--read 100` | How many of these candidates the judge reads, from the best one down (`read` above; without the option, what the file says). The time grows with it. `--read 0`: all. |
-| `--gap 8` | See `gap` above. `--gap 1000000` gives everything up to `--tokens`. |
+| `--gap 5` | See `gap` above. `--gap 1000000` gives everything up to `--tokens`. |
 | `--threads 4` | Processors. |
 | `--times` | Says on the error output where the time went. |
 

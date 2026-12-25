@@ -1,6 +1,6 @@
 """Packs a finder and a judge into the file that goes into the program: model/htpd-search.bin.
 
-    python -m model.search.pack --judge judge.pt --start-share 0.3 --unsure-below 1.25 --out model/htpd-search.bin
+    python -m model.search.pack --judge judge.pt --start-share 0.3 --unsure-below 0 --out model/htpd-search.bin
 
 docs/ASK.md, "The file of the network", describes the file. Every row of a large table is stored in 8 bits with a step
 of its own. Needs PyTorch.
