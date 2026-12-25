@@ -849,6 +849,10 @@ std::size_t join_over_breaks(std::vector<Line>& lines, const StyleSheet& styles,
         if (below(a, b)) return full_stop && b.x0 > a.x0 + 0.6f * a.size;
         return full_stop || a.page != b.page || b.baseline > a.baseline;
     };
+    // `b` belongs to the paragraph of `a`: also a line full of links or names, in the middle of a sentence.
+    const auto goes_on = [&](const Line& a, const Line& b) {
+        return below(a, b) && !text::ends_with_sentence_punct(a.text) && std::fabs(a.size - b.size) <= 0.05f * a.size;
+    };
     std::vector<char> text(lines.size());
     for (std::size_t i = 0; i < lines.size(); ++i) {
         text[i] = is_running_text(lines[i], styles);
@@ -886,11 +890,11 @@ std::size_t join_over_breaks(std::vector<Line>& lines, const StyleSheet& styles,
         std::size_t first = i + 1;
         while (lines[first].page != lines[next].page) ++first;
         std::size_t stop = next + 1;
-        while (stop < lines.size() && text[stop] && !begins(lines[stop - 1], lines[stop])) ++stop;
+        while (stop < lines.size() && (text[stop] || goes_on(lines[stop - 1], lines[stop])) && !begins(lines[stop - 1], lines[stop])) ++stop;
         rotate(first, next, stop);
         // What stands below the text on its own page: before the paragraph - unless that came over a page break, too.
         std::size_t begin = i;
-        while (begin > 0 && text[begin - 1] && !begins(lines[begin - 1], lines[begin])) --begin;
+        while (begin > 0 && (text[begin - 1] || goes_on(lines[begin - 1], lines[begin])) && !begins(lines[begin - 1], lines[begin])) --begin;
         const bool came_over = begin > 0 && text[begin - 1] && lines[begin - 1].page != page &&
                                !text::ends_with_sentence_punct(lines[begin - 1].text);
         if (!came_over) rotate(begin, i + 1, first);

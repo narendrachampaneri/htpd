@@ -6475,6 +6475,27 @@ TEST(order_a_paragraph_is_read_to_its_end_before_what_stands_at_the_page_break) 
     wanted[7] = large[5].text;
     CHECK(read(large, 1) == wanted);
 
+    // A line full of links has the letters of a heading: in the middle of a sentence it belongs to the paragraph.
+    std::vector<Line> links = stored;
+    links[7] = coloured(links[7], 0x1A33B3);
+    links.insert(links.begin() + 2, make_line(0, "in the plug and in the cable, and then", 128));
+    links[1] = coloured(links[1], 0x1A33B3);
+    links[3].baseline = 142;
+    wanted.clear();
+    for (const std::size_t i : {0, 4, 1, 2, 3, 7, 8, 5, 6, 9, 10}) wanted.push_back(links[i].text);
+    CHECK(read(links, 1) == wanted);
+    links[7].text += ".";   // after the end of a sentence it is a heading
+    wanted.clear();
+    for (const std::size_t i : {0, 4, 1, 2, 3, 7, 5, 6, 8, 9, 10}) wanted.push_back(links[i].text);
+    CHECK(read(links, 1) == wanted);
+
+    links = stored;                                                       // small print is not followed
+    links[8] = make_line(1, "a the values at 25 degrees and", 158, 7);
+    links[7].text = "the contactor when it is too high";
+    wanted.clear();
+    for (const std::size_t i : {0, 3, 1, 2, 6, 7, 4, 5, 8, 9}) wanted.push_back(links[i].text);
+    CHECK(read(links, 1) == wanted);
+
     // Where the sentence is not certain to go on there, everything stays as the PDF has it.
     const auto stays = [&](std::size_t line, const char* text) {
         std::vector<Line> lines = stored;
