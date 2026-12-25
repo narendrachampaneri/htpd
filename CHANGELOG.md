@@ -25,6 +25,7 @@ the file format may still change ([`docs/FORMAT.md`](docs/FORMAT.md), section 10
 
 ### Changed
 
+- The Claude Code plugin answers a question about a PDF in one step, without converting it first.
 - Headings are found in many more documents: `1 | Introduction`, headings that differ only in colour or
   weight, headers of the right pages only. Entries of a list of references are no headings any more.
 - Tables that the PDF stores cell by cell, and columns set close together, come out in the right rows.

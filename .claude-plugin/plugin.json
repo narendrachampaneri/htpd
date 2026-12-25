@@ -2,7 +2,7 @@
   "name": "htpd",
   "displayName": "HTPD",
   "version": "0.1.2.post1",
-  "description": "Turn PDFs into .htpd files and answer questions from them with page numbers, or say \"Not found in this file.\" Local, free, no GPU.",
+  "description": "Answers questions about a PDF with the few lines that matter and their pages, and turns PDFs into lean Markdown. Local, free, no GPU.",
   "author": {
     "name": "Narendra Champaneri",
     "url": "https://github.com/narendrachampaneri"
@@ -21,9 +21,10 @@
   ],
   "mcpServers": {
     "htpd": {
-      "command": "python3",
+      "command": "bash",
       "args": [
-        "${CLAUDE_PLUGIN_ROOT}/skills/htpd/scripts/htpd.py",
+        "${CLAUDE_PLUGIN_ROOT}/skills/convert/scripts/convert.sh",
+        "${CLAUDE_PLUGIN_DATA}",
         "mcp"
       ]
     }
