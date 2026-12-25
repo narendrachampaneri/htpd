@@ -25,7 +25,8 @@ It is a **copy for safety**: with it the work can go on from another computer.
 | `ext/` | the header `signs.hpp` with a longer list of signs, for a trial |
 | `ev/` | trials with the reader (questions and answers) |
 | `with-without/` | the test of Claude with and without HTPD: scripts, results, limits |
-| `search-model/` | the search model of `htpd ask`: how it is trained, questions, results |
+| `search-model/` | the search model of `htpd ask`: how it is trained, questions, results. `final/`: the trials that chose the last network, and how it was measured |
+| `front-page/` | small tools for the front page, the pull request, commits in small parts, and for comparing the headings of two converters (`heads.py`, `sum.py`) |
 
 **Not in it, on purpose:** the articles, PDFs, fonts, converted files, pictures and big training data (more than 3 GB).
 This repository is public, and the documents belong to their authors. Everything can be made again, see "Set up the

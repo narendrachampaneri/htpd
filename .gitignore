@@ -8,6 +8,7 @@
 !/ev/
 !/with-without/
 !/search-model/
+!/front-page/
 /ev/*
 !/ev/*.py
 !/rules/

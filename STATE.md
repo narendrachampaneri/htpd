@@ -1,24 +1,36 @@
 # Where the work stands
 
-Written on 2026-12-24. Every number here was measured. The commits of the branches and the log of
-`docs/ROADMAP.md` say more.
+Written on 2026-12-25. Every number here was measured. The commits of the branches say more.
 
 ## In short
 
-| Step | State | Branch |
-|---|---|---|
-| 1. Headings, speed, an unreadable file, hidden text | done | `claude/step-1-headings-speed` |
-| 2. Real articles as a permanent test; lost spaces | done | `claude/step-2-real-articles-test` |
-| 3. Signs with a wrong code are read from their shape | done | `claude/step-3-wrong-symbols` |
-| 4. Tables | done | `claude/step-4-tables` |
-| 4. The reader wins back its lost points, better questions | done | `claude/step-4-reader` |
-| 5. Three fixes: broken words, size of turned pages, one question | done | `claude/step-5-three-fixes` |
-| **Everything together, with the final numbers** | done | `claude/intelligent-euler-v8ycip` |
-| 6. A small Markdown file for any AI (`convert --md`) | done | `claude/step-6-markdown` |
-| 7. `htpd ask`: a PDF and a question in, the right lines out; the search model | in work, see `search-model/` | `claude/step-7-ask` |
+**Everything is done and stands on `claude/step-9-clean`, which is the same as `claude/intelligent-euler-v8ycip`, the
+branch of pull request 1.** `main` (f2f3fd7) was not touched. The owner merges.
 
-`main` (f2f3fd7) was not touched. Pull request 1 brings the last branch to `main`; its four automatic tests are green,
-and the owner merges it. Take the last branch: only there the reader was trained on the files with the new tables, and only there are the final documents.
+| Step | Branch |
+|---|---|
+| 1. Headings, speed, an unreadable file, hidden text | `claude/step-1-headings-speed` |
+| 2. Real articles as a permanent test; lost spaces | `claude/step-2-real-articles-test` |
+| 3. Signs with a wrong code are read from their shape | `claude/step-3-wrong-symbols` |
+| 4. Tables; the reader wins back its lost points, better questions | `claude/step-4-tables`, `claude/step-4-reader` |
+| 5. Three fixes: broken words, size of turned pages, one question | `claude/step-5-three-fixes` |
+| 6. A small Markdown file for any AI (`convert --md`) | `claude/step-6-markdown` |
+| 7. `htpd ask` and `htpd mcp`: a PDF and a question in, the right lines out; the search network | `claude/step-7-ask` |
+| 8. The comparison with six other free tools | `claude/step-8-score-table` |
+| 9. The final network, a new front page, headings that the bookmarks leave out | `claude/step-9-clean` |
+
+Each branch holds all branches before it.
+
+## What comes next
+
+1. The owner merges pull request 1. After it the old branches can go; not this one.
+2. A release (0.2.0) soon after the merge: the front page describes `htpd ask`, and release 0.1.2 does not have it.
+   `docs/DEVELOPMENT.md` has the steps.
+3. `docs/ROADMAP.md` has the open points. The largest one for the text: small headings inside the first line of a
+   paragraph.
+
+The numbers of now stand in `README.md`, `docs/BENCHMARK.md`, `tests/bench/README.md` and `model/search/README.md` of the
+last branch. **All that follows is the state of 2026-12-24.**
 
 ## The numbers
 
