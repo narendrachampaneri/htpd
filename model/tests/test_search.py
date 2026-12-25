@@ -163,6 +163,69 @@ class Network(unittest.TestCase):
         scores = judge(*batch([([1], [i]) for i in (2, 3, 4, 5)])).tolist()
         self.assertEqual(max(range(4), key=scores.__getitem__), 0)
 
+    def test_everyday_questions_are_seen_more_often_than_key_words(self):
+        from unittest import mock
+
+        from model.search import train_judge
+
+        class Seen:
+            """The word pieces of a question are its letter: what the network reads says how often a question came."""
+            def cut(self, text):
+                return [ord(c) - 96 for c in text]
+
+        examples = [dict(q=q, texts=["b", "c", "d"], scores=[3.0, -3.0, -3.0], right=1, style=style) for q, style in
+                    [("e", "everyday")] * 20 + [("k", "keywords")] * 20]
+        times = {5: 0, 11: 0}
+
+        def counted(pairs):
+            for asked, _ in pairs[::3]:
+                times[asked[0]] += 1
+            return batch(pairs)
+
+        from model.search.network import batch
+        with mock.patch.object(train_judge, "batch", counted):
+            train_judge.train(self.judge, examples, Seen(), speed=1e-4, rounds=10, questions=4, passages=3)
+        self.assertAlmostEqual(times[5] / times[11], 1.4 / 0.5, delta=0.6)
+
+    def test_a_training_that_was_stopped_goes_on_with_the_same_result(self):
+        import copy
+
+        import torch
+        from model.search import train_judge
+
+        class Letters:
+            def cut(self, text):
+                return [ord(c) - 96 for c in text]
+
+        class Stop(Exception):
+            pass
+
+        def examples():
+            return [dict(q=q, texts=["b", "c", "d"], scores=[3.0, -3.0, -1.0], right=1) for q in "aefghijklm"]
+
+        def run(judge, part=None, stop_after=None):
+            calls = 0
+
+            def loss_of(*a, plain=train_judge.loss_of):
+                nonlocal calls
+                calls += 1
+                if stop_after and calls > stop_after * 4:
+                    raise Stop
+                return plain(*a)
+
+            from unittest import mock
+            with mock.patch.object(train_judge, "loss_of", loss_of):
+                return train_judge.train(judge, examples(), Letters(), speed=1e-3, rounds=4, questions=4, passages=3, part=part, save_every=3)
+
+        whole = run(copy.deepcopy(self.judge))
+        with tempfile.TemporaryDirectory() as folder:
+            part = Path(folder) / "judge.pt.part"
+            with self.assertRaises(Stop):
+                run(copy.deepcopy(self.judge), part, stop_after=7)
+            again = run(copy.deepcopy(self.judge), part)
+        for name, weights in whole.state_dict().items():
+            self.assertTrue(torch.equal(weights, again.state_dict()[name]), name)
+
     def test_the_packed_file_holds_the_numbers(self):
         import numpy as np
         from model.search.pack import File, add_judge

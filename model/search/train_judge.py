@@ -3,7 +3,8 @@
     python -m model.search.train_judge SCORES.jsonl --out judge.pt [--hold DOC ...]
 
 For each question the network must order the passages as the teacher does, and put those first that the question was
-written for. No graphics card needed: about 90 minutes on 4 processors for 8,000 questions. Needs PyTorch.
+written for. No graphics card needed: about 90 minutes on 4 processors for 8,000 questions. A training that was stopped
+goes on where it was (OUT.part) when the same command is given again. Needs PyTorch.
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ SOFT = 1.5              # the scores of the teacher are divided by this before t
 OF_RIGHT = 0.5          # how much the passages count that the question was written for; the rest is the teacher's order
 OF_SIZE = 0.3           # how much the size of the score counts, not only the order
 DROP = 0.1
+OFTEN = {"everyday": 1.4, "two-part": 1.2, "expert": 0.8, "keywords": 0.5}   # how often a question is seen in one round: there is
+#                                   little to learn from questions that already use the words of the document
 
 
 def loss_of(scores: torch.Tensor, teacher: torch.Tensor, right: int) -> torch.Tensor:
@@ -39,8 +42,8 @@ def loss_of(scores: torch.Tensor, teacher: torch.Tensor, right: int) -> torch.Te
 
 
 def train(judge: Judge, examples: list[dict], pieces: WordPieces, *, speed: float, rounds: float, questions: int, passages: int,
-          seed: int = 1) -> Judge:
-    """`questions` at once, with at most `passages` passages each."""
+          seed: int = 1, part: Path | None = None, save_every: int = 200) -> Judge:
+    """`questions` at once, with at most `passages` passages each. `part`: the file that holds a training on its way."""
     rng = random.Random(seed)
     torch.manual_seed(seed)
     known: dict[str, list[int]] = {}
@@ -49,17 +52,29 @@ def train(judge: Judge, examples: list[dict], pieces: WordPieces, *, speed: floa
         e["cut"] = [known.setdefault(t, pieces.cut(t)) for t in e["texts"]]
     weights = [p for p in judge.parameters() if p.ndim > 1]
     others = [p for p in judge.parameters() if p.ndim <= 1]
-    steps = int(len(examples) * rounds / questions)
+    often = [OFTEN.get(e.get("style"), 1.0) for e in examples]
+    steps = int(sum(often) * rounds / questions)
     way = torch.optim.AdamW([dict(params=weights, weight_decay=0.01), dict(params=others, weight_decay=0)], lr=speed)
     plan = torch.optim.lr_scheduler.LambdaLR(way, lambda s: min(1, (s + 1) / (0.06 * steps + 1)) * max(0.02, 1 - s / steps))
     judge.train()
     judge.drop = DROP
     order: list[dict] = []
-    start, total = time.time(), 0.0
-    for step in range(1, steps + 1):
-        if len(order) < questions:
-            order = examples[:]
-            rng.shuffle(order)
+    start, total, done = time.time(), 0.0, 0
+    if part and part.exists():
+        now = torch.load(part, weights_only=False)     # written by this program
+        judge.load_state_dict(now["weights"])
+        way.load_state_dict(now["way"])
+        plan.load_state_dict(now["plan"])
+        rng.setstate(now["rng"])
+        torch.set_rng_state(now["torch"])
+        order, done = [examples[i] for i in now["order"]], now["step"]
+        print("goes on after step", done, flush=True)
+    place = {id(e): i for i, e in enumerate(examples)}
+    for step in range(done + 1, steps + 1):
+        while len(order) < questions:
+            more = [e for e, times in zip(examples, often) for _ in range(int(times + rng.random()))]   # 1.4: once, or in 40 % twice
+            rng.shuffle(more)
+            order = more + order
         group = [order.pop() for _ in range(questions)]
         pairs, parts = [], []
         for e in group:
@@ -83,6 +98,11 @@ def train(judge: Judge, examples: list[dict], pieces: WordPieces, *, speed: floa
         if step % 200 == 0 or step == steps:
             print(f"step {step} of {steps}, loss {total / ((step - 1) % 200 + 1):.3f}, {(time.time() - start) / 60:.0f} minutes", flush=True)
             total = 0.0
+        if part and step % save_every == 0 and step < steps:
+            new = part.with_name(part.name + ".new")
+            torch.save(dict(weights=judge.state_dict(), way=way.state_dict(), plan=plan.state_dict(), rng=rng.getstate(),
+                            torch=torch.get_rng_state(), order=[place[id(e)] for e in order], step=step), new)
+            new.replace(part)
     return judge.eval()
 
 
@@ -102,8 +122,9 @@ def main() -> None:
     examples = [e for e in map(json.loads, open(args.scores, encoding="utf-8")) if e["doc"] not in args.hold and len(e["texts"]) >= 6]
     print(len(examples), "questions about", len({e["doc"] for e in examples}), "documents")
     judge = train(Judge.open(args.start), examples, WordPieces.of_judge(JUDGE), speed=args.speed, rounds=args.rounds,
-                  questions=args.questions, passages=args.passages)
+                  questions=args.questions, passages=args.passages, part=args.out.with_name(args.out.name + ".part"))
     judge.save(args.out)
+    args.out.with_name(args.out.name + ".part").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
