@@ -30,6 +30,8 @@ import articles as ar  # noqa: E402
 import check_markdown as cm  # noqa: E402
 import layout_score as ls  # noqa: E402
 import table_score as ts  # noqa: E402
+import text_score as tx  # noqa: E402
+import compare_tools as ct  # noqa: E402
 
 CONVERTER = ROOT / "build" / "htpd"
 SAMPLE = ROOT / "tests" / "data" / "sample.pdf"
@@ -889,6 +891,139 @@ class LayoutTotals(unittest.TestCase):
         total = rb.totals(docs)
         self.assertAlmostEqual(total["coverage_order"], 0.9)    # not 90 of 150
         self.assertAlmostEqual(total["coverage_words"], 1.0)
+
+
+# The article above in the ways of different tools: a table with bars at the ends and cells written twice (Docling),
+# one without them and with page marks (HTPD), one in HTML; and plain text with the lines of the page (pypdf).
+TEXT_WAYS = {
+    "bars": """## Heat in small boxes
+
+## Summary
+
+This text is not scored, because many PDFs print it in another form.
+
+## 1. Introduction
+
+A small box gets warm **much faster** than a large box, and the lid does not matter <sup>[1](#ref)</sup>.
+
+<!-- image -->
+
+Too short to judge.
+
+## **1.1. Earlier work**
+
+The time _t_ was measured in three places of each box by two people on five days in a row.
+
+| Box   | Time in s   | Time in s   |
+|-------|:------------|------------:|
+| Box   | day         | night       |
+| Wood  | Wood        | Wood        |
+| small | 4 \u00b1 1       | \u22125          |
+| large | 8           |             |
+
+- A list belongs to the text as well when it has twelve words or more in it.
+
+No title here.
+""",
+    "lean": """# Heat in small boxes
+
+[p 1] Summary
+This text is not scored, because many PDFs print it in another form.
+
+# 1. Introduction
+A small box gets warm much faster than a large box, and
+[p 2, OCR] the lid does not matter [1].
+
+![F1](a_figures/F1.png)
+
+Too short to judge.
+
+[p 3]
+## 1.1. Earlier work
+The time t was measured in three places of each box by two people on five days in a row.
+
+Box | Time in s [>]
+-|-|-
+| [=] | day | night
+[p 4] Wood [>>]
+**small** | 4\u00b11 | -5
+large | 8
+
+- A list belongs to the text as well when it has twelve words or more in it.
+
+No title here.
+""",
+    "html": """# Heat in small boxes
+
+### Summary
+
+This text is not scored, because many PDFs print it in another form.
+
+# 1. Introduction
+
+A small box gets warm much faster than a large box, and the lid does not matter &#91;1&#93;.
+
+Too short to judge.
+
+## 1.1. Earlier work
+
+The time <i>t</i> was measured in three places of each box by two people on five days in a row.
+
+<table><thead><tr><th rowspan="2">Box</th><th colspan="2">Time<br>in s</th></tr>
+<tr><th>day</th><th>night</th></tr></thead><tbody><tr><td colspan="3">Wood</td></tr>
+<tr><td>small</td><td>4 &plusmn; 1</td><td>&minus;5</td></tr><tr><td>large</td><td>8</td><td></td></tr></tbody></table>
+
+- A list belongs to the text as well when it has twelve words or more in it.
+
+No title here.
+""",
+    "plain": """Heat in small boxes
+Summary
+This text is not scored, because many PDFs print
+it in another form.
+1. Introduction
+A small box gets warm much faster than a large
+box, and the lid does not mat-
+ter [1].
+Too short to judge.
+1.1. Earlier work
+The time t was measured in three places of each
+box by two people on five days in a row.\f\
+Box Time in s
+day night
+Wood
+small 4 \u00b1 1 \u22125
+large 8
+A list belongs to the text as well when it has twelve
+words or more in it.
+No title here.
+"""}
+
+
+class TextScore(unittest.TestCase):
+    truth = tx.truth(ARTICLE)
+
+    def score(self, text):
+        return tx.score(self.truth, tx.read(text))
+
+    def paragraphs(self, *blocks):
+        s = self.score("\n\n".join(blocks))
+        return s["paras_ok"], s["paras_alone"]
+
+    def test_the_same_text_scores_full_in_the_way_of_every_tool(self):
+        for way in ("bars", "lean", "html"):
+            with self.subTest(way=way):
+                s = self.score(TEXT_WAYS[way])
+                self.assertEqual({k: v for k, v in s.items() if not k.startswith("out_")}, {
+                    "words": 80, "words_ok": 80, "paras": 3, "paras_ok": 3, "paras_alone": 3,
+                    "heads": 2, "heads_ok": 2, "heads_false": 0, "cells": 9, "cells_ok": 9, "tables": 1, "tables_ok": 1,
+                    "signs": 1, "signs_ok": 1})
+
+    def test_plain_text_has_the_words_but_no_parts(self):
+        s = self.score(TEXT_WAYS["plain"])
+        self.assertEqual((s["words"] - s["words_ok"], s["signs_ok"]), (1, 1))     # mat-ter is not the word matter
+        self.assertEqual((s["paras_ok"], s["paras_alone"]), (3, 0))               # but its paragraph is in one piece
+        self.assertEqual((s["heads_ok"], s["heads_false"], s["cells_ok"]), (0, 0, 0))
 
 
 if __name__ == "__main__":
