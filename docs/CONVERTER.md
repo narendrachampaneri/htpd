@@ -2,9 +2,9 @@
 
 `htpd` is the C++ program that turns a PDF into HTPD: a **bundle folder**
 (one file per section) or, with `--single`, **one `.htpd` file**. With `--md`
-it writes **one lean Markdown file** for any AI chat. This page
-is the full documentation of the converter. The format itself is described
-in [`FORMAT.md`](FORMAT.md); the overview is in the [README](../README.md).
+it writes **one lean Markdown file** for any AI chat. This page tells how to
+build it, how to use it, and what its limits are. How it works inside stands in
+[`INTERNALS.md`](INTERNALS.md), the format in [`FORMAT.md`](FORMAT.md).
 
 The same program also answers "where does the document say this?":
 `htpd ask manual.pdf "question"` gives only the passages that answer a question,
