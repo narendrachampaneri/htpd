@@ -175,6 +175,34 @@ def signs(text: str) -> Counter:
     return Counter(c for c in unicodedata.normalize("NFKC", text.translate(SAME)) if c in SIGNS)
 
 
+def false_titles(truth: dict, have: Counter) -> set[str]:
+    """Those of the titles of a file (their letters) that are no title of the article, and no part of one."""
+    known = {letters(title) for title in (*truth["titles"], *PRINTED)}
+    return {title for title in have.keys() - known
+            if len(title) <= 12 or not any(len(other) > 12 and (other.startswith(title) or title.startswith(other))
+                                           for other in known)}
+
+
+def cells_in_their_row(tables, rows, key) -> list[tuple[int, int]]:
+    """For each table of the truth: its cells with text, and those found in the right row of the file. The rows of the
+    truth and of the file go in pairs, the pair that shares the most cells first. `key`: what must be equal in a cell."""
+    rows = [Counter(filter(None, map(key, row))) for row in rows]
+    rows_with = defaultdict(set)
+    for r, row in enumerate(rows):
+        for cell in row:
+            rows_with[cell].add(r)
+    tables = [[Counter(filter(None, map(key, row))) for row in table] for table in tables]
+    tables = [[row for row in table if row.total() > 1] for table in tables]   # one cell over the whole table: a line of text
+    pairs = sorted((-(row & rows[r]).total(), t, k, r) for t, table in enumerate(tables) for k, row in enumerate(table)
+                   for r in set().union(*(rows_with[cell] for cell in row)))
+    paired, found = set(), Counter()
+    for shared, t, k, r in pairs:
+        if (t, k) not in paired and r not in paired:
+            paired |= {(t, k), r}
+            found[t] -= shared
+    return [(sum(row.total() for row in table), found[t]) for t, table in enumerate(tables)]
+
+
 def score(truth: dict, h, tokens) -> tuple[dict, dict]:
     s = Counter(dict.fromkeys(("art_heads", "art_heads_ok", "art_heads_false", "art_paras", "art_paras_ok",
                                "art_cells", "art_cells_ok", "art_tables", "art_tables_ok",
@@ -185,10 +213,7 @@ def score(truth: dict, h, tokens) -> tuple[dict, dict]:
                    if not SYNTHETIC.match(title) and not PART.search(title))
     s["art_heads"] = want.total()
     s["art_heads_ok"] = (want & have).total()
-    known = {letters(title) for title in (*truth["titles"], *PRINTED)}
-    false = {title for title in have.keys() - known
-             if len(title) <= 12 or not any(len(other) > 12 and (other.startswith(title) or title.startswith(other))
-                                            for other in known)}
+    false = false_titles(truth, have)
     s["art_heads_false"] = sum(have[title] for title in false)
 
     # paragraphs
@@ -209,27 +234,13 @@ def score(truth: dict, h, tokens) -> tuple[dict, dict]:
     s["art_paras"] = len(truth["paragraphs"])
     s["art_paras_ok"] = s["art_paras"] - len(cut)
 
-    # tables: the rows of the truth and of the file in pairs, the pair that shares the most cells first
-    rows = [Counter(filter(None, map(cell_key, split_row(line)))) for block in h.table_blocks for _page, line in block]
-    rows_with = defaultdict(set)
-    for r, row in enumerate(rows):
-        for cell in row:
-            rows_with[cell].add(r)
-    tables = [[Counter(filter(None, map(cell_key, row))) for row in table] for table in truth["tables"]]
-    tables = [[row for row in table if row.total() > 1] for table in tables]   # one cell over the whole table: a line of text
-    pairs = sorted((-(row & rows[r]).total(), t, k, r) for t, table in enumerate(tables) for k, row in enumerate(table)
-                   for r in set().union(*(rows_with[cell] for cell in row)))
-    paired, found = set(), Counter()
-    for shared, t, k, r in pairs:
-        if (t, k) not in paired and r not in paired:
-            paired |= {(t, k), r}
-            found[t] -= shared
-    for t, table in enumerate(tables):
-        cells = sum(row.total() for row in table)
+    # tables
+    rows = [split_row(line) for block in h.table_blocks for _page, line in block]
+    for cells, found in cells_in_their_row(truth["tables"], rows, cell_key):
         s["art_cells"] += cells
-        s["art_cells_ok"] += found[t]
+        s["art_cells_ok"] += found
         s["art_tables"] += cells > 0
-        s["art_tables_ok"] += cells > 0 and found[t] >= 0.9 * cells
+        s["art_tables_ok"] += cells > 0 and found >= 0.9 * cells
 
     # signs
     want_signs = truth["signs"]
