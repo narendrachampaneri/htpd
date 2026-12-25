@@ -112,9 +112,14 @@ def chunks(file: Path, questions: list[str], tokens: int, size: int = 500) -> li
     return [best_of(pieces, search.rank(stems(q)), tokens) for q in questions]
 
 
-def vectors(file: Path, questions: list[str], tokens: int, size: int = 500) -> list[dict]:
+@functools.cache
+def _pieces_in_vectors(file: Path, size: int) -> tuple:
     pieces = pieces_of(file, size)
-    of_pieces = in_vectors(pieces)
+    return pieces, in_vectors(pieces)
+
+
+def vectors(file: Path, questions: list[str], tokens: int, size: int = 500) -> list[dict]:
+    pieces, of_pieces = _pieces_in_vectors(file, size)
     # the words before a question are those that the makers of the network ask for
     of_questions = in_vectors(["Represent this sentence for searching relevant passages: " + q for q in questions])
     return [best_of(pieces, line.argsort(descending=True).tolist(), tokens) for line in of_questions @ of_pieces.T]
