@@ -50,6 +50,14 @@ class Judge(nn.Module):
             x = layer(x, mask[:, None, None, :].bool(), self.drop)
         return self.out(F.dropout(torch.tanh(self.pool(x[:, 0])), self.drop, self.training))[:, 0]
 
+    def with_share_of(self, start: Judge, share: float) -> Judge:
+        """A new judge: the mean of this one and the network that its training started from, weight by weight. A share of the
+        old network makes the new one better, also on what it was trained for: it forgets less."""
+        mixed = Judge(**self.sizes)
+        old = start.state_dict()
+        mixed.load_state_dict({name: w.lerp(old[name], share) for name, w in self.state_dict().items()})
+        return mixed.eval()
+
     def save(self, file: Path) -> None:
         torch.save(dict(sizes=self.sizes, weights=self.state_dict()), file)
 

@@ -1,6 +1,6 @@
 """Packs a finder and a judge into the file that goes into the program: model/htpd-search.bin.
 
-    python -m model.search.pack --judge judge.pt --unsure-below -2 --out model/htpd-search.bin
+    python -m model.search.pack --judge judge.pt --start-share 0.3 --unsure-below 1.25 --out model/htpd-search.bin
 
 docs/ASK.md, "The file of the network", describes the file. Every row of a large table is stored in 8 bits with a step
 of its own. Needs PyTorch.
@@ -85,13 +85,17 @@ def pack(path: Path, finder: np.ndarray, judge: Judge, *, read: int, unsure_belo
 def main() -> None:
     a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     a.add_argument("--judge", type=Path, required=True)
+    a.add_argument("--start-share", type=float, default=0, help="of the free network that the training started from")
     a.add_argument("--out", type=Path, required=True)
     a.add_argument("--read", type=int, default=100, help="how many candidates the judge reads")
     a.add_argument("--unsure-below", type=float, required=True, help="a best score below it: the document may not answer")
-    a.add_argument("--gap", type=float, default=8, help="a passage this far below the best one is left out")
+    a.add_argument("--gap", type=float, default=5, help="a passage this far below the best one is left out")
     a.add_argument("--info", default="HTPD search network")
     args = a.parse_args()
-    pack(args.out, finder_table(), Judge.open(args.judge), read=args.read, unsure_below=args.unsure_below, gap=args.gap, info=args.info)
+    judge = Judge.open(args.judge)
+    if args.start_share:
+        judge = judge.with_share_of(Judge.open(JUDGE), args.start_share)
+    pack(args.out, finder_table(), judge, read=args.read, unsure_below=args.unsure_below, gap=args.gap, info=args.info)
     print(args.out, f"{args.out.stat().st_size / 1e6:.1f} MB")
 
 

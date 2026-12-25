@@ -261,6 +261,17 @@ class Network(unittest.TestCase):
         for name, weights in whole.state_dict().items():
             self.assertTrue(torch.equal(weights, again.state_dict()[name]), name)
 
+    def test_a_judge_keeps_a_share_of_the_network_it_started_from(self):
+        import torch
+        from model.search.network import Judge
+
+        before = {name: w.clone() for name, w in self.judge.state_dict().items()}
+        start = Judge(**self.judge.sizes)
+        mixed = self.judge.with_share_of(start, 0.25)
+        for name, w in mixed.state_dict().items():
+            self.assertTrue(torch.allclose(w, 0.75 * before[name] + 0.25 * start.state_dict()[name], atol=1e-7), name)
+            self.assertTrue(torch.equal(self.judge.state_dict()[name], before[name]), name)
+
     def test_the_packed_file_holds_the_numbers(self):
         import numpy as np
         from model.search.pack import File, add_judge
