@@ -6,19 +6,26 @@ A line of the questions: `doc`, `q`, `a` (the words of the document that hold th
 of an answer that stands in two places), `answerable`, `style`. An answer counts only when all of its words stand in the
 text word for word, so the numbers are a lower limit: another passage may answer as well.
 
-`--system` names what is measured: `ask` (the program), `reader` (the older reader in Python), `chunks` (the usual way:
-pieces of 500 words and signs, found by their words). Only the Python standard library is needed.
+`--system` names what is measured:
+
+* `ask`: the program;
+* `reader`: the older reader in Python;
+* `chunks`: the usual way, pieces of `--size` words and signs, found by their words (BM25);
+* `vectors`: the usual way with a neural network, the same pieces found by BAAI/bge-small-en-v1.5. This one needs PyTorch
+  and transformers; for the others the Python standard library is enough.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import math
 import subprocess
 import sys
 import time
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,9 +61,8 @@ def reader(file: Path, questions: list[str], tokens: int) -> list[dict]:
     return [dict(parts=[] if r.not_found else [r.pack.text], unsure=r.not_found) for r in found]
 
 
-def chunks(file: Path, questions: list[str], tokens: int, size: int = 500) -> list[dict]:
-    from .word_search import WordSearch, stems
-
+def pieces_of(file: Path, size: int) -> list[str]:
+    """The document cut the usual way: lines together, titles too, up to `size` words and signs."""
     pieces: list[str] = []
     lines: list[str] = []
     n = 0
@@ -69,18 +75,58 @@ def chunks(file: Path, questions: list[str], tokens: int, size: int = 500) -> li
             lines.append(line)
             n += k
     pieces.append("\n".join(lines))
+    return pieces
+
+
+def best_of(pieces: list[str], order: Iterable[int], tokens: int) -> dict:
+    """The best pieces, up to `tokens`; the first one always."""
+    got, n = [], 0
+    for i in order:
+        k = count_tokens(pieces[i])
+        if got and n + k > tokens:
+            break
+        got.append(pieces[i])
+        n += k
+    return dict(parts=got, unsure=False)
+
+
+def chunks(file: Path, questions: list[str], tokens: int, size: int = 500) -> list[dict]:
+    from .word_search import WordSearch, stems
+
+    pieces = pieces_of(file, size)
     search = WordSearch([stems(p) for p in pieces])
-    out = []
-    for q in questions:
-        got, n = [], 0
-        for i in search.rank(stems(q)):
-            k = count_tokens(pieces[i])
-            if got and n + k > tokens:
-                break
-            got.append(pieces[i])
-            n += k
-        out.append(dict(parts=got, unsure=False))
-    return out
+    return [best_of(pieces, search.rank(stems(q)), tokens) for q in questions]
+
+
+def vectors(file: Path, questions: list[str], tokens: int, size: int = 500) -> list[dict]:
+    pieces = pieces_of(file, size)
+    of_pieces = in_vectors(pieces)
+    # the words before a question are those that the makers of the network ask for
+    of_questions = in_vectors(["Represent this sentence for searching relevant passages: " + q for q in questions])
+    return [best_of(pieces, line.argsort(descending=True).tolist(), tokens) for line in of_questions @ of_pieces.T]
+
+
+def in_vectors(texts: list[str], at_once: int = 32):
+    import torch
+
+    cutter, network = _vector_network()
+    order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
+    out = [None] * len(texts)
+    with torch.inference_mode(), torch.autocast("cpu", torch.bfloat16):
+        for at in range(0, len(order), at_once):
+            some = order[at:at + at_once]
+            got = network(**cutter([texts[i] for i in some], padding=True, truncation=True, max_length=512, return_tensors="pt"))
+            for i, v in zip(some, torch.nn.functional.normalize(got.last_hidden_state[:, 0].float(), dim=1)):
+                out[i] = v
+    return torch.stack(out)
+
+
+@functools.cache
+def _vector_network():
+    from transformers import AutoModel, AutoTokenizer
+
+    name, version = "BAAI/bge-small-en-v1.5", "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
+    return AutoTokenizer.from_pretrained(name, revision=version), AutoModel.from_pretrained(name, revision=version).eval()
 
 
 def interval(share: float, n: int) -> float:
@@ -116,14 +162,16 @@ def main() -> None:
     a.add_argument("questions", type=Path)
     a.add_argument("--docs", type=Path, required=True, help="the documents, DOC.htpd")
     a.add_argument("--tokens", type=int, nargs="+", default=[700])
-    a.add_argument("--system", nargs="+", default=["ask"], choices=["ask", "reader", "chunks"])
+    a.add_argument("--system", nargs="+", default=["ask"], choices=["ask", "reader", "chunks", "vectors"])
+    a.add_argument("--size", type=int, default=500, help="of the pieces of `chunks` and `vectors`")
     a.add_argument("--program", default=str(ROOT / "build" / "htpd"))
     a.add_argument("--model", help="another search network than the one in the program")
     a.add_argument("--out", type=Path)
     args = a.parse_args()
     questions = [json.loads(line) for line in open(args.questions, encoding="utf-8")]
     options = ["--model", args.model] if args.model else []
-    ways = {"ask": lambda f, q, t: ask(f, q, t, args.program, options), "reader": reader, "chunks": chunks}
+    ways = {"ask": lambda f, q, t: ask(f, q, t, args.program, options), "reader": reader,
+            "chunks": lambda f, q, t: chunks(f, q, t, args.size), "vectors": lambda f, q, t: vectors(f, q, t, args.size)}
     report = []
     for name in args.system:
         for tokens in args.tokens:
