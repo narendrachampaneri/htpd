@@ -198,7 +198,7 @@ as lost and one as invented.
 python3 tests/bench/run_bench.py --fetch --set articles,articles-test --tag articles
 ```
 
-2026-12-23 and 24, the converter before the work of these days (main, f2f3fd7) and after each part of it. `articles` are
+2026-12-23 to 25, the converter before the work of these days (commit f2f3fd7) and after each part of it. `articles` are
 there to learn from, `articles-test` are only measured:
 
 | `articles` (100) | headings found | false headings | paragraphs whole | cells in their row | tables 90 % right | signs found |
@@ -208,6 +208,7 @@ there to learn from, `articles-test` are only measured:
 | signs read from their shape | 87.3 % | 195 | 76.3 % | 81.9 % | 66.5 % | 98.4 % |
 | tables stored cell by cell | 87.3 % | 195 | 76.3 % | 94.4 % | 84.9 % | 98.4 % |
 | words broken at line ends | 87.3 % | 195 | 79.9 % | 94.6 % | 85.4 % | 98.4 % |
+| captions are no headings, a paragraph around a figure is read to its end | 87.3 % | 109 | 80.5 % | 94.6 % | 85.4 % | 98.4 % |
 
 | `articles-test` (65) | headings found | false headings | paragraphs whole | cells in their row | tables 90 % right | signs found |
 |---|---:|---:|---:|---:|---:|---:|
@@ -216,6 +217,7 @@ there to learn from, `articles-test` are only measured:
 | signs read from their shape | 86.7 % | 135 | 74.8 % | 87.8 % | 64.8 % | 98.0 % |
 | tables stored cell by cell | 86.7 % | 135 | 74.8 % | 93.0 % | 79.2 % | 98.0 % |
 | words broken at line ends | 86.7 % | 135 | 80.5 % | 93.0 % | 79.9 % | 98.0 % |
+| captions are no headings, a paragraph around a figure is read to its end | 86.7 % | 85 | 81.1 % | 93.0 % | 79.9 % | 98.0 % |
 
 ## The Markdown form
 
