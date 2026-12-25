@@ -42,6 +42,7 @@ private:
     std::string call(const json::Value* params);              // the result of a tool
     Result<std::string> ask(const json::Value& arguments);
     Result<std::string> contents(const json::Value& arguments);
+    Result<std::string> documents() const;                    // the PDFs and HTPD files of the folder where relative paths start
     Result<std::string> read(const json::Value& arguments);
     Result<const Search*> document(const json::Value& arguments);
 

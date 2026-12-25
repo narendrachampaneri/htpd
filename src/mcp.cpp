@@ -24,13 +24,15 @@ constexpr std::size_t kMostQuestions = 50;
 constexpr std::size_t kMostRead = 6000;            // count_tokens: `read` stops after so much text and says how to go on
 constexpr std::size_t kMostContents = 200;         // lines of `contents`: as many levels as fit
 constexpr std::size_t kLongestLine = 16 << 20;     // bytes of a message
+constexpr std::size_t kMostSeen = 50'000;          // files that are looked at for the list of documents
+constexpr int kDeepest = 5;                        // folders below the folder of the server
 
 constexpr std::string_view kTools =
     R"x({"tools":[{"name":"ask","description":"Get only the passages of a PDF that answer questions, with pages. Ask all questions at once.",)x"
     R"x("inputSchema":{"type":"object","properties":{"file":{"type":"string"},"questions":{"type":"array","items":{"type":"string"}},)x"
     R"x("tokens":{"type":"integer","description":"most per question (700)"}},"required":["file","questions"]},"annotations":{"readOnlyHint":true}},)x"
-    R"x({"name":"contents","description":"The sections of a PDF with pages.",)x"
-    R"x("inputSchema":{"type":"object","properties":{"file":{"type":"string"}},"required":["file"]},"annotations":{"readOnlyHint":true}},)x"
+    R"x({"name":"contents","description":"The sections of a PDF with pages. Without file: the PDFs here.",)x"
+    R"x("inputSchema":{"type":"object","properties":{"file":{"type":"string"}}},"annotations":{"readOnlyHint":true}},)x"
     R"x({"name":"read","description":"The text of some pages (\"3-5\") or of a section (its number or title).",)x"
     R"x("inputSchema":{"type":"object","properties":{"file":{"type":"string"},"pages":{"type":"string"},"section":{"type":"string"}},"required":["file"]},)x"
     R"x("annotations":{"readOnlyHint":true}}]})x";
@@ -198,7 +200,29 @@ Result<std::string> McpServer::ask(const json::Value& arguments) {
     return answers_as_text((*search)->bundle(), answers);
 }
 
+Result<std::string> McpServer::documents() const {
+    const fs::path root = options_.root.empty() ? fs::path(".") : options_.root;
+    std::vector<std::string> found;
+    std::size_t seen = 0;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end && seen < kMostSeen; it.increment(ec), ++seen) {
+        std::error_code none;
+        const bool folder = it->is_directory(none);
+        const std::string kind = text::to_lower_ascii(it->path().extension().string());
+        const bool hidden = it->path().filename().string().starts_with('.');
+        if (folder && (hidden || kind == ".htpd" || it.depth() >= kDeepest)) it.disable_recursion_pending();
+        if (!hidden && (kind == ".htpd" || (kind == ".pdf" && !folder))) found.push_back(it->path().lexically_relative(root).generic_string());
+    }
+    if (found.empty()) return fail("no PDF and no .htpd file in the folder of the server; give the path of a file");
+    std::ranges::sort(found);
+    std::string out = std::format("{} document{}\n", found.size(), found.size() == 1 ? "" : "s");
+    for (std::size_t i = 0; i < std::min(found.size(), kMostContents); ++i) out += text::collapse_spaces(text::sanitize_utf8(found[i])) + "\n";
+    if (found.size() > kMostContents) out += std::format("These are the first {}.\n", kMostContents);
+    return out;
+}
+
 Result<std::string> McpServer::contents(const json::Value& arguments) {
+    if (arguments.find("file") == nullptr) return documents();
     const auto search = document(arguments);
     if (!search) return std::unexpected(search.error());
     const Bundle& b = (*search)->bundle();

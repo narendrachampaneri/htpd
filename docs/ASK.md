@@ -65,12 +65,13 @@ the settings of the program, most often a file with this form:
 
 In Claude Code: `claude mcp add htpd -- /path/to/htpd mcp`.
 
-It has three tools:
+It has three tools (`contents` has two uses):
 
 | Tool | What it gives |
 |---|---|
 | `ask {file, questions, tokens}` | The passages for each question, as above. |
 | `contents {file}` | The sections with their pages. In a large document only the upper levels: at most 200 lines. |
+| `contents {}` | The PDFs and `.htpd` files below `--root` (at most 200, hidden folders are left out), for an AI program that cannot look into folders itself. |
 | `read {file, pages}` or `read {file, section}` | The text of some pages (`"3-5"`, `"3, 7-9"`) or of a section with all sections below it (its number or its title). At most 6000 words and signs; the last line then says which pages come next. |
 
 `file` is a PDF, an `.htpd` file or a bundle folder. A relative path starts at
