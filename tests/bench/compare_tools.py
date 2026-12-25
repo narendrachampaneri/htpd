@@ -4,13 +4,13 @@
     python3 tests/bench/run_bench.py --fetch --set articles,articles-test    gets the articles (once)
     python3 tests/bench/compare_tools.py --install                           gets the other tools (once)
     python3 tests/bench/compare_tools.py --times                             converts, scores, writes the page
-    python3 tests/bench/compare_tools.py --report                            only writes docs/BENCHMARK.md again
+    python3 tests/bench/compare_tools.py --report                            only writes the tables again
 
 1. Each tool converts every article in the way its own README shows, with its default settings, in a process of its
    own, one PDF after the other. After each PDF the output and a line in done.jsonl are kept in
    build/compare/<set>/<tool>/, so a run that was stopped goes on where it was.
 2. text_score.py compares every output with the text of the publisher. It does not know which tool wrote it.
-3. The numbers go to tests/bench/compare-tools.json, and from there into the tables of docs/BENCHMARK.md.
+3. The numbers go to tests/bench/compare-tools.json, and from there into the tables of docs/BENCHMARK.md and README.md.
 
 The other tools are no part of HTPD. Each lives in a virtual environment of its own in build/tools/ (--venvs), so that
 none finds the libraries of another. A tool that is not installed is named and left out. Without --times the times are
@@ -43,7 +43,7 @@ import text_score  # noqa: E402
 from htpd_reader.tokens import count_tokens  # noqa: E402
 
 NUMBERS = HERE / "compare-tools.json"
-PAGE = ROOT / "docs" / "BENCHMARK.md"
+PAGE, README = ROOT / "docs" / "BENCHMARK.md", ROOT / "README.md"
 SETS = {"articles": "dev", "articles-test": "test"}
 LIMIT = 1200     # seconds for one PDF; a tool that takes longer has failed on it
 
@@ -373,10 +373,10 @@ def show(form: str, value) -> str:
     return "-" if value is None else form.format(value).replace("%", " %")
 
 
-def table(d: dict) -> list[str]:
-    names = [tool.name for tool in TOOLS if tool.name in d["tools"] and not tool.no_ocr_of]
+def table(d: dict, rows=ROWS) -> list[str]:
+    names = sorted((tool.name for tool in TOOLS if tool.name in d["tools"] and not tool.no_ocr_of), key=lambda name: name != "HTPD")
     lines = ["| | " + " | ".join(names) + " |", "|---|" + "---:|" * len(names)]
-    for title, value, form, best in ROWS:
+    for title, value, form, best in rows:
         values = [value(d["tools"][name], d) for name in names]
         if all(v is None for v in values):
             continue
@@ -438,12 +438,24 @@ def results(data: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+SHORT = ("Words of the article found, in the right order", "Paragraphs in one piece", "Headings found", "Table cells in the right row",
+         "Special signs found (± ≤ × μ β ...)", "Tokens per page", "Seconds per page")
+
+
+def short(data: dict) -> str:
+    """The part of README.md that is made from the numbers."""
+    test = data["articles-test"]
+    return "\n".join([f"{test['articles']} scientific articles, {test['pages']} pages, each with its true text from the publisher. "
+                      "The best number of a row is bold; `-`: the tool does not write this.", "",
+                      *table(test, [row for row in ROWS if row[0] in SHORT])]) + "\n"
+
+
 BEGIN, END = "<!-- made by tests/bench/compare_tools.py: begin -->\n", "<!-- made by tests/bench/compare_tools.py: end -->\n"
 
 
-def write_page(data: dict, page: Path = PAGE) -> None:
+def write_page(data: dict, page: Path, part) -> None:
     before, rest = page.read_text(encoding="utf-8").split(BEGIN)
-    page.write_text(before + BEGIN + "\n" + results(data) + "\n" + END + rest.split(END)[1], encoding="utf-8")
+    page.write_text(before + BEGIN + "\n" + part(data) + "\n" + END + rest.split(END)[1], encoding="utf-8")
 
 
 def main() -> None:
@@ -470,7 +482,8 @@ def main() -> None:
             sys.exit(f"A trial with some of the tools or articles does not go into {NUMBERS.name}: give --numbers FILE.")
         run(args, bench)
     if args.numbers == NUMBERS:
-        write_page(read_numbers(NUMBERS))
+        write_page(read_numbers(NUMBERS), PAGE, results)
+        write_page(read_numbers(NUMBERS), README, short)
 
 
 if __name__ == "__main__":

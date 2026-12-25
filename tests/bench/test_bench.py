@@ -1026,5 +1026,45 @@ class TextScore(unittest.TestCase):
         self.assertEqual((s["heads_ok"], s["heads_false"], s["cells_ok"]), (0, 0, 0))
 
 
+class ToolsPage(unittest.TestCase):
+    """The tables that compare_tools.py writes, from numbers that are easy to check by eye."""
+    def numbers(self):
+        def tool(**kw):
+            return {"version": "1", "failed": 0, "words": 100, "words_ok": 90, "paras": 10, "paras_ok": 8, "paras_alone": 0,
+                    "heads": 10, "heads_ok": 0, "heads_false": 0, "out_heads": 0, "cells": 10, "cells_ok": 0, "tables": 1,
+                    "tables_ok": 0, "signs": 0, "signs_ok": 0, "out_words": 100, "noise": 1, "numbered_pages": 0,
+                    "page_breaks": 0, "tokens": 800, **kw}
+        tools = {"pdftotext": tool(), "Docling": tool(words_ok=95, paras_alone=8, heads_ok=9, out_heads=12, heads_false=3, tokens=900),
+                 "HTPD": tool(words_ok=99, paras_alone=7, heads_ok=8, out_heads=8, tokens=900)}
+        return {"articles-test": dict(date="2026-12-25", machine="one", articles=2, pages=1, not_installed=[], tools=tools)}
+
+    def test_the_best_number_is_bold_and_what_a_tool_does_not_write_is_no_number(self):
+        lines = ct.table(self.numbers()["articles-test"])
+        self.assertEqual(lines[0], "| | HTPD | pdftotext | Docling |")
+        self.assertIn("| Words of the article found, in the right order | **99.0 %** | 90.0 % | 95.0 % |", lines)
+        self.assertIn("| Headings found | 80.0 % | - | **90.0 %** |", lines)
+        self.assertIn("| Headings written that are no title of the article | **0.0 %** | - | 25.0 % |", lines)
+        self.assertIn("| Tokens per page | 900 | **800** | 900 |", lines)
+        self.assertFalse(any("Special signs" in line for line in lines))      # the articles have none
+
+    def test_the_page_says_where_another_tool_is_better(self):
+        text = ct.results(self.numbers())
+        better, worse = text.split("Another tool is better in:")
+        self.assertIn("* Words of the article found, in the right order: 99.0 %; next is Docling with 95.0 %", better)
+        self.assertIn("* Headings found: Docling 90.0 %; HTPD 80.0 %", worse)
+        self.assertIn("* Tokens per page: pdftotext 800; HTPD 900", worse)
+
+    def test_both_pages_get_their_part_between_the_marks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            page = Path(folder) / "README.md"
+            for part in (ct.results, ct.short):
+                page.write_text(f"before\n{ct.BEGIN}old\n{ct.END}after\n", encoding="utf-8")
+                ct.write_page(self.numbers(), page, part)
+                self.assertEqual(page.read_text(encoding="utf-8"), f"before\n{ct.BEGIN}\n{part(self.numbers())}\n{ct.END}after\n")
+        self.assertIn("2 scientific articles, 1 pages", ct.short(self.numbers()))
+        self.assertIn("| Headings found | 80.0 % | - | **90.0 %** |", ct.short(self.numbers()))
+        self.assertNotIn("Paragraphs set apart", ct.short(self.numbers()))
+
+
 if __name__ == "__main__":
     unittest.main()
