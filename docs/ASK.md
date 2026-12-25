@@ -40,8 +40,9 @@ Then the passages, the best one first:
 | `Question: ...` | Only when there are several questions. |
 | `The document may not answer this. The closest passages:` | The best passage does not fit the question well. The passages are given all the same: `ask` never says that something is not in the document. |
 
-A piece of a table has the row that names the columns above it. Passages that
-stand one after the other are one passage. A paragraph starts on a new line.
+Every paragraph, list item and row of a table is one line. A piece of a table has
+the row that names the columns above it. Passages that follow each other in one
+section come as one, and a paragraph that was cut between them is whole again.
 
 **Exit code.** 0: there is an answer. 1: the file cannot be read. 2: the command
 is wrong, for example an empty question or one with more than 2000 characters.
@@ -106,26 +107,32 @@ else in `~/.cache/htpd`:
 | 2. Cut the text into passages | `src/passages.cpp` |
 | 3. Find candidates by their words | `src/word_search.cpp` |
 | 4. Find candidates by their meaning | `src/search_network.cpp` (the finder) |
-| 5. Read the candidates and give each a score | `src/search_network.cpp` (the judges), `src/net_kernels.inc` |
+| 5. Read the best candidates and give each a score | `src/search_network.cpp` (the judge), `src/net_kernels.inc` |
 | 6. Choose what is given | `src/ask.cpp` |
 
 1. **Open.** The figures keep their places, but their pictures are not drawn. The
    text is the same as in the file that `htpd convert --single` writes.
-2. **Passages.** A passage has about 70 words and signs. A paragraph is cut
-   between sentences, a table and a listing between lines, and nothing else is
-   cut: one long sentence stays in one piece. The network was trained on
-   passages cut in this way, so this step changes only together with it.
+2. **Passages.** A passage holds up to 70 words and signs of one section. Short
+   paragraphs and the items of a list stand together, one per line, until the passage
+   is full; a line that ends with ":" keeps what follows it. A long paragraph is cut
+   between sentences, a table and a listing between lines, and nothing else is cut: one
+   long sentence stays in one piece. The network was trained on passages cut in this
+   way, so this step changes only together with it.
 3. **Words.** BM25 over the stems of the words, in the text, in the first row of
    the table and in the title of the section. "started" finds "start", and
    "I2C" finds "I²C". The best 100 passages are candidates.
 4. **Meaning.** The finder is a table: some numbers for each of 30,000 word pieces.
    The sum over a text says what it is about. Two texts about one thing are
    close to each other, also when they have no word in common ("hot" and
-   "temperature"). The best 100 passages are candidates, too.
-5. **Judges.** Small neural networks (BERT) that read the question *together with*
-   a passage and give a score. The first one is tiny and reads all
-   candidates. It hands on the best ones, and the next one, which is larger, reads
-   only those. The score of the last judge decides.
+   "temperature"). The best 100 passages are candidates, too. Then the two lists
+   become one: a passage gets 1 / (30 + its place) from each list, counted from
+   0, and the largest sum goes first. So a passage that stands high in both lists is
+   before one that only one of them has. With equal sums the word search goes first.
+5. **Judge.** One neural network (BERT, six layers) that reads the question *together
+   with* a passage and gives a score. It reads only the first passages of the list of
+   step 4, as many as its file says (`read`), and its score decides. The others are not
+   given. The file may hold up to four judges: then the first one hands on its best
+   passages to the next, which is larger, and the score of the last one decides.
 6. **Choice.** From the best score down, until the text is as long as `--tokens`
    says or the score lies too far below the best one. The best passage is
    always given.
@@ -142,6 +149,7 @@ file is taken with:
 ```sh
 make MODEL=/path/to/network.bin                          # into the program (CMake: -DHTPD_MODEL=...)
 htpd ask manual.pdf "..." --model /path/to/network.bin   # only this time
+htpd ask manual.pdf "..." --model none                   # no network: only the words are compared
 export HTPD_MODEL=/path/to/network.bin                   # for every command
 ```
 
@@ -160,6 +168,7 @@ head is the place of a table, counted from there.
 | `places`, `q_max`, `n_max` | Places that a judge knows; most pieces of the question; most pieces of `[CLS]` question `[SEP]` passage `[SEP]` together. |
 | `finder` | `width`: numbers for one word piece. |
 | `unsure_below` | May be missing. A best score of the last judge below it gives the line "The document may not answer this." |
+| `read` | May be missing. How many candidates, the best ones of step 4, the first judge reads; missing or 0: all of them. |
 | `gap` | May be missing (then 8). A passage is not given when its score is this much below the best one. |
 | `tensors` | For each table `name`, `type` (`i8`, `f32`, `u8`), `shape`, `at`. |
 
@@ -188,6 +197,7 @@ row that holds the answer is computed.
 |---|---|
 | `--words 100` | Candidates from the word search. |
 | `--meaning 100` | Candidates from the finder. |
+| `--read 80` | How many of these candidates the judge reads, from the best one down (`read` above; without the option, what the file says). The time grows with it. `--read 0`: all. |
 | `--gap 8` | See `gap` above. `--gap 1000000` gives everything up to `--tokens`. |
 | `--threads 4` | Processors. |
 | `--times` | Says on the error output where the time went. |

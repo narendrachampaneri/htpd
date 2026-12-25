@@ -4,7 +4,7 @@
 //                texts about one thing are close to each other also when they share no word. It is fast: every passage of
 //                the document is compared with the question.
 //   the judges   one to four small BERT networks. Each reads the question together with a passage and gives a score.
-//                The first one reads all candidates and hands the best ones on to the next, which is larger.
+//                The first one reads the best candidates. When there is a next one, which is larger, it reads the best of those.
 //
 // The file (docs/ASK.md, "The file of the network"): "HTPDNN1\n", four bytes with the length of the head, the head
 // (JSON), zeros up to a multiple of 64, then the tables, at the places that the head names. All sizes come from there.
@@ -45,6 +45,7 @@ public:
     const std::string& info() const { return info_; }                      // what the file says about itself
     std::optional<float> unsure_below() const { return unsure_below_; }    // a best score below it: the answer may not be there
     std::optional<float> gap() const { return gap_; }                      // AskSettings::gap, when the file sets it
+    std::size_t candidates() const { return candidates_; }                 // how many the first judge reads at most (0: all of them)
 
     std::vector<int> pieces(std::string_view text) const { return pieces_.cut(text); }
 
@@ -69,6 +70,7 @@ private:
     std::vector<char> owned_;   // the bytes of a file opened with open()
     std::string info_;
     std::optional<float> unsure_below_, gap_;
+    std::size_t candidates_ = 0;
     WordPieces pieces_;
     std::size_t question_most_ = 0, all_most_ = 0;   // pieces: of the question, and of question and passage together
     std::size_t finder_width_ = 0;

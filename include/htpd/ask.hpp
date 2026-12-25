@@ -40,14 +40,18 @@ struct OpenOptions {
 // The text of a PDF that was opened with a password is never kept.
 Result<Bundle> open_document(const std::filesystem::path& file, const OpenOptions& options);
 
-// The search network: the file `file` when it is given, else the one the environment variable HTPD_MODEL names, else the
-// one that is part of the program. An empty pointer when there is none: then only the word search is used.
+// The file of the search network that is asked for: `file`, else what the environment variable HTPD_MODEL names, else "".
+std::filesystem::path network_named(const std::filesystem::path& file);
+// That network, or the one that is part of the program when none is named. An empty pointer when the program has none, or
+// when "none" is named: then only the word search is used.
 Result<std::unique_ptr<SearchNetwork>> find_network(const std::filesystem::path& file);
 
 struct AskSettings {
     std::size_t tokens = 700;        // at most this much for one question, measured with count_tokens
     std::size_t by_words = 100;      // candidates from the word search ...
     std::size_t by_meaning = 100;    // ... and from the finder of the search network
+    std::optional<std::size_t> read; // so many of them, the best ones, are read by the first judge (0: all). Unset: as the
+                                     // file of the network says
     std::optional<float> gap;        // a passage whose score is this far below the best one is not given. Unset: as the
                                      // file of the network says, else kGap
 };
@@ -75,6 +79,10 @@ struct Ranked {
     float score = 0;
     bool judged = true;   // false: the last judge did not read it, so its score is of another kind
 };
+
+// The two lists of candidates as one. A passage gets 1 / (30 + place) for its place in each list, counted from 0: one that
+// stands high in both comes first. The sum is its score. With equal sums the first list goes first.
+std::vector<Ranked> fused(std::span<const std::size_t> by_words, std::span<const std::size_t> by_meaning);
 
 // The candidates that go into an answer: from the best one down, until the text is long enough or the score lies too far
 // below the best one. The best passage is always there. Neighbours in one section become one part.
@@ -109,8 +117,8 @@ std::string wrong_question(std::string_view question);
 std::string answers_as_text(const Bundle& bundle, std::span<const Answer> answers);
 std::string answers_as_json(const Bundle& bundle, std::span<const Answer> answers);
 
-// For reading on: these passages (their numbers, in the order of the document), one part for each page of each section.
-std::vector<AnswerPart> parts_by_page(const Bundle& bundle, const std::vector<Passage>& passages, std::span<const std::size_t> which);
+// For reading on: the whole text of the wanted pages of the wanted sections, one part for each page of each section.
+std::vector<AnswerPart> parts_by_page(const Bundle& bundle, const std::function<bool(std::size_t section, int page)>& wanted);
 std::string part_as_text(const AnswerPart& part);    // "[p 18 | 3.2. Reset Control]" and the text
 std::string first_line(const Bundle& bundle);        // "manual.pdf, 119 pages"
 

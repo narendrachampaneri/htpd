@@ -3,6 +3,7 @@
 #include <array>
 
 #if defined(__x86_64__)
+#include <cpuid.h>
 #include <immintrin.h>
 #endif
 
@@ -77,6 +78,14 @@ namespace {
 #include "net_kernels.inc"
 #endif
 
+#if defined(__x86_64__)
+// __builtin_cpu_supports("avxvnni"), which Clang 18 does not know: the processor says it itself.
+bool has_avx_vnni() {
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    return __get_cpuid_count(7, 1, &a, &b, &c, &d) != 0 && (a >> 4 & 1u) != 0;
+}
+#endif
+
 struct Found {
     std::array<const Kernels*, 5> list{};
     std::size_t count = 0;
@@ -89,7 +98,7 @@ struct Found {
             list[count++] = &avx512::kKernels;
         }
         if (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma")) {
-            if (__builtin_cpu_supports("avxvnni")) list[count++] = &avx2_vnni::kKernels;
+            if (has_avx_vnni()) list[count++] = &avx2_vnni::kKernels;
             list[count++] = &avx2::kKernels;
         }
 #endif

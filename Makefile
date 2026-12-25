@@ -59,7 +59,7 @@ $(BUILD)/obj/network_data.o: src/network_data.cpp $(MODEL_BIN) $(BUILD)/obj/mode
 
 $(BUILD)/obj/model.name: FORCE
 	@mkdir -p $(@D)
-	@echo '$(MODEL_BIN)' | cmp -s - $@ || echo '$(MODEL_BIN)' > $@
+	@test -f $@ && test "$$(cat $@)" = '$(MODEL_BIN)' || echo '$(MODEL_BIN)' > $@
 
 $(BUILD)/obj/cli_main.o: cli/main.cpp | check
 	@mkdir -p $(@D)

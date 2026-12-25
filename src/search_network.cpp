@@ -55,7 +55,7 @@ struct Table {
 
     std::vector<float> floats() const {
         std::vector<float> out(bytes.size() / sizeof(float));
-        std::memcpy(out.data(), bytes.data(), out.size() * sizeof(float));
+        if (!out.empty()) std::memcpy(out.data(), bytes.data(), out.size() * sizeof(float));   // a table that is missing has no bytes at all
         return out;
     }
     const std::int8_t* small() const { return reinterpret_cast<const std::int8_t*>(bytes.data()); }
@@ -394,6 +394,7 @@ Result<SearchNetwork> SearchNetwork::read(std::string_view file) {
     if (const json::Value* info = head->find("info")) n.info_ = info->text;
     n.unsure_below_ = number_in(*head, "unsure_below");
     n.gap_ = number_in(*head, "gap");
+    n.candidates_ = size_in(*head, "read", 0, 1'000'000).value_or(0);
 
     const auto list = list_in(*tables, "judge.vocab");
     if (!list) return fail("the search network is damaged: " + list.error().message);

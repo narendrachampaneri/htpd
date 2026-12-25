@@ -1,16 +1,19 @@
 // The tests of `htpd ask` and of what it is built from. The harness is in harness.hpp, main() in test_main.cpp.
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <cstdio>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <random>
+#include <set>
 #include <span>
 #include <sstream>
 #include <string>
@@ -210,7 +213,10 @@ std::string pieces(std::vector<BundleBlock> blocks, std::size_t most = kPassageT
     Bundle b;
     b.sections.push_back({.id = "s1", .title = "1 One", .number = "1", .ocr_pages = {}, .blocks = std::move(blocks)});
     std::string out;
-    for (const Passage& p : cut_passages(b, most)) out += std::format("{}{}:{}{}{}", out.empty() ? "" : " / ", p.page, p.head, p.head.empty() ? "" : ">", p.text);
+    for (const Passage& p : cut_passages(b, most)) {
+        out += std::format("{}{}{}:{}{}{}", out.empty() ? "" : " / ", p.page, p.last_page != p.page ? std::format("-{}", p.last_page) : "", p.head,
+                           p.head.empty() ? "" : ">", p.text);
+    }
     return out;
 }
 
@@ -227,7 +233,24 @@ TEST(passages_a_paragraph_is_cut_between_sentences) {
              "4:One two. / 4:Three four! e.g. five? / 4:\u201CSix\u201D: / 4:(seven) 3.3 V. / 4:- eight");   // no cut before a small letter
     CHECK_EQ(pieces({{Paragraph, "One two. Three four! e.g. five?", 4}}, 7), "4:One two. / 4:Three four! e.g. five?");
     CHECK_EQ(pieces({{Paragraph, "One two. Three four!", 4}}, 6), "4:One two. Three four!");
-    CHECK_EQ(pieces({{Paragraph, "A.  B", 1}, {Paragraph, "C", 2}}), "1:A. B / 2:C");   // every block for itself
+    CHECK_EQ(pieces({{Paragraph, "One two three. Four five six. Seven.", 1}, {Paragraph, "Eight.", 2}, {Paragraph, "Nine.", 2}}, 6),
+             "1:One two three. / 1:Four five six. Seven. / 2:Eight.\nNine.");
+}
+
+TEST(passages_short_paragraphs_stand_together_until_the_passage_is_full) {
+    using enum BundleBlock::Kind;
+    CHECK_EQ(pieces({{Paragraph, "A.  B", 1}, {Paragraph, "\u2022 C", 1}, {Paragraph, "D", 2}}), "1-2:A.  B\n\u2022 C\nD");   // the pages of its first and last line
+    CHECK_EQ(pieces({{Paragraph, "One two.", 1}, {Paragraph, "Three four.", 1}, {Paragraph, "Five.", 1}}, 6), "1:One two.\nThree four. / 1:Five.");
+    // What ends with ":" keeps what follows it, as long as it is short itself.
+    CHECK_EQ(pieces({{Paragraph, "The steps are: ", 1}, {Paragraph, "one two three four five six seven", 1}}, 10), "1:The steps are: \none two three four five six seven");
+    CHECK_EQ(pieces({{Paragraph, "The steps are;", 1}, {Paragraph, "one two three four five six seven", 1}}, 10), "1:The steps are; / 1:one two three four five six seven");
+    CHECK_EQ(pieces({{Paragraph, "And the next steps are:", 1}, {Paragraph, "one two three four five", 1}}, 10), "1:And the next steps are: / 1:one two three four five");
+    // A table and a listing stand alone.
+    CHECK_EQ(pieces({{Paragraph, "One:", 1}, {Table, "N | V\na | 1", 1}, {Paragraph, "Two.", 1}, {Code, "int a;", 1}, {Paragraph, "Three.", 1}}),
+             "1:One: / 1:N | V>a | 1 / 1:Two. / 1:int a; / 1:Three.");
+    Bundle b = {};
+    for (const char* title : {"A", "B"}) b.sections.push_back({.id = title, .title = title, .number = "", .ocr_pages = {}, .blocks = {{Paragraph, "x", 1}}});
+    CHECK_EQ(cut_passages(b).size(), std::size_t{2});   // never two sections in one passage
 }
 
 TEST(passages_rows_have_the_first_row_as_their_head) {
@@ -235,7 +258,7 @@ TEST(passages_rows_have_the_first_row_as_their_head) {
     CHECK_EQ(pieces({{Table, "N | V\na | 1\nb | 2\nc | 3", 5}}, 6), "5:N | V>a | 1\nb | 2 / 5:N | V>c | 3");
     CHECK_EQ(pieces({{Table, "N | V", 5}}), "5:N | V>N | V");                       // one row is head and text
     CHECK_EQ(pieces({{Code, "int a;\nint b;", 5}}, 3), "5:int a; / 5:int b;");
-    CHECK_EQ(pieces({{Table, "N | V\na | 1\n<!-- page 6 -->\nb | 2\nc | 3", 5}}, 12), "5:N | V>a | 1\n<!-- page 6 --> / 6:N | V>b | 2\nc | 3");
+    CHECK_EQ(pieces({{Table, "N | V\na | 1\n<!-- page 6 -->\nb | 2\nc | 3", 5}}, 12), "5-6:N | V>a | 1\n<!-- page 6 --> / 6:N | V>b | 2\nc | 3");
 }
 
 TEST(passages_of_a_pdf_are_those_of_the_converted_file) {
@@ -468,6 +491,21 @@ TEST(answer_neighbours_are_one_part_and_the_best_part_comes_first) {
     CHECK_EQ(chosen(b, {{4, 5}, {2, 4}, {3, 3}}, 700, 9), "[p 2 | 2 B]\nEight.\n\n[p 1-2 | 1 A]\nFive six.\nSeven.\n");   // another section is another part
 }
 
+TEST(answer_a_cut_paragraph_is_whole_again_and_nothing_stands_there_twice) {
+    using enum BundleBlock::Kind;
+    const Bundle b = bundle_of({{"A", {{Paragraph, "One two. Three four. Five six.", 1}, {Paragraph, "- Seven.", 2}, {Table, "N | V\na | 1", 2}, {Paragraph, "Eight.", 2}}}});
+    const std::vector<Passage> passages = cut_passages(b, 7);
+    REQUIRE(passages.size() == 4);   // "One two. Three four." and "Five six.\n- Seven.", the table, "Eight."
+    const auto text = [&](std::vector<Ranked> ranked) {
+        std::string out;
+        for (const AnswerPart& p : choose(b, passages, ranked, 700, 9)) out += part_as_text(p);
+        return out;
+    };
+    CHECK_EQ(text({{1, 5}, {0, 4}}), "[p 1-2 | A]\nOne two. Three four. Five six.\n- Seven.\n");
+    CHECK_EQ(text({{1, 5}, {3, 4}, {2, 3}, {0, 2}}), "[p 1-2 | A]\nOne two. Three four. Five six.\n- Seven.\nN | V\na | 1\nEight.\n");
+    CHECK_EQ(text({{1, 5}, {3, 4}}), "[p 1-2 | A]\nFive six.\n- Seven.\n[p 2 | A]\nEight.\n");
+}
+
 TEST(answer_ends_at_the_budget_and_far_below_the_best_score) {
     using enum BundleBlock::Kind;
     const Bundle b = bundle_of({{"A", {{Paragraph, "One two three four five. Six. Seven eight nine ten eleven. Twelve.", 1}}}});
@@ -500,9 +538,8 @@ TEST(search_the_judges_work_one_after_the_other) {
     using enum BundleBlock::Kind;
     const auto n = SearchNetwork::read(network_bytes());
     REQUIRE(n.has_value());
-    std::vector<BundleBlock> blocks;
-    for (const char* t : {"power is it", "the board is hot", "temperature 85", "get the volt", "may the board work"}) blocks.push_back({Paragraph, t, 1});
-    const Bundle b = bundle_of({{"a", blocks}});
+    const Bundle b = bundle_of({{"a", {{Paragraph, "power is it", 1}}}, {"b", {{Paragraph, "the board is hot", 1}}}, {"c", {{Paragraph, "temperature 85", 1}}},
+                                {"d", {{Paragraph, "get the volt", 1}}}, {"e", {{Paragraph, "may the board work", 1}}}});
     const Search search(b, &*n, 2);
     AskSettings settings;
     const std::vector<Ranked> ranked = search.rank("how hot is the board?", settings);
@@ -529,6 +566,60 @@ TEST(search_the_judges_work_one_after_the_other) {
     settings.by_meaning = 3;
     CHECK_EQ(search.rank("how hot is the board?", settings).size(), std::size_t{3});
     CHECK_EQ(Search(b).rank("how hot is the board?", AskSettings{}).size(), std::size_t{2});   // no network: the word search alone
+}
+
+TEST(search_makes_one_list_of_the_words_and_the_meaning) {
+    const auto order = [](std::vector<std::size_t> words, std::vector<std::size_t> meaning) {
+        std::string out;
+        for (const Ranked& r : fused(words, meaning)) out += std::format("{}{} ", r.passage, r.judged ? "!" : "");
+        return out;
+    };
+    CHECK_EQ(order({5, 3, 9}, {9, 7, 5}), "5 9 3 7 ");   // 5 and 9 stand in both lists; with equal sums the words go first
+    CHECK_EQ(order({1, 2, 3, 4}, {4, 6}), "4 1 2 6 3 ");
+    CHECK_EQ(order({}, {4, 6}), "4 6 ");
+    CHECK_EQ(order({8, 2}, {}), "8 2 ");
+    CHECK_EQ(order({}, {}), "");
+    const std::vector<std::size_t> a = {5, 3}, b = {7, 5};
+    CHECK_EQ(fused(a, b)[0].score, static_cast<float>(1.0 / 30 + 1.0 / 31));
+}
+
+TEST(search_the_first_judge_reads_only_the_best_candidates) {
+    using enum BundleBlock::Kind;
+    const std::string bytes = changed_network("\"gap\":2.5", "\"gap\":2.5,\"read\":3");
+    const auto n = SearchNetwork::read(bytes);
+    REQUIRE(n.has_value());
+    CHECK_EQ(n->candidates(), std::size_t{3});
+    CHECK_EQ(SearchNetwork::read(network_bytes())->candidates(), std::size_t{0});
+    const Bundle b = bundle_of({{"a", {{Paragraph, "power is it", 1}}}, {"b", {{Paragraph, "the board is hot", 1}}}, {"c", {{Paragraph, "temperature 85", 1}}},
+                                {"d", {{Paragraph, "get the volt", 1}}}, {"e", {{Paragraph, "may the board work", 1}}}});
+    const Search search(b, &*n, 2);
+    const std::string question = "how hot is the board?";
+    // The two lists, made here from their parts.
+    std::vector<std::size_t> words, meaning = {0, 1, 2, 3, 4};
+    for (const Ranked& r : Search(b).rank(question, {})) words.push_back(r.passage);
+    const auto close = [&](std::size_t i) { return n->likeness(n->meaning(n->pieces(question)), n->meaning(n->pieces(passage_for_network(b, search.passages()[i])))); };
+    std::ranges::stable_sort(meaning, std::greater{}, close);
+    const std::vector<Ranked> before = fused(words, meaning);
+    const auto passages = [](std::span<const Ranked> ranked) {
+        std::set<std::size_t> out;
+        for (const Ranked& r : ranked) out.insert(r.passage);
+        return out;
+    };
+    const std::vector<Ranked> ranked = search.rank(question, {});
+    REQUIRE(ranked.size() == 5 && before.size() == 5);
+    CHECK(passages(std::span(ranked).first(3)) == passages(std::span(before).first(3)));
+    CHECK(ranked[0].judged && ranked[1].judged && !ranked[2].judged);   // judge1 read three and handed on two
+    for (const std::size_t i : {3u, 4u}) {                              // no judge read these
+        CHECK_EQ(ranked[i].passage, before[i].passage);
+        CHECK_EQ(ranked[i].score, before[i].score);
+        CHECK(!ranked[i].judged);
+    }
+    AskSettings settings;
+    settings.read = 1;   // the setting goes before the file
+    const std::vector<Ranked> one = search.rank(question, settings);
+    CHECK(one[0].passage == before[0].passage && one[0].judged && !one[1].judged && one[1].score == before[1].score);
+    settings.read = 0;   // all
+    CHECK(std::ranges::none_of(search.rank(question, settings), [&](const Ranked& r) { return r.score == before[4].score; }));
 }
 
 TEST(search_the_file_of_the_network_says_what_is_unsure_and_far_below) {
@@ -575,7 +666,7 @@ TEST(cache_gives_back_what_was_kept_and_nothing_damaged) {
     CHECK_EQ(kept->text, "the text\nof a file");
     CHECK(kept->pictures_unread);
     CHECK(!cache.find(std::string(64, 'a')));   // another language, another text
-    CHECK_EQ(cache.file(key).filename().string(), std::string(64, 'a') + "-" + kVersion + ".1-deu.text");
+    CHECK_EQ(cache.file(key).filename().string(), std::string(64, 'a') + "-" + kVersion + ".2-deu.text");
     CHECK(fs::status(folder).permissions() == fs::perms::owner_all);
     CHECK(fs::status(cache.file(key)).permissions() == (fs::perms::owner_read | fs::perms::owner_write));
     CHECK_EQ(std::distance(fs::directory_iterator(folder), fs::directory_iterator()), 1);   // no unfinished file stays
@@ -695,16 +786,17 @@ Ran ask(std::initializer_list<std::string_view> arguments, std::string input = "
 
 TEST(ask_command_answers_with_the_page) {
     const std::string pdf = data_file("sample.pdf").string();
-    const Ran one = ask({pdf, "What is the output current?", "--ocr", "off", "--tokens", "60"});
+    const Ran one = ask({pdf, "What is the output current?", "--ocr", "off", "--model", "none", "--tokens", "60"});
     CHECK_EQ(one.code, 0);
-    CHECK_EQ(one.out, "sample.pdf, 5 pages\n\n[p 3 | 3.1 Thermal derating]\nIf the output current exceeds 180 A for more than 2 s, "
+    CHECK_EQ(one.out, "sample.pdf, 5 pages\n\n[p 3 | 3.1 Thermal derating]\nIf the temperature exceeds 85 \u00B0C, the controller shall reduce the "
+                      "charging current unless emergency mode is enabled.\nIf the output current exceeds 180 A for more than 2 s, "
                       "the controller shall open the contactor.\n");
-    const Ran two = ask({pdf, "--ocr", "off"}, "output current\r\n\n  \nWhen does it reduce the current?\n");
+    const Ran two = ask({pdf, "--ocr", "off", "--model", "none"}, "output current\r\n\n  \nWhen does it reduce the current?\n");
     CHECK_EQ(two.code, 0);
     CHECK(two.out.starts_with("sample.pdf, 5 pages\n\nQuestion: output current\n[p 3 | "));
     CHECK(two.out.contains("\n\nQuestion: When does it reduce the current?\n[p "));
-    CHECK(ask({pdf, "output current", "--ocr", "off", "--times", "--no-cache"}).err.contains("passages "));
-    const Ran data = ask({pdf, "output current", "--json", "--ocr", "off"});
+    CHECK(ask({pdf, "output current", "--ocr", "off", "--model", "none", "--times", "--no-cache"}).err.contains("passages "));
+    const Ran data = ask({pdf, "output current", "--json", "--ocr", "off", "--model", "none"});
     CHECK(json::parse(data.out).has_value());
 }
 
@@ -713,8 +805,17 @@ TEST(ask_command_takes_the_network_that_is_asked_for) {
     const Ran one = ask({pdf, "output current", "--ocr", "off", "--model", small, "--json"});
     CHECK_EQ(one.code, 0);
     CHECK_EQ(one.err, "");
+    const auto parts = [&](std::string_view read) {
+        return std::ranges::count(ask({pdf, "output current", "--ocr", "off", "--model", small, "--gap", "1000000", "--read", read}).out, '[');
+    };
+    CHECK_EQ(parts("1"), 1);
+    CHECK_EQ(parts("2"), 2);
     setenv("HTPD_MODEL", small.c_str(), 1);
     CHECK_EQ(ask({pdf, "output current", "--ocr", "off", "--json"}).out, one.out);
+    const Ran none = ask({pdf, "output current", "--ocr", "off", "--model", "none", "--json"});   // only the words
+    CHECK(none.code == 0 && none.err.empty() && none.out != one.out);
+    setenv("HTPD_MODEL", "none", 1);
+    CHECK_EQ(ask({pdf, "output current", "--ocr", "off", "--json"}).out, none.out);
     setenv("HTPD_MODEL", "/does/not/exist", 1);
     CHECK_EQ(ask({pdf, "output current", "--ocr", "off"}).code, 1);                     // never another one in silence
     CHECK_EQ(ask({pdf, "output current", "--ocr", "off", "--model", small}).code, 0);   // the option goes first
@@ -744,6 +845,7 @@ TEST(ask_command_says_what_is_wrong) {
     fails({pdf, std::string(10'000, 'a')}, 2, "the question has 10000 characters; at most 2000");
     fails({pdf, "a", "--tokens", "0"}, 2, "--tokens must be");
     fails({pdf, "a", "--gap", "nan"}, 2, "--gap must be");
+    fails({pdf, "a", "--read", "-1"}, 2, "--read must be");
     fails({pdf, "a", "--json", "--tokens"}, 2, "its value is missing");
     fails({pdf, "a", "--model", "/does/not/exist"}, 1, "cannot read '/does/not/exist'");
     fails({pdf, "a", "--model", pdf}, 1, "this is no search network of htpd");
@@ -849,7 +951,7 @@ TEST(mcp_tools_give_the_text_with_its_pages) {
     const std::string two = tool(server, "ask", R"({"file":"sample.pdf","questions":["output current","contactor coil"],"tokens":60})");
     CHECK(two.contains("\n\nQuestion: output current\n[p 3 | ") && two.contains("\n\nQuestion: contactor coil\n[p "));
     CHECK_EQ(tool(server, "ask", R"({"file":"sample.pdf","questions":"output current","tokens":60})"),
-             ask({data_file("sample.pdf").string(), "output current", "--tokens", "60", "--ocr", "off"}).out);   // the same as the command
+             ask({data_file("sample.pdf").string(), "output current", "--tokens", "60", "--ocr", "off", "--model", "none"}).out);   // the same as the command
 }
 
 TEST(mcp_a_long_text_comes_in_parts_and_a_changed_file_is_read_again) {

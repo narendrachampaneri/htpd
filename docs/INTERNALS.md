@@ -474,7 +474,7 @@ reader of GitHub Markdown (`marked`) read all 1,755 tables of the 181 manuals an
 
 ## What was tested
 
-* **267 automatic tests** (`make test`). Most build their input in memory.
+* **311 automatic tests** (`make test`). Most build their input in memory.
   The others convert small PDFs in `tests/data` through the real PDF
   library: rotated pages, scaled fonts, text spaced only by kerning,
   two columns, code listings, fonts whose names lie about their widths,

@@ -27,7 +27,7 @@ namespace fs = std::filesystem;
 namespace {
 
 // Raise it when the same version of the program converts a PDF in another way than before.
-constexpr int kCacheVersion = 1;
+constexpr int kCacheVersion = 2;
 constexpr std::string_view kEnd = ".text", kUnfinished = ".part";
 
 std::string first_line(const TextCache::Entry& e) {

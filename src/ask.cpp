@@ -6,6 +6,7 @@
 #include <fstream>
 #include <functional>
 #include <system_error>
+#include <unordered_map>
 
 #include "htpd/cache.hpp"
 #include "htpd/converter.hpp"
@@ -33,13 +34,13 @@ std::string shown(std::string_view s, bool one_line) {
     return out;
 }
 
-// Neighbours as one text. The pieces of one block are put together again; a piece of a table has the row that names the
-// columns above it.
+// Neighbours as one text. The pieces of one block are put together again: a long paragraph is one line. A piece of a table
+// has the row that names the columns above it.
 std::string joined_text(std::span<const Passage> run) {
     std::string out;
     for (std::size_t i = 0; i < run.size(); ++i) {
         const Passage& p = run[i];
-        const bool goes_on = i > 0 && run[i - 1].block == p.block;
+        const bool goes_on = i > 0 && run[i - 1].last_block == p.block;
         if (i > 0) out += goes_on && p.kind == BundleBlock::Kind::Paragraph ? ' ' : '\n';
         if (!goes_on && !p.head.empty() && p.head != p.text && (p.first || p.kind == BundleBlock::Kind::Table)) {
             out += p.head;
@@ -163,6 +164,23 @@ Result<Bundle> open_document(const fs::path& file, const OpenOptions& options) {
     return bundle;
 }
 
+std::vector<Ranked> fused(std::span<const std::size_t> by_words, std::span<const std::size_t> by_meaning) {
+    struct Sum { std::size_t passage; double sum; };
+    std::vector<Sum> sums;                              // in the order in which the lists name the passages
+    std::unordered_map<std::size_t, std::size_t> at;    // where a passage stands in `sums`
+    for (const auto list : {by_words, by_meaning}) {
+        for (std::size_t place = 0; place < list.size(); ++place) {
+            const auto [it, is_new] = at.try_emplace(list[place], sums.size());
+            if (is_new) sums.push_back({list[place], 0});
+            sums[it->second].sum += 1.0 / static_cast<double>(30 + place);
+        }
+    }
+    std::ranges::stable_sort(sums, std::greater{}, &Sum::sum);
+    std::vector<Ranked> out;
+    for (const Sum& s : sums) out.push_back({s.passage, static_cast<float>(s.sum), false});
+    return out;
+}
+
 std::vector<AnswerPart> choose(const Bundle& bundle, const std::vector<Passage>& passages, std::span<const Ranked> ranked, std::size_t tokens,
                                float gap) {
     std::vector<Ranked> picked;   // in the order of the document
@@ -180,10 +198,14 @@ std::vector<AnswerPart> choose(const Bundle& bundle, const std::vector<Passage>&
     return parts;
 }
 
-Result<std::unique_ptr<SearchNetwork>> find_network(const fs::path& file) {
+fs::path network_named(const fs::path& file) {
     const char* const named = std::getenv("HTPD_MODEL");
-    const fs::path path = !file.empty() ? file : named != nullptr ? fs::path(named) : fs::path();
-    if (path.empty() && SearchNetwork::built_in().empty()) return std::unique_ptr<SearchNetwork>();
+    return !file.empty() || named == nullptr ? file : fs::path(named);
+}
+
+Result<std::unique_ptr<SearchNetwork>> find_network(const fs::path& file) {
+    const fs::path path = network_named(file);
+    if (path == "none" || (path.empty() && SearchNetwork::built_in().empty())) return std::unique_ptr<SearchNetwork>();
     auto network = path.empty() ? SearchNetwork::read(SearchNetwork::built_in()) : SearchNetwork::open(path);
     if (!network) return std::unexpected(network.error());
     return std::make_unique<SearchNetwork>(std::move(*network));
@@ -205,37 +227,42 @@ Search::Search(Bundle bundle, const SearchNetwork* network, unsigned threads)
 }
 
 std::vector<Ranked> Search::rank(std::string_view question, const AskSettings& settings) const {
+    const std::vector<Hit> hits = words_.best(question, settings.by_words);
     std::vector<Ranked> ranked;
-    for (const Hit& hit : words_.best(question, settings.by_words)) ranked.push_back({hit.passage, hit.score, true});
-    if (network_ == nullptr) return ranked;
-
-    // The candidates: the best of the word search and the best of the finder.
-    const std::vector<int> pieces = network_->pieces(question);
-    const std::vector<float> asked = network_->meaning(pieces);
-    const auto close = [&](std::size_t i) { return network_->likeness(asked, std::span(meanings_).subspan(i * asked.size(), asked.size())); };
-    if (std::ranges::any_of(asked, [](float x) { return x != 0; })) {
-        std::vector<Ranked> by_meaning(passages_.size());
-        for (std::size_t i = 0; i < by_meaning.size(); ++i) by_meaning[i] = {i, close(i), true};
-        const std::size_t most = std::min(settings.by_meaning, by_meaning.size());
-        std::ranges::partial_sort(by_meaning, by_meaning.begin() + static_cast<std::ptrdiff_t>(most), better);
-        std::vector<bool> there(passages_.size());
-        for (const Ranked& r : ranked) there[r.passage] = true;
-        for (std::size_t i = 0; i < most; ++i) {
-            if (!there[by_meaning[i].passage]) ranked.push_back(by_meaning[i]);
-        }
+    if (network_ == nullptr) {
+        for (const Hit& hit : hits) ranked.push_back({hit.passage, hit.score, true});
+        return ranked;
     }
 
-    // The judges: each one orders what the one before handed on. The others stay behind, in the order they had.
-    std::size_t reads = ranked.size();
+    // The candidates: the best of the word search and the best of the finder.
+    std::vector<std::size_t> by_words, by_meaning;
+    for (const Hit& hit : hits) by_words.push_back(hit.passage);
+    const std::vector<int> pieces = network_->pieces(question);
+    const std::vector<float> asked = network_->meaning(pieces);
+    if (std::ranges::any_of(asked, [](float x) { return x != 0; })) {
+        std::vector<Ranked> close(passages_.size());
+        for (std::size_t i = 0; i < close.size(); ++i) {
+            close[i] = {i, network_->likeness(asked, std::span(meanings_).subspan(i * asked.size(), asked.size())), false};
+        }
+        const std::size_t most = std::min(settings.by_meaning, close.size());
+        std::ranges::partial_sort(close, close.begin() + static_cast<std::ptrdiff_t>(most), better);
+        for (std::size_t i = 0; i < most; ++i) by_meaning.push_back(close[i].passage);
+    }
+    ranked = fused(by_words, by_meaning);
+
+    // The judges: the first one reads the best candidates, each other one what the one before handed on. The rest stays
+    // behind, in the order it had.
+    const std::size_t most = settings.read.value_or(network_->candidates());
+    std::size_t reads = most > 0 ? std::min(most, ranked.size()) : ranked.size();
     for (std::size_t judge = 0; judge < network_->judges() && reads > 0; ++judge) {
         std::vector<std::span<const int>> texts;
         for (std::size_t i = 0; i < reads; ++i) texts.emplace_back(pieces_[ranked[i].passage]);
         const std::vector<float> scores = network_->scores(judge, pieces, texts, threads_);
         for (std::size_t i = 0; i < reads; ++i) ranked[i].score = scores[i];
-        for (std::size_t i = reads; i < ranked.size(); ++i) ranked[i].judged = false;
         std::sort(ranked.begin(), ranked.begin() + static_cast<std::ptrdiff_t>(reads), better);
         if (const std::size_t keep = network_->keep(judge); keep > 0 && judge + 1 < network_->judges()) reads = std::min(reads, keep);
     }
+    for (std::size_t i = 0; i < reads; ++i) ranked[i].judged = true;
     return ranked;
 }
 
@@ -261,13 +288,36 @@ std::string wrong_question(std::string_view question) {
     return {};
 }
 
-std::vector<AnswerPart> parts_by_page(const Bundle& bundle, const std::vector<Passage>& passages, std::span<const std::size_t> which) {
+std::vector<AnswerPart> parts_by_page(const Bundle& bundle, const std::function<bool(std::size_t section, int page)>& wanted) {
     std::vector<AnswerPart> parts;
-    for (std::size_t i = 0; i < which.size();) {
-        const std::size_t first = which[i];
-        std::size_t end = first;
-        while (i < which.size() && which[i] == end && passages[end].section == passages[first].section && passages[end].page == passages[first].page) ++i, ++end;
-        parts.push_back(part_of(bundle, passages, first, end));
+    for (std::size_t s = 0; s < bundle.sections.size(); ++s) {
+        const BundleSection& section = bundle.sections[s];
+        bool goes_on = false;   // the last part is of this section
+        const auto add = [&](std::string_view text, int page) {
+            if (!wanted(s, page)) return;
+            if (!goes_on || parts.back().first_page != page) {
+                const bool ocr = std::ranges::find(section.ocr_pages, page) != section.ocr_pages.end();
+                parts.push_back({.first_page = page, .last_page = page, .ocr = ocr, .title = shown(section.title, true), .text = {}});
+                goes_on = true;
+            } else {
+                parts.back().text += '\n';
+            }
+            parts.back().text += shown(text, false);
+        };
+        for (const BundleBlock& block : section.blocks) {
+            if (block.kind == BundleBlock::Kind::Paragraph || !block.text.contains("<!-- page ")) {
+                add(block.text, block.page);
+                continue;
+            }
+            int page = block.page;   // a table that was joined over a page break
+            for (std::size_t from = 0; from <= block.text.size();) {
+                const std::size_t end = std::min(block.text.find('\n', from), block.text.size());
+                const std::string_view row = std::string_view(block.text).substr(from, end - from);
+                if (const int mark = page_mark(row); mark > 0) page = mark;
+                else add(row, page);
+                from = end + 1;
+            }
+        }
     }
     return parts;
 }
