@@ -6832,6 +6832,10 @@ TEST(styles_headings_that_the_bookmarks_leave_out_are_added) {
     const std::vector<Line> labels = pages({"Original article", "Introduction", "Note", "Design", "Note", "Analysis", "Note", "Results"});
     CHECK(titles(found(labels, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}})) ==
           (std::vector<std::string>{"Introduction", "Design", "Analysis", "Results"}));
+    // The printed table of contents is no section: its title is left out of the bookmarks on purpose.
+    const std::vector<Line> printed = pages({"Introduction", "Contents", "Design", "Table of Contents", "Analysis", "Results"});
+    CHECK(titles(found(printed, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}})) ==
+          (std::vector<std::string>{"Introduction", "Design", "Analysis", "Results"}));
 }
 
 TEST(styles_two_heading_levels_of_one_size_keep_the_order_they_come_in) {

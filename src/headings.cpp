@@ -1002,7 +1002,8 @@ void refine_with_tag_headings(HeadingResult& result, const HeadingResult& from_t
 // Adds the headings that the bookmarks leave out: some programs write bookmarks for a few headings only. Where three
 // bookmarks or more lead to lines of one heading style, the headings in this style that stand below the first of them
 // are taken as well, with the level that most of these bookmarks have. What stands above it belongs to the title of the
-// document ("Review", the authors), and a title that comes three times or more is a label ("Note").
+// document ("Review", the authors), and a title that comes three times or more is a label ("Note"). The printed table of
+// contents is no section.
 void refine_with_styled_headings(HeadingResult& result, const HeadingResult& from_text, std::span<const Line> lines,
                                  const StyleSheet* styles) {
     if (styles == nullptr) return;
@@ -1023,7 +1024,8 @@ void refine_with_styled_headings(HeadingResult& result, const HeadingResult& fro
     std::vector<Heading> added;
     for (const Heading& t : from_text.headings) {
         const auto style = known.find(styles->find(lines[t.line_index]));
-        if (style == known.end() || times[text::skeleton(t.title)] >= 3) continue;
+        const std::string title = text::skeleton(t.title);
+        if (style == known.end() || times[title] >= 3 || title == "contents" || title == "tableofcontents") continue;
         if (std::ranges::contains(taken | std::views::drop(t.line_index) | std::views::take(t.line_count), true)) continue;
         const auto& [first_line, levels] = style->second;
         if (levels.size() < 3 || t.line_index < first_line) continue;
