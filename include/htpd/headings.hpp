@@ -52,6 +52,7 @@ struct HeadingResult {
     float body_size = 0;                  // most common font size of the text
     std::size_t bookmarks_total = 0;      // when bookmarks were used
     std::size_t bookmarks_located = 0;    // ... of which were found in the text
+    std::size_t captions = 0;             // ... of which are captions of figures and tables: no headings
     std::size_t text_added = 0;           // headings added below the bookmark level
     std::size_t tags_added = 0;           // ... of which come from the structure tags (deeper than the bookmarks)
     std::size_t contents_entries = 0;     // entries of a printed table of contents (source Contents)

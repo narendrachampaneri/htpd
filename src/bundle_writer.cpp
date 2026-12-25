@@ -350,6 +350,10 @@ std::string conversion_notes(const BundleInfo& info) {
         case HeadingSource::Bookmark:
             md += std::format("* Headings come from the PDF bookmarks ({} bookmarks, {} located in "
                               "the page text).\n", info.bookmarks_total, info.bookmarks_located);
+            if (info.captions_in_bookmarks > 0) {
+                md += std::format("* {} bookmarks are captions of figures and tables: they start no section "
+                                  "and stay text.\n", info.captions_in_bookmarks);
+            }
             if (info.headings_from_text > 0) {
                 md += std::format("* {} more headings below the bookmark level were found in the text "
                                   "by their section numbers (`heading_from: numbering`).\n",

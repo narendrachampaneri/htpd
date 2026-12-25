@@ -2377,6 +2377,49 @@ TEST(a_bookmark_that_is_not_in_the_text_is_placed_by_its_position) {
     CHECK_EQ(sections[1].paragraphs[0].text, std::string("Text below the figure, which belongs to the figure."));
 }
 
+TEST(a_bookmark_of_a_figure_or_a_table_starts_no_section) {
+    // The text after a figure goes on with the section the figure stands in.
+    const auto run = [](std::vector<std::string> marked, HeadingMode mode) {
+        std::vector<Line> lines = {make_line(0, "Fig. 9 Overview", 100), make_line(1, "-", 80)};   // first a list of the figures
+        std::vector<OutlineEntry> outline;
+        float y = 100;
+        for (const std::string& title : marked) {
+            if (title.starts_with("Fig. 7")) {
+                lines.push_back(make_line(1, "Fig. 7 | Flow of work. Each box is a step.", y));
+            } else if (title.starts_with("TABLE 2")) {   // over two lines
+                lines.push_back(make_line(1, title.substr(0, 20), y - 12, 12, true));
+                lines.push_back(make_line(1, title.substr(21), y, 12, true));
+            } else if (!title.starts_with("Fig. 9")) {   // that one is a picture
+                lines.push_back(make_line(1, title, y, 12, true));
+            }
+            lines.push_back(make_line(1, "Text of the section, which goes on here.", y + 20));
+            outline.push_back({title, 1, 1, {}, {}});
+            y += 60;
+        }
+        HeadingOptions options;
+        options.mode = mode;
+        const HeadingResult result = detect_headings(lines, outline, std::vector<Affine>(2), options);
+        return std::pair{titles(result.headings), result.captions};
+    };
+    using Titles = std::vector<std::string>;
+    const Titles article = {"Methods", "Figure 1 Map of the area.", "Results", "TABLE 2: Values with their limits", "Discussion", "Summary"};
+    CHECK(run(article, HeadingMode::Auto) == (std::pair{Titles{"Methods", "Results", "Discussion", "Summary"}, std::size_t{2}}));
+    CHECK(run(article, HeadingMode::Bookmarks) == (std::pair{article, std::size_t{0}}));   // asked for: every bookmark
+    CHECK(run({"Table", "Table 1 People", "Results", "Sources"}, HeadingMode::Auto) ==
+          (std::pair{Titles{"Table", "Results", "Sources"}, std::size_t{1}}));
+    // In a document that is a list of tables, the captions are its structure.
+    const Titles tables = {"Notes", "Table 1 People", "Table 2 Homes", "Sources"};
+    CHECK(run(tables, HeadingMode::Auto) == (std::pair{tables, std::size_t{0}}));
+    // The line in the text goes on behind the title that the bookmark gives, or holds only its beginning.
+    for (const char* title : {"Fig. 7 Flow of work", "Fig. 7 Flow of work. Each box is a step. Arrows show the way"}) {
+        CHECK(run({"Methods", title, "Results", "Discussion"}, HeadingMode::Auto) ==
+              (std::pair{Titles{"Methods", "Results", "Discussion"}, std::size_t{1}}));
+    }
+    // A caption that is not in the text would be lost.
+    const Titles picture = {"Methods", "Fig. 9 Overview", "Results", "Discussion"};
+    CHECK(run(picture, HeadingMode::Auto) == (std::pair{picture, std::size_t{0}}));
+}
+
 TEST(two_bookmarks_never_share_one_line) {
     std::vector<Line> lines;
     lines.push_back(make_line(0, "Overview", 100, 16, true));

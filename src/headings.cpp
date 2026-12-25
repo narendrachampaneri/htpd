@@ -878,6 +878,25 @@ HeadingResult detect_from_bookmarks(std::span<const Line> lines,
     return result;
 }
 
+// Some PDFs list their figures and tables in the bookmarks too. The text after a figure goes on with the
+// section the figure stands in, so its caption starts no section and stays text. Where half of the bookmarks
+// or more are captions, the document is a list of tables: there they are its structure.
+void drop_captions(HeadingResult& result, std::span<const Line> lines) {
+    const auto caption = [&](const Heading& h) {
+        if (!starts_like_caption(h.title)) return false;
+        const std::string title = text::skeleton(h.title);
+        return std::ranges::any_of(lines, [&](const Line& line) {   // its first line must stand in the text
+            if (line.page != h.page || !starts_like_caption(line.text)) return false;
+            const std::string words = text::skeleton(line.text);
+            return words.starts_with(title) || title.starts_with(words);
+        });
+    };
+    const auto captions = static_cast<std::size_t>(std::ranges::count_if(result.headings, caption));
+    if (2 * captions >= result.headings.size()) return;
+    std::erase_if(result.headings, caption);
+    result.captions = captions;
+}
+
 // Adds the numbered headings found in the text below the bookmarks they
 // belong to. A text heading is only taken when its number extends the number
 // of the bookmark it sits under ("9.1.2" and "9.1.2.1" under "9.1"), which
@@ -1405,6 +1424,7 @@ HeadingResult detect_headings(std::span<const Line> lines, std::span<const Outli
 
     HeadingResult result = detect_from_bookmarks(lines, outline, page_transforms);
     if (options.mode == HeadingMode::Auto) {
+        drop_captions(result, lines);
         refine_with_text_headings(result, detect_from_text(lines, options.styles, options.producer), lines.size());
         refine_with_tag_headings(result, detect_from_tags(lines), lines, options.styles);
     }

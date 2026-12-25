@@ -149,8 +149,8 @@ htpd info manual.pdf                     # show what would be found, write nothi
 | `--single` | One `.htpd` file instead of a folder: reading rules for the AI, the contents, every section with its pages ([FORMAT.md](FORMAT.md) section 11). |
 | `--md`, `--markdown` | One lean Markdown file instead of a folder, and the pictures of the figures in `<name>_figures/` beside it: the text with its headings, page marks and tables, and nothing else ([FORMAT.md](FORMAT.md) section 12, [The Markdown form](INTERNALS.md#the-markdown-form)). |
 | `--force` | Replaces the output of an earlier conversion. Files of somebody else are never replaced, also not with `--force`. |
-| `--headings auto` | Default. Uses the bookmarks of the PDF, and adds numbered headings found in the text below them. Without bookmarks: a table of contents printed in the document, or the headings found in the text. |
-| `--headings bookmarks` | Only the bookmarks. |
+| `--headings auto` | Default. Uses the bookmarks of the PDF (not those of figures and tables), and adds numbered headings found in the text below them. Without bookmarks: a table of contents printed in the document, or the headings found in the text. |
+| `--headings bookmarks` | Only the bookmarks, all of them. |
 | `--headings text` | Ignores bookmarks; finds headings in the text. |
 | `--headings none` | No headings: one section per page. |
 | `--keep-headers` | Keeps the running headers and footers in the text. |

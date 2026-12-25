@@ -44,6 +44,7 @@ struct BundleInfo {
     float body_size = 0;
     std::size_t bookmarks_total = 0;
     std::size_t bookmarks_located = 0;
+    std::size_t captions_in_bookmarks = 0;   // captions of figures and tables: not used as headings
     std::size_t contents_entries = 0;   // a printed table of contents: its entries
     std::size_t contents_located = 0;   // ... found as headings in the text
     std::size_t headings_from_text = 0; // found in the text below the bookmark level

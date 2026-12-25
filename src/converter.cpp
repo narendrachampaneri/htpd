@@ -589,6 +589,7 @@ Result<ConvertReport> convert_to(const ConvertOptions& options, std::string* tex
     info.body_size = a.headings.body_size;
     info.bookmarks_total = a.headings.bookmarks_total;
     info.bookmarks_located = a.headings.bookmarks_located;
+    info.captions_in_bookmarks = a.headings.captions;
     info.contents_entries = a.headings.contents_entries;
     info.contents_located = a.headings.source == HeadingSource::Contents ? a.headings.headings.size() : 0;
     info.headings_from_text = a.headings.text_added;
