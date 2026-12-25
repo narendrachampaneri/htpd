@@ -1,10 +1,10 @@
 """Measures `htpd ask` itself: does the text that it hands out hold the answer?
 
-    python -m model.search.evaluate QUESTIONS.jsonl --docs DIR [--tokens 300 700 1200] [--out report.json]
+    python -m model.search.evaluate QUESTIONS.jsonl ... --docs DIR [--tokens 300 700 1500] [--out report.json]
 
 A line of the questions: `doc`, `q`, `a` (the words of the document that hold the answer), perhaps `a2` (the second half
-of an answer that stands in two places), `answerable`, `style`. An answer counts only when all of its words stand in the
-text word for word, so the numbers are a lower limit: another passage may answer as well.
+of an answer that stands in two places), `answerable`, `style`; or the form of eval/questions/. An answer counts only when
+all of its words stand in the text word for word, so the numbers are a lower limit: another passage may answer as well.
 
 `--system` names what is measured:
 
@@ -38,6 +38,16 @@ sys.path.insert(0, str(ROOT / "reader"))
 from eval.questions import norm                                      # noqa: E402
 from htpd_reader import open_bundle                                  # noqa: E402
 from htpd_reader.tokens import count_tokens                          # noqa: E402
+
+
+def read(files: Iterable[Path]) -> list[dict]:
+    """The questions, also those of eval/questions/ and model/train_questions/ (eval/questions.py), which have other names."""
+    questions = [json.loads(line) for file in files for line in open(file, encoding="utf-8")]
+    for i, q in enumerate(questions):
+        if "question" in q:
+            answers = [q["answer"]] if isinstance(q["answer"], str) else q["answer"]
+            questions[i] = dict(doc=q["bundle"], q=q["question"], **dict(zip(("a", "a2"), answers, strict=False)), answerable=q["kind"] != 4)
+    return questions
 
 
 def answers_of(question: dict) -> list[str]:
@@ -193,7 +203,7 @@ def table(results: list[dict], what: str) -> str:
 
 def main() -> None:
     a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    a.add_argument("questions", type=Path)
+    a.add_argument("questions", type=Path, nargs="+")
     a.add_argument("--docs", type=Path, required=True, help="the documents, DOC.htpd")
     a.add_argument("--tokens", type=int, nargs="+", default=[700])
     a.add_argument("--system", nargs="+", default=["ask"], choices=["ask", "reader", "chunks", "vectors"])
@@ -203,7 +213,7 @@ def main() -> None:
     a.add_argument("--out", type=Path, help="a file for the numbers")
     a.add_argument("--name", help="keep the numbers under this name, for the pages")
     args = a.parse_args()
-    questions = [json.loads(line) for line in open(args.questions, encoding="utf-8")]
+    questions = read(args.questions)
     options = ["--model", args.model] if args.model else []
     ways = {"ask": lambda f, q, t: ask(f, q, t, args.program, options), "reader": reader,
             "chunks": lambda f, q, t: chunks(f, q, t, args.size), "vectors": lambda f, q, t: vectors(f, q, t, args.size)}

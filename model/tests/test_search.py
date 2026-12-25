@@ -111,6 +111,16 @@ class Measuring(unittest.TestCase):
         got = self.measure(half)
         self.assertEqual((got["answer in the text"], got["unsure, wrongly"], got["answer in the text, two-part"]), (0.5, 0.5, 0))
 
+    def test_the_questions_of_the_project_have_another_form(self):
+        with tempfile.TemporaryDirectory() as folder:
+            one, two = Path(folder) / "1.jsonl", Path(folder) / "2.jsonl"
+            one.write_text(json.dumps(self.questions[1]) + "\n")
+            two.write_text("\n".join(map(json.dumps, [dict(bundle="d", kind=1, question="1", answer="85 °C"), dict(bundle="d", kind=4, question="3", answer=""),
+                                                      dict(bundle="d", kind=3, question="2", answer=["one half", "other half"])])) + "\n")
+            got = evaluate.read([one, two])
+        self.assertEqual(got, [self.questions[1], dict(doc="d", q="1", a="85 °C", answerable=True), dict(doc="d", q="3", a="", answerable=False),
+                               dict(doc="d", q="2", a="one half", a2="other half", answerable=True)])
+
     def test_the_usual_way_hands_out_pieces_up_to_the_limit(self):
         got = evaluate.chunks(SAMPLE, ["When is the charging current reduced?"], 250, size=100)[0]
         self.assertIn("If the temperature exceeds 85 °C", "\n".join(got["parts"]))
