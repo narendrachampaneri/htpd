@@ -15,7 +15,13 @@
 //   - it is set apart from the text body: a line closer than 2.5 of its font
 //     sizes to the next line of the body (further in) is content - a heading
 //     or a table header row right below the running header - unless it holds
-//     the number of its page or stands on almost every page.
+//     the number of its page or stands on almost every page (the very same
+//     words: on two thirds of ten pages or more).
+// Further in than the band, only the outermost row of a page is a candidate, and
+// it must show more: numbers that grow with the pages, the very same words at one
+// height on most pages, or a row that is known from the other pages. The head of a
+// table that stands at the top of every page is put back.
+//
 // A document of two or three pages needs the line on every page. An empty page
 // that shows only its running header (the back of a chapter page in a book)
 // does not count against the header.

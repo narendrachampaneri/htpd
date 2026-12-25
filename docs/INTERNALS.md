@@ -17,7 +17,7 @@ One PDF goes through seven steps. Each step is one small file.
 | 1d. Tags | `src/tags.cpp` | In a tagged PDF: the structure tree and the marked-content ID of every character (read in `pdf_reader_pdfium.cpp`) tell which characters are a heading, a table cell, a list item, a figure or page furniture. See [Tagged PDFs](#tagged-pdfs). |
 | 2. Lines | `src/layout.cpp` | Characters become lines. Wide gaps are marked (table columns); raised and lowered numbers stay raised (2³¹). |
 | 2b. Styles | `src/styles.cpp` | The style sheet: every line into a style, the styles into roles (body, headings, captions, table text, code, header/footer, footnote), and the producer of the PDF. See [Styles and producers](#styles-and-producers). |
-| 3. Headers and footers | `src/furniture.cpp` | Lines that repeat at the page edge on many pages are taken out and reported (in a document of two or three pages: on every page; a header of the left pages only, or of the right pages only: on many of those). A running header is set apart from the text: a line that stands right on top of the text below it (closer than 2.5 of its font sizes) stays in the text - a heading or the header row of a table at the top of the page - unless it holds the number of its page or stands on almost every page. |
+| 3. Headers and footers | `src/furniture.cpp` | Lines that repeat at the page edge on many pages are taken out and reported (in a document of two or three pages: on every page; a header of the left pages only, or of the right pages only: on many of those). A running header is set apart from the text: a line that stands right on top of the text below it (closer than 2.5 of its font sizes) stays in the text - a heading or the header row of a table at the top of the page - unless it holds the number of its page or stands on almost every page. See [Headers and footers](#headers-and-footers). |
 | 3. Words | `src/words.cpp` | The words that stand whole in a line: they tell which words are only broken at the end of a line. Used where lines are joined, in 3a, 3b and 5. See [Words broken at the end of a line](#words-broken-at-the-end-of-a-line). |
 | 3a. Ruled tables | `src/tables.cpp` | Tables drawn with lines: the cells the rules make, spans, stacked values, names broken in a cell. See [Tables](#tables). The rules of a page come from `src/pdf_reader_pdfium.cpp`. |
 | 3b. Columns | `src/columns.cpp` | A table set tight (LaTeX, web pages, slides) has column gaps narrower than two font sizes. Its rows leave the same strips of the page free; the spaces on those strips become column gaps, also in the header row, and so does every space of its rows wider than 1.2 font sizes. Running text crosses the strips and is left alone. |
@@ -332,6 +332,28 @@ Hindi and Gujarati web pages show 6 more "lost words", the date and time of
 the removed Chrome header, which `pdftotext` mixes into another line and the
 bench cannot take out of the PDF page; the removed header is listed in the
 notes with its text.
+
+## Headers and footers
+
+What stands at the edge of many pages costs tokens on every page and tells nothing new. What is taken out wrongly is lost,
+so a line must show that it is a header or a footer (`src/furniture.cpp`):
+
+* **At the edge.** Lines at one height in the top or bottom 9 % of the pages (`--margin-band`), on 40 % of them or more,
+  with the same words, the same beginning or end, or a page number.
+* **Further in.** Where the margins are wide, the page number and the header stand further in: the standard LaTeX classes
+  print them at 11 to 13 % of the height. Only the outermost row of a page is looked at, with all the text at its height, up
+  to 18 % of the height, and it must show more: numbers that grow with the pages, on half of them; or the very same words at
+  one height on 60 % of the pages; or a title beside one that changes from chapter to chapter. A page number that stands
+  alone may stand anywhere below the text. A row that is known from the other pages is taken out on a turned page too.
+* **Set apart.** A line closer than 2.5 of its letter sizes to the text belongs to the text: a heading, or the head of a
+  table at the top of the page. Not so a page number, a text on 90 % of the pages, or the very same words on two thirds of
+  ten pages or more.
+* **What repeats and still is text.** The head of a table that stands at the top of every page: on four of five of its
+  pages, rows with the same columns follow. "Question 5" on page 5 of an exam. "Order number | 4711" and "Class | B" on the
+  pages of a form: the words change from page to page, or take turns.
+
+Of 362 manuals, reports and papers from the web, 66 kept such lines on many pages before the second of these rules; it takes
+out 4,800 lines more.
 
 ## Reading order
 

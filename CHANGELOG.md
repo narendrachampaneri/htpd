@@ -32,10 +32,13 @@ the file format may still change ([`docs/FORMAT.md`](docs/FORMAT.md), section 10
 - Paragraphs that only a set-in first line tells apart (most journals, many books) are paragraphs of their own.
 - Tables that the PDF stores cell by cell, and columns set close together, come out in the right rows.
 - Words broken at the end of a line are written whole when the document shows them whole in another place.
+- Page numbers and running headers are also found where the margins are wide (most LaTeX documents) and on turned
+  pages. Before, they stayed in the text of nearly one document in five.
 - The reader understands merged cells and tables over several pages. Its re-ranker was trained again.
 
 ### Fixed
 
+- The head of a table that stands at the top of every page (a parts list) was taken for a header of the page and left out.
 - Text that a cropped picture hides is left out. Before, some articles held an older page of themselves.
 - The space behind a letter that leans over it is kept (`of study`, not `ofstudy`).
 - A figure at the edge of a page that is stored turned is no longer cut.

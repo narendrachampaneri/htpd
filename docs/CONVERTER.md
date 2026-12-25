@@ -163,7 +163,7 @@ htpd info manual.pdf                     # show what would be found, write nothi
 | `--ocr-lang <langs>` | Tesseract languages, e.g. `eng+deu` (default `eng`). Each must be installed (`tesseract --list-langs`). |
 | `--figures on\|off` | Store figures (pictures and drawings) as PNG pictures in the bundle (default `on`). |
 | `--figure-dpi <n>` | Resolution of the stored figures, 50 to 300 (default 120). |
-| `--margin-band 0.09` | How much of the page height at the top and bottom is searched for headers and footers. |
+| `--margin-band 0.09` | How much of the page height at the top and bottom is searched for headers and footers. Further in, only the outermost line of a page is looked at. |
 | `--password <text>` | For an encrypted PDF. Other users of the computer can see the command line while the program runs. |
 
 After a conversion the program says what it did and what it left out:
@@ -284,8 +284,8 @@ honest about the rest.
   removed when they stand on every page; a one-page document keeps them. A header that is different on every page and follows no pattern
   stays in the text, and so does a header printed right on top of the text
   (closer than 2.5 of its font sizes) that has no page number and is not on
-  almost every page. Everything that is removed is listed in
-  `document.md`.
+  most pages. The head of a table that stands at the top of every page stays
+  on every page. Everything that is removed is listed in `document.md`.
 * **Words broken at the end of a line** keep their hyphen when the document does not show them whole in another
   place (about one in five of them in scientific articles): `inter-rupt`.
 * **Footnotes** stay where they stand on a page of one column, so they can sit

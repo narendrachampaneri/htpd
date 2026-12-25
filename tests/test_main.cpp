@@ -629,6 +629,247 @@ TEST(furniture_with_the_page_number_stays_furniture_close_to_the_body) {
     for (const auto& page : pages) CHECK_EQ(page.size(), std::size_t{2});
 }
 
+TEST(furniture_the_head_of_a_table_on_every_page_stays) {
+    // A parts list over ten pages: every page starts with the names of the columns. They are no running header.
+    const auto kept = [](std::vector<float> head, std::vector<float> row, float first_row) {
+        const auto cells = [](int p, float baseline, const std::vector<float>& x, const std::string& word) {
+            Line line = make_line(p, word, baseline, 10, false, x[0]);
+            for (std::size_t c = 1; c < x.size(); ++c) {
+                line.gaps.push_back(static_cast<std::uint32_t>(line.text.size()));
+                line.gap_begin.push_back(x[c - 1] + 30);
+                line.gap_end.push_back(x[c]);
+                line.text += " " + word + std::string(c, 'e');
+            }
+            line.x1 = x.back() + 30;
+            return line;
+        };
+        std::vector<std::vector<Line>> pages(10);
+        for (int p = 0; p < 10; ++p) {
+            auto& page = pages[static_cast<std::size_t>(p)];
+            page.push_back(cells(p, 50, head, "Name"));
+            for (int k = 0; k < 5; ++k) page.push_back(cells(p, first_row + 14.0f * static_cast<float>(k), row, "part" + std::string(static_cast<std::size_t>(p + k), 'x')));
+        }
+        remove_furniture(pages, std::vector<float>(10, 842.0f));
+        return std::ranges::count(pages, std::size_t{6}, &std::vector<Line>::size);
+    };
+    CHECK_EQ(kept({50, 130, 360}, {50, 130, 360}, 64), std::ptrdiff_t{10});
+    CHECK_EQ(kept({50, 130}, {50, 130}, 64), std::ptrdiff_t{10});
+    CHECK_EQ(kept({50, 230, 360}, {80, 230, 400}, 64), std::ptrdiff_t{10});   // one column inside the table is enough
+    // A header in three parts over a table on one page of ten is a header there too.
+    std::vector<std::vector<Line>> pages(10);
+    for (int p = 0; p < 10; ++p) {
+        auto& page = pages[static_cast<std::size_t>(p)];
+        for (const float y : {50.0f, 64.0f}) {
+            Line line = make_line(p, y < 60 ? "Pumps Manual 2026" : p == 4 ? "a b c" : std::string(static_cast<std::size_t>(p + 1), 'x') + " goes " + std::string(static_cast<std::size_t>(p + 1), 'y'), y);
+            if (y < 60 || p == 4) {
+                line.gaps = {static_cast<std::uint32_t>(y < 60 ? 5 : 1), static_cast<std::uint32_t>(y < 60 ? 12 : 3)};
+                line.gap_begin = {100, 300};
+                line.gap_end = {250, 450};
+            }
+            page.push_back(line);
+        }
+    }
+    CHECK_EQ(remove_furniture(pages, std::vector<float>(10, 842.0f)).removed_lines, std::size_t{10});
+    // The real thing: "ACME | Manual | Rev. 2" over a table with other columns, or set apart from the table.
+    CHECK_EQ(kept({50, 230, 360}, {50, 130, 400}, 64), std::ptrdiff_t{0});
+    CHECK_EQ(kept({50, 360}, {50, 130, 400}, 64), std::ptrdiff_t{0});
+    CHECK_EQ(kept({50, 130, 360}, {50, 130, 360}, 90), std::ptrdiff_t{0});
+}
+
+TEST(furniture_the_same_words_on_most_pages_stay_furniture_close_to_the_body) {
+    // The header of a book stands right on top of the text; the pages that start a chapter have none (2 of 10).
+    const auto removed = [](int with_header, int page_count, float header = 40) {
+        std::vector<std::vector<Line>> pages(static_cast<std::size_t>(page_count));
+        for (int p = 0; p < page_count; ++p) {
+            auto& page = pages[static_cast<std::size_t>(p)];
+            if (p % 10 < with_header) page.push_back(make_line(p, "A reference guide, 2nd edition", header));
+            const std::string word(static_cast<std::size_t>(p + 1), 'x');
+            page.push_back(make_line(p, word + " goes on " + word, 56));
+            page.push_back(make_line(p, word + " ends " + word, 300));
+        }
+        return remove_furniture(pages, std::vector<float>(static_cast<std::size_t>(page_count), 842.0f)).removed_lines;
+    };
+    CHECK_EQ(removed(8, 20), std::size_t{16});
+    // Not certain: on half of the pages, or in a short document.
+    CHECK_EQ(removed(5, 20), std::size_t{0});
+    CHECK_EQ(removed(7, 7), std::size_t{7});
+    CHECK_EQ(removed(8, 9), std::size_t{0});
+    // A little further from the text, ten pages are enough.
+    CHECK_EQ(removed(5, 20, 34), std::size_t{10});
+    CHECK_EQ(removed(4, 16, 34), std::size_t{0});
+}
+
+TEST(furniture_stands_further_in_where_the_margins_are_wide) {
+    // The standard LaTeX classes print the page number 90 points above the lower edge of A4 and the running header 101
+    // points below the upper one.
+    const auto left = [](auto&& top, auto&& bottom, float bottom_y = 752, float size = 10) {
+        std::vector<std::vector<Line>> pages(8);
+        for (int p = 0; p < 8; ++p) {
+            auto& page = pages[static_cast<std::size_t>(p)];
+            const std::string head = top(p), foot = bottom(p);
+            if (!head.empty()) page.push_back(make_line(p, head, 101, size));
+            for (int k = 0; k < 4; ++k) page.push_back(make_line(p, "Pump " + std::string(static_cast<std::size_t>(5 * k + p + 1), 'x'), 130 + 150.0f * static_cast<float>(k)));
+            if (!foot.empty()) page.push_back(make_line(p, foot, bottom_y, 10, false, 295));
+        }
+        std::size_t lines = 0;
+        remove_furniture(pages, std::vector<float>(8, 842.0f));
+        for (const auto& page : pages) lines += page.size();
+        return lines - 32;
+    };
+    const auto none = [](int) { return std::string(); };
+    const char* roman[] = {"i", "ii", "1", "2", "3", "4", "5", "6"};
+    const char* any[] = {"7", "3", "9", "1", "8", "2", "6", "4"};
+    const auto numbers = [&](int p) { return std::string(roman[p]); };
+    CHECK_EQ(left(none, numbers), std::size_t{0});
+    CHECK_EQ(left([](int p) { return p < 2 ? "" : std::to_string(p - 1) + " CHAPTER " + std::to_string(p / 4 + 1) + ". PUMPS"; }, numbers), std::size_t{0});
+    CHECK_EQ(left([](int p) { return p < 3 ? "" : "Pump manual 1.4"; }, none), std::size_t{0});
+    CHECK_EQ(left([](int p) { return p % 2 ? "Pump manual 1.4" : "Valves and pipes"; }, none), std::size_t{0});
+    // Numbers that do not grow with the pages are text: the last row of a table. So are words that change, words on
+    // few pages, other numbers, one question on each page, a large or a bold title.
+    CHECK_EQ(left(none, [&](int p) { return std::string(any[p]); }), std::size_t{8});
+    CHECK_EQ(left([&](int p) { return "Order number " + std::to_string(4711 + p * p); }, none), std::size_t{8});
+    CHECK_EQ(left([](int p) { return p < 4 ? "" : "Pump manual 1.4"; }, none), std::size_t{4});
+    CHECK_EQ(left([](int p) { return "Question " + std::to_string(p + 1); }, none), std::size_t{8});
+    CHECK_EQ(left([](int p) { return "Page " + std::to_string(p + 1); }, none), std::size_t{0});
+    CHECK_EQ(left([](int p) { return "Data sheet of pump " + std::to_string(p + 1); }, none, 752, 14), std::size_t{8});
+    CHECK_EQ(left([](int p) { return "pumps.example.com " + std::to_string(p + 1); }, none), std::size_t{0});
+    CHECK_EQ(left(none, [](int p) { return "— " + std::to_string(p + 1) + " —"; }), std::size_t{0});
+    CHECK_EQ(left(none, [](int p) { return "Page " + std::to_string(p + 1) + "/8"; }), std::size_t{0});
+    CHECK_EQ(left(none, [](int p) { return "pumps.example.com 1.4 " + std::to_string(p + 1) + " of 8"; }), std::size_t{0});
+    CHECK_EQ(left([](int p) { return "Page " + std::to_string(p + 1) + " Pumps and valves"; }, none), std::size_t{0});
+    // Too far in for words; a number alone can stand anywhere below the text.
+    CHECK_EQ(left(none, [](int) { return std::string("Pump manual 1.4"); }, 680), std::size_t{8});
+    CHECK_EQ(left(none, numbers, 650), std::size_t{0});
+}
+
+TEST(furniture_with_a_fixed_and_a_changing_part) {
+    // The title of the book at the left, that of the chapter at the right.
+    const auto removed = [](int pages_of_a_chapter, bool title_first) {
+        std::vector<std::vector<Line>> pages(12);
+        for (int p = 0; p < 12; ++p) {
+            auto& page = pages[static_cast<std::size_t>(p)];
+            const std::string title = "Pump Manual", chapter = "Chapter " + std::string(static_cast<std::size_t>(p / pages_of_a_chapter + 1), 'I');
+            Line head = make_line(p, title_first ? title : chapter, 101);
+            head.gaps = {static_cast<std::uint32_t>(head.text.size())};
+            head.gap_begin = {150};
+            head.gap_end = {400};
+            head.text += " " + (title_first ? chapter : title);
+            page.push_back(head);
+            for (int k = 0; k < 4; ++k) page.push_back(make_line(p, std::string(static_cast<std::size_t>(5 * k + p + 1), 'x') + " pumps", 140 + 150.0f * static_cast<float>(k)));
+        }
+        return remove_furniture(pages, std::vector<float>(12, 842.0f)).removed_lines;
+    };
+    CHECK_EQ(removed(4, true), std::size_t{12});
+    CHECK_EQ(removed(4, false), std::size_t{12});
+    CHECK_EQ(removed(1, true), std::size_t{0});   // a form: "Order number | 4711" tells something new on each page
+
+    // A reference with one command on each page: "Class | A" at its foot, with values that come again.
+    for (const bool side_by_side : {false, true}) {
+        std::vector<std::vector<Line>> pages(20);
+        for (int p = 0; p < 20; ++p) {
+            auto& page = pages[static_cast<std::size_t>(p)];
+            for (int k = 0; k < 4; ++k) page.push_back(make_line(p, std::string(static_cast<std::size_t>(5 * k + p + 1), 'x') + " pumps", 140 + 150.0f * static_cast<float>(k)));
+            const std::string value = p % 3 == 0 ? "Basic" : "Extended";
+            page.push_back(make_line(p, side_by_side ? "Pump class" : "Pump class " + value, 740));
+            if (side_by_side) page.push_back(make_line(p, value, 740, 10, false, 300));
+            else {
+                page.back().gaps = {10};
+                page.back().gap_begin = {130};
+                page.back().gap_end = {300};
+            }
+        }
+        CHECK_EQ(remove_furniture(pages, std::vector<float>(20, 842.0f)).removed_lines, std::size_t{0});
+    }
+
+    // The same with the value below its label, inside the band, and a footer below both.
+    std::vector<std::vector<Line>> pages(20);
+    for (int p = 0; p < 20; ++p) {
+        auto& page = pages[static_cast<std::size_t>(p)];
+        for (int k = 0; k < 4; ++k) page.push_back(make_line(p, std::string(static_cast<std::size_t>(5 * k + p + 1), 'x') + " pumps", 140 + 150.0f * static_cast<float>(k)));
+        page.push_back(make_line(p, "Pump class", 760));
+        page.push_back(make_line(p, p % 3 == 0 ? "Basic pumps" : "Extended pumps", 775));
+        page.push_back(make_line(p, "Pump Manual " + std::to_string(p + 1), 810));
+    }
+    CHECK_EQ(remove_furniture(pages, std::vector<float>(20, 842.0f)).removed_lines, std::size_t{20});
+    // Text outside of the page is no reason to stop.
+    pages[3] = {make_line(3, "far below", 5000), make_line(3, "and further", 5020)};
+    remove_furniture(pages, std::vector<float>(20, 842.0f));
+}
+
+TEST(furniture_further_in_is_the_outermost_text_and_set_apart_from_the_body) {
+    const auto document = [](bool note, float first_line) {
+        std::vector<std::vector<Line>> pages(8);
+        const char* notes[] = {"See the plan", "Ask the maker", "Keep it dry", "Do not open", "Oil is hot", "Use gloves", "No smoking", "Call for help"};
+        for (int p = 0; p < 8; ++p) {
+            auto& page = pages[static_cast<std::size_t>(p)];
+            if (note) page.push_back(make_line(p, notes[p], 30));
+            page.push_back(make_line(p, "Planning Commission", 80));
+            page.push_back(make_line(p, "Minutes - 06/08/2011", 94));
+            page.push_back(make_line(p, "Page " + std::to_string(p + 1), 108));
+            page.push_back(make_line(p, "The text " + std::string(static_cast<std::size_t>(p + 1), 'x'), first_line));
+            page.push_back(make_line(p, "goes on " + std::string(static_cast<std::size_t>(p + 1), 'y'), 400));
+        }
+        return remove_furniture(pages, std::vector<float>(8, 842.0f)).removed_lines;
+    };
+    CHECK_EQ(document(false, 140), std::size_t{24});   // a header of three lines
+    CHECK_EQ(document(true, 140), std::size_t{0});     // text further out
+    CHECK_EQ(document(false, 114), std::size_t{8});    // the words may belong to the text: only the page number is certain
+    // The same words, but every time at another height; and a header right on top of the text, on every one of many pages.
+    const auto header = [](int page_count, auto&& height, float first_line) {
+        std::vector<std::vector<Line>> pages(static_cast<std::size_t>(page_count));
+        for (int p = 0; p < page_count; ++p) {
+            const std::string word(static_cast<std::size_t>(p + 1), 'x');
+            pages[static_cast<std::size_t>(p)] = {make_line(p, "Keep the pump dry", height(p)), make_line(p, word + " text " + word, first_line), make_line(p, word + " end " + word, 400)};
+        }
+        return remove_furniture(pages, std::vector<float>(static_cast<std::size_t>(page_count), 842.0f)).removed_lines;
+    };
+    CHECK_EQ(header(12, [](int) { return 90.0f; }, 140), std::size_t{12});
+    CHECK_EQ(header(12, [](int p) { return 85.0f + 4.0f * static_cast<float>(p); }, 200), std::size_t{0});
+    CHECK_EQ(header(12, [](int) { return 90.0f; }, 106), std::size_t{12});
+    CHECK_EQ(header(8, [](int) { return 90.0f; }, 106), std::size_t{0});
+    // The only text of its page is no furniture.
+    std::vector<std::vector<Line>> pages(8);
+    for (int p = 0; p < 8; ++p) pages[static_cast<std::size_t>(p)].push_back(make_line(p, "This page is blank " + std::to_string(p + 1), 120));
+    CHECK_EQ(remove_furniture(pages, std::vector<float>(8, 842.0f)).removed_lines, std::size_t{0});
+}
+
+TEST(furniture_further_in_that_is_missing_on_some_pages) {
+    // Every third page starts a part, without the header; its number is printed smaller there: a "c" is a letter.
+    std::vector<std::vector<Line>> pages(18);
+    for (int p = 0; p < 18; ++p) {
+        auto& page = pages[static_cast<std::size_t>(p)];
+        const std::string word(static_cast<std::size_t>(p + 1), 'x');
+        page.push_back(p % 3 == 2 ? make_line(p, "Notes", 140, 14) : make_line(p, "Pump Manual", 101));
+        page.push_back(make_line(p, word + " text " + word, 170));
+        page.push_back(make_line(p, word + " end " + word, 400));
+        page.push_back(p == 5 ? make_line(p, "c", 700, 7) : make_line(p, std::to_string(p + 1), 752));
+    }
+    CHECK_EQ(remove_furniture(pages, std::vector<float>(18, 842.0f)).removed_lines, std::size_t{29});
+    CHECK_EQ(pages[5].back().text, std::string("c"));
+}
+
+TEST(furniture_known_from_other_pages_is_furniture_on_a_turned_page) {
+    // Pages 7 to 10 lie on their side: the footer stands at another distance from the edge there.
+    const auto removed = [](const char* turned, float size, bool bold = false, std::uint16_t font = 0) {
+        std::vector<std::vector<Line>> pages(14);
+        std::vector<float> heights(14, 842.0f);
+        for (int p = 0; p < 14; ++p) {
+            const bool side = p > 5 && p < 10;
+            auto& page = pages[static_cast<std::size_t>(p)];
+            if (side) heights[static_cast<std::size_t>(p)] = 595;
+            page.push_back(make_line(p, "The text " + std::string(static_cast<std::size_t>(p + 1), 'x'), 300));
+            page.push_back(make_line(p, (side ? turned : "Report 21 | Page ") + std::to_string(p + 1) + " of 14", side ? 560 : 815, side ? size : 8, side && bold));
+            if (side) page.back().font = font;
+        }
+        return remove_furniture(pages, heights).removed_lines;
+    };
+    CHECK_EQ(removed("Report 21 | Page ", 8), std::size_t{14});
+    CHECK_EQ(removed("Report 21 | Page ", 12), std::size_t{10});
+    CHECK_EQ(removed("See the plan on ", 8), std::size_t{10});
+    CHECK_EQ(removed("Report 21 | Page ", 8, true), std::size_t{10});
+    CHECK_EQ(removed("Report 21 | Page ", 8, false, 3), std::size_t{10});
+}
+
 TEST(furniture_of_the_right_pages_only_is_measured_against_the_right_pages) {
     // A journal sets the header of the right pages at another height than the one of the left pages.
     const auto removed = [](std::size_t page_count, auto&& has_header) {

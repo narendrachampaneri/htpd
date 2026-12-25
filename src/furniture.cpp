@@ -1,7 +1,12 @@
 #include "htpd/furniture.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <map>
 #include <optional>
+#include <set>
 #include <unordered_map>
 #include <utility>
 
@@ -31,8 +36,13 @@ constexpr double kMinAttached = 0.8;
 // right below the running header ("Register 30.2.43: ...", "2.1 Summary").
 constexpr float kGluedToBody = 2.5f;
 // A line with the number of its page stays furniture, however close, and so
-// does a text on this share of the pages (the bar of a web page printed over the text).
+// does a text on this share of the pages (the bar of a web page printed over the text) ...
 constexpr double kEverywhere = 0.9;
+// ... and the very same words on two thirds of many pages. On many pages at all they need less distance.
+constexpr std::size_t kManyPages = 10;
+constexpr float kSameWordsGlued = 1.8f;
+// Further in than the band, words are looked for up to this share of the height.
+constexpr double kFarBand = 0.18;
 
 // "iv", "xii" ... page numbers of front matter.
 bool is_roman_numeral(std::string_view s) {
@@ -54,7 +64,7 @@ struct BandLine {
     bool remove = false;
     std::size_t pattern = 0;  // the slot (index into the report's patterns) it is removed with
     bool page_number = false; // holds the number of its page (one that grows with the page)
-    bool everywhere = false;  // the same text (digits ignored) stands on almost every page
+    float set_apart = kGluedToBody;   // the distance to the body it needs, in font sizes: 0 when it stands everywhere
 };
 
 // The numbers written in a line (runs of up to five digits).
@@ -72,6 +82,78 @@ std::vector<long> numbers_in(std::string_view text) {
         i = j;
     }
     return out;
+}
+
+// The number at the start or the end of a line, where page numbers stand. `key` is the furniture_key of its text.
+std::optional<long> number_at_the_edge(std::string_view key, std::string_view text) {
+    const std::vector<long> numbers = numbers_in(text);
+    if (numbers.empty()) return std::nullopt;
+    if (key == "#" || key.starts_with("# ") || key.starts_with("page #")) return numbers.front();
+    for (const std::string_view of : {"# of #", "#/#", "# / #", "# von #", "# de #"}) {   // "ACME Manual 3 of 20"
+        if (numbers.size() > 1 && key.ends_with(of)) return numbers[numbers.size() - 2];
+    }
+    if (key.ends_with(" #")) return numbers.back();
+    return std::nullopt;
+}
+
+// Whether a word of a key holds letters: a-z, or a character beyond ASCII that is no sign (U+0080 to U+00BF, U+2000 to U+2FFF).
+bool has_letters(std::string_view word) {
+    return std::ranges::any_of(word, [](char c) {
+        const auto byte = static_cast<unsigned char>(c);
+        return (c >= 'a' && c <= 'z') || (byte >= 0xC3 && byte != 0xE2);
+    });
+}
+
+// Whether a key holds nothing but numbers and the words that belong to a page number: "#", "- # -", "page # of #".
+bool is_bare_number(std::string_view key) {
+    static constexpr std::array<std::string_view, 19> kOfPageNumbers = {
+        "page", "pages", "p.", "pg", "pg.", "of", "de", "seite", "von", "página", "pág.", "pagina", "pag.", "di", "sur", "sida", "side", "strona", "страница"};
+    for (std::size_t i = 0; i < key.size();) {
+        const std::size_t end = std::min(key.find(' ', i), key.size());
+        const std::string_view word = key.substr(i, end - i);
+        if (has_letters(word) && std::ranges::find(kOfPageNumbers, word) == kOfPageNumbers.end()) return false;
+        i = end + 1;
+    }
+    return key.contains('#');
+}
+
+// "question #", "figure #": one word and a number. It counts something else than pages.
+bool is_word_and_number(std::string_view key) {
+    if (is_bare_number(key) || !key.ends_with(" #")) return false;
+    return std::ranges::all_of(key.substr(0, key.size() - 2), [](char c) { return has_letters({&c, 1}); });
+}
+
+// The cells (from, to) of the text at one height of a page.
+std::vector<std::pair<float, float>> cells_at(const std::vector<Line>& page, float baseline) {
+    std::vector<std::pair<float, float>> cells;
+    for (const Line& line : page) {
+        if (line.figure > 0 || line.text.empty() || std::fabs(line.baseline - baseline) > kSlotTolerance) continue;
+        float from = line.x0;
+        for (std::size_t k = 0; k < line.gap_begin.size() && k < line.gap_end.size(); ++k) {
+            cells.emplace_back(from, line.gap_begin[k]);
+            from = line.gap_end[k];
+        }
+        cells.emplace_back(from, line.x1);
+    }
+    std::ranges::sort(cells);
+    return cells;
+}
+
+// The names of the columns above the first row of a table: two of them begin where cells of the row begin, or one inside
+// the table stands over a cell of it.
+bool heads_a_table(const std::vector<Line>& page, float head, float row) {
+    const auto names = cells_at(page, head), cells = cells_at(page, row);
+    std::size_t starts = 0;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        for (const auto& [from, to] : cells) {
+            const float start = std::fabs(names[i].first - from), end = std::fabs(names[i].second - to);
+            starts += start <= kSlotTolerance;
+            if (i == 0 || i + 1 == names.size() || cells.size() < 2) continue;
+            const float middle = std::fabs(names[i].first + names[i].second - from - to) / 2;
+            if (std::min({start, end, middle}) <= kSlotTolerance) return true;
+        }
+    }
+    return starts >= 2;
 }
 
 // Number of different pages on which each value occurs.
@@ -292,6 +374,327 @@ std::string furniture_key(std::string_view text) {
     return key;
 }
 
+// A marked line glued to the text body is content: puts it back. From the body
+// outwards, so that a heading above a table header row that is put back is put
+// back too.
+static void put_back_glued(const std::vector<std::vector<Line>>& pages, std::vector<BandLine>& band) {
+    std::vector<std::vector<BandLine*>> by_page(pages.size());
+    for (BandLine& line : band) {
+        if (line.remove) by_page[line.page].push_back(&line);
+    }
+    for (std::size_t p = 0; p < by_page.size(); ++p) {
+        if (by_page[p].empty()) continue;
+        std::vector<bool> removed(pages[p].size(), false);
+        for (const BandLine* line : by_page[p]) removed[line->index] = true;
+        std::ranges::sort(by_page[p], [](const BandLine* a, const BandLine* b) {   // innermost first
+            if (a->top != b->top) return a->top;
+            return a->offset > b->offset;
+        });
+        for (BandLine* line : by_page[p]) {
+            if (line->page_number) continue;   // never text of the body
+            const Line& l = pages[p][line->index];
+            float nearest = -1;
+            for (std::size_t i = 0; i < pages[p].size(); ++i) {
+                const Line& other = pages[p][i];
+                if (removed[i] || other.figure > 0 || other.text.empty()) continue;
+                const float distance = line->top ? other.baseline - l.baseline : l.baseline - other.baseline;
+                if (distance <= kSlotTolerance) continue;   // the same slot, or further out
+                if (nearest < 0 || distance < nearest) nearest = distance;
+            }
+            if (nearest > 0 && nearest < line->set_apart * l.size) {
+                line->remove = false;
+                removed[line->index] = false;
+            }
+        }
+    }
+}
+
+// ---- Furniture further in than the band ----------------------------------------
+
+namespace {
+
+// Where the margins are wide, the number of the page and the running header stand further in than the band (the standard
+// LaTeX classes print them at 11 to 13 % of the height), and a page that lies on its side has them at another place than the
+// others. Only the outermost row of a page that is not taken out yet can be one, on a page with other text: all the text at
+// one height, so that a label is judged together with its value.
+class FarRows {
+public:
+    FarRows(const std::vector<std::vector<Line>>& pages, std::span<const float> heights, std::size_t text_pages, std::vector<BandLine>& band,
+            FurnitureReport& report)
+        : pages_(pages), heights_(heights), text_pages_(text_pages), band_(band), report_(report), in_band_(pages.size()) {
+        for (std::size_t k = 0; k < band.size(); ++k) in_band_[band[k].page].emplace(band[k].index, k);
+        std::vector<float> sizes;
+        for (const auto& page : pages) {
+            for (const Line& line : page) sizes.push_back(line.size);
+        }
+        if (!sizes.empty()) body_size_ = middle_of(sizes);
+    }
+
+    // Marks what it finds at the top or at the bottom of the pages: up to four rows, one after the other.
+    void mark(bool top) {
+        for (int row = 0; row < 4; ++row) {
+            find_outermost(top);
+            found_.clear();
+            taken_.clear();
+            find_growing_numbers();
+            find_same_words(top);
+            find_known(top);
+            if (found_.empty()) return;
+            mark_found(top);
+        }
+    }
+
+private:
+    struct Row {
+        std::size_t page = 0;
+        std::vector<std::size_t> lines;   // positions in the page, from left to right
+        float offset = 0;                 // distance of the baseline from the page edge
+        float size = 0;                   // of its largest letters
+        std::string text, key;
+        std::string first, last;          // its first and its last cell; empty when it has only one
+    };
+    using Rows = std::vector<const Row*>;
+    struct Found {
+        Rows rows;
+        bool number = false;                  // the numbers of the pages
+        std::optional<std::size_t> pattern;   // the one of the other pages; none: a new one
+    };
+
+    static float middle_of(std::vector<float>& values) {
+        const auto middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
+        std::ranges::nth_element(values, middle);
+        return *middle;
+    }
+
+    void find_outermost(bool top) {
+        outer_.clear();
+        for (std::size_t p = 0; p < pages_.size() && p < heights_.size(); ++p) {
+            const auto from_edge = [&](std::size_t i) { return top ? pages_[p][i].baseline : heights_[p] - pages_[p][i].baseline; };
+            Row row;
+            row.page = p;
+            row.offset = std::numeric_limits<float>::max();
+            float innermost = 0;
+            std::vector<std::size_t> texts;
+            for (std::size_t i = 0; i < pages_[p].size(); ++i) {
+                const auto it = in_band_[p].find(i);
+                if (pages_[p][i].figure > 0 || pages_[p][i].text.empty() || (it != in_band_[p].end() && band_[it->second].remove)) continue;
+                texts.push_back(i);
+                row.offset = std::min(row.offset, from_edge(i));
+                innermost = std::max(innermost, from_edge(i));
+            }
+            if (innermost <= row.offset + kSlotTolerance) continue;   // the only text of its page
+            std::ranges::copy_if(texts, std::back_inserter(row.lines), [&](std::size_t i) { return from_edge(i) <= row.offset + kSlotTolerance; });
+            std::ranges::sort(row.lines, {}, [&](std::size_t i) { return pages_[p][i].x0; });
+            for (const std::size_t i : row.lines) {
+                const Line& line = pages_[p][i];
+                row.text += (row.text.empty() ? "" : " ") + line.text;
+                row.size = std::max(row.size, line.size);
+            }
+            const Line &left = pages_[p][row.lines.front()], &right = pages_[p][row.lines.back()];
+            if (row.lines.size() > 1 || !left.gaps.empty()) {
+                row.first = left.gaps.empty() ? left.text : left.text.substr(0, left.gaps.front());
+                row.last = right.gaps.empty() ? right.text : right.text.substr(right.gaps.back() + 1);
+            }
+            row.key = furniture_key(row.text);
+            outer_.push_back(std::move(row));
+        }
+    }
+
+    Rows at_one_place(Rows rows) const {
+        if (rows.empty()) return rows;
+        std::vector<float> offsets;
+        for (const Row* r : rows) offsets.push_back(r->offset);
+        const float place = middle_of(offsets);
+        std::erase_if(rows, [&](const Row* r) { return std::fabs(r->offset - place) > kSlotTolerance || r->offset > kFarBand * heights_[r->page]; });
+        return rows;
+    }
+
+    // Numbers that grow with the pages, on half of them. A bare number can stand anywhere below the text.
+    void find_growing_numbers() {
+        std::map<long, Rows> by_offset;   // number minus page
+        for (const Row& row : outer_) {
+            const std::vector<long> numbers = numbers_in(row.text);
+            const auto n = is_bare_number(row.key) && !numbers.empty() ? std::optional(numbers.front()) : number_at_the_edge(row.key, row.text);
+            if (n && row.size <= 1.3f * body_size_) by_offset[*n - static_cast<long>(row.page)].push_back(&row);
+        }
+        for (const auto& [offset, rows] : by_offset) {
+            Rows bare, with_words;
+            std::map<std::string_view, std::size_t> counted;   // "question #"
+            for (const Row* r : rows) {
+                (is_bare_number(r->key) ? bare : with_words).push_back(r);
+                if (is_word_and_number(r->key)) ++counted[r->key];
+            }
+            std::erase_if(with_words, [&](const Row* r) { return counted.contains(r->key) && 2 * counted[r->key] > rows.size(); });
+            with_words = at_one_place(std::move(with_words));
+            if (2 * (bare.size() + with_words.size()) < std::max(text_pages_, std::size_t{6})) continue;
+            for (const Row& row : outer_) {   // the pages in front, counted "i", "ii", ...
+                if (!bare.empty() && row.key == "#" && numbers_in(row.text).empty() && row.size == bare.front()->size) bare.push_back(&row);
+            }
+            bare.insert(bare.end(), with_words.begin(), with_words.end());
+            take(std::move(bare), true);
+        }
+    }
+
+    // Whether a row belongs to the header that is taken out already: its next row.
+    bool goes_on_a_header(const Row& row, bool top) const {
+        const BandLine* nearest = nullptr;
+        for (const auto& [index, k] : in_band_[row.page]) {
+            if (band_[k].remove && band_[k].top == top && (nearest == nullptr || band_[k].offset > nearest->offset)) nearest = &band_[k];
+        }
+        return nearest == nullptr || row.offset - nearest->offset <= 2.0f * std::max(row.size, pages_[row.page][nearest->index].size);
+    }
+
+    // The very same words at one place on many pages; or a title beside one that changes from chapter to chapter.
+    void find_same_words(bool top) {
+        std::map<std::string_view, Rows> by_text, by_first, by_last;
+        for (const Row& row : outer_) {
+            if (taken_.contains(&row)) continue;
+            by_text[row.text].push_back(&row);
+            if (!row.first.empty()) by_first[row.first].push_back(&row);
+            if (!row.last.empty()) by_last[row.last].push_back(&row);
+        }
+        const auto on_many_pages = [&](const Rows& all) {
+            Rows rows = at_one_place(all);
+            std::erase_if(rows, [&](const Row* r) { return taken_.contains(r); });
+            if (rows.size() < kManyPages) std::erase_if(rows, [&](const Row* r) { return !goes_on_a_header(*r, top); });
+            const bool one_side = std::ranges::all_of(rows, [&](const Row* r) { return r->page % 2 == rows.front()->page % 2; });
+            const double of_pages = static_cast<double>(text_pages_) / (one_side ? 2 : 1);
+            if (rows.size() < 4 || static_cast<double>(rows.size()) < kMinRepeated * of_pages) rows.clear();
+            return rows;
+        };
+        for (const auto& [text, all] : by_text) {
+            Rows rows = on_many_pages(all);
+            if (!rows.empty() && !take_turns(rows)) take(std::move(rows), false);
+        }
+        // The part that changes names a chapter: the same for some pages, and it does not come again. On a form ("Order
+        // number | 4711", "Class | B") it tells something about its page.
+        for (const auto* parts : {&by_first, &by_last}) {
+            for (const auto& [text, all] : *parts) {
+                Rows rows = on_many_pages(all);
+                std::set<std::string_view> texts;
+                std::size_t changes = 0;
+                for (std::size_t k = 0; k < rows.size(); ++k) {
+                    texts.insert(rows[k]->text);
+                    changes += k == 0 || rows[k]->text != rows[k - 1]->text;
+                }
+                if (texts.size() > 1 && changes == texts.size() && 3 * texts.size() <= rows.size()) take(std::move(rows), false);
+            }
+        }
+    }
+
+    // Known from other pages, and printed in the same letters.
+    void find_known(bool top) {
+        for (const Row& row : outer_) {
+            if (taken_.contains(&row) || is_bare_number(row.key) || row.offset > kFarBand * heights_[row.page] || !goes_on_a_header(row, top)) continue;
+            std::optional<std::size_t> pattern;
+            const bool known = std::ranges::all_of(row.lines, [&](std::size_t i) {
+                const Line& line = pages_[row.page][i];
+                const std::string key = furniture_key(line.text);
+                const auto same = std::ranges::find_if(band_, [&](const BandLine& b) {
+                    const Line& other = pages_[b.page][b.index];
+                    return b.remove && b.top == top && b.key == key && other.font == line.font && other.bold == line.bold &&
+                           std::fabs(other.size - line.size) < 0.05f * line.size;
+                });
+                if (same != band_.end()) pattern = same->pattern;
+                return same != band_.end();
+            });
+            if (known) found_.push_back({{&row}, false, pattern});
+        }
+    }
+
+    // Whether the words of these rows take turns with others at the same place: the values of a form, not a header.
+    bool take_turns(const Rows& rows) const {
+        const bool one_side = std::ranges::all_of(rows, [&](const Row* r) { return r->page % 2 == rows.front()->page % 2; });
+        std::set<std::string_view> others;
+        std::size_t runs = 0;
+        bool inside = false;
+        for (const Row& row : outer_) {
+            if ((one_side && row.page % 2 != rows.front()->page % 2) || std::fabs(row.offset - rows.front()->offset) > kSlotTolerance) continue;
+            const bool same = row.text == rows.front()->text;
+            runs += same && !inside;
+            if (!same) others.insert(row.text);
+            inside = same;
+        }
+        return runs > others.size() + 1;
+    }
+
+    void take(Rows rows, bool number) {
+        if (rows.empty()) return;
+        taken_.insert(rows.begin(), rows.end());
+        found_.push_back({std::move(rows), number, {}});
+    }
+
+    void mark_found(bool top) {
+        for (const auto& [rows, number, pattern] : found_) {
+            const bool many = rows.size() >= kManyPages, most = many && 3 * rows.size() >= 2 * text_pages_;
+            for (const Row* row : rows) {
+                for (const std::size_t i : row->lines) {
+                    const auto [it, is_new] = in_band_[row->page].emplace(i, band_.size());
+                    BandLine& line = is_new ? band_.emplace_back() : band_[it->second];
+                    line.page = row->page;
+                    line.index = i;
+                    line.top = top;
+                    line.offset = row->offset;
+                    line.key = furniture_key(pages_[row->page][i].text);
+                    line.remove = true;
+                    line.page_number = number;
+                    line.set_apart = most ? 0 : many ? kSameWordsGlued : kGluedToBody;
+                    line.pattern = pattern.value_or(report_.patterns.size());
+                }
+            }
+            if (!pattern) report_.patterns.emplace_back().top = top;
+        }
+    }
+
+    const std::vector<std::vector<Line>>& pages_;
+    std::span<const float> heights_;
+    std::size_t text_pages_;
+    std::vector<BandLine>& band_;
+    FurnitureReport& report_;
+    std::vector<std::map<std::size_t, std::size_t>> in_band_;   // line of the page -> its candidate
+    float body_size_ = 0;
+    std::vector<Row> outer_;
+    std::vector<Found> found_;
+    std::set<const Row*> taken_;
+};
+
+// Puts the head of a table back that stands on every page: rows of a table follow it on nearly all of its pages.
+void put_back_table_heads(const std::vector<std::vector<Line>>& pages, std::vector<BandLine>& band) {
+    std::vector<std::vector<bool>> removed(pages.size());
+    std::map<std::pair<std::size_t, std::string_view>, std::vector<BandLine*>> lines_of;   // pattern and key
+    for (std::size_t p = 0; p < pages.size(); ++p) removed[p].assign(pages[p].size(), false);
+    for (BandLine& line : band) {
+        if (!line.remove) continue;
+        removed[line.page][line.index] = true;
+        if (!line.page_number && line.top) lines_of[{line.pattern, line.key}].push_back(&line);
+    }
+    const auto heads_a_table_here = [&](const BandLine* c) {
+        const std::vector<Line>& page = pages[c->page];
+        const Line& head = page[c->index];
+        const Line* next = nullptr;
+        for (std::size_t i = 0; i < page.size(); ++i) {
+            if (removed[c->page][i] || page[i].figure > 0 || page[i].text.empty() || page[i].baseline <= head.baseline + kSlotTolerance) continue;
+            if (next == nullptr || page[i].baseline < next->baseline) next = &page[i];
+        }
+        return next != nullptr && next->baseline - head.baseline < kGluedToBody * head.size && heads_a_table(page, head.baseline, next->baseline);
+    };
+    for (bool again = true; again;) {   // from the body outwards: a head can have several rows
+        again = false;
+        std::vector<BandLine*> heads;
+        for (const auto& [key, lines] : lines_of) {
+            const auto count = static_cast<std::size_t>(std::ranges::count_if(lines, heads_a_table_here));
+            if (5 * count >= 4 * lines.size()) heads.insert(heads.end(), lines.begin(), lines.end());
+        }
+        for (BandLine* line : heads) {
+            if (!line->remove) continue;
+            line->remove = removed[line->page][line->index] = false;
+            again = true;
+        }
+    }
+}
+
+}  // namespace
+
 static FurnitureReport remove_furniture_general(std::vector<std::vector<Line>>& pages,
                                                 std::span<const float> page_heights,
                                                 const FurnitureOptions& options) {
@@ -337,7 +740,6 @@ static FurnitureReport remove_furniture_general(std::vector<std::vector<Line>>& 
             band.push_back(std::move(candidate));
         }
     }
-    if (band.empty()) return report;
 
     // 2. Order: top zone first; inside a zone from the page edge inwards.
     std::ranges::sort(band, [](const BandLine& a, const BandLine& b) {
@@ -373,8 +775,9 @@ static FurnitureReport remove_furniture_general(std::vector<std::vector<Line>>& 
         std::vector<const BandLine*> by_page;
         for (const BandLine& line : slot) by_page.push_back(&line);
         std::ranges::sort(by_page, {}, &BandLine::page);
-        PageCounter keys, heads, tails;
+        PageCounter words, keys, heads, tails;
         for (const BandLine* line : by_page) {
+            words.add(pages[line->page][line->index].text, line->page);
             keys.add(line->key, line->page);
             heads.add(line->head, line->page);
             tails.add(line->tail, line->page);
@@ -415,14 +818,7 @@ static FurnitureReport remove_furniture_general(std::vector<std::vector<Line>>& 
         // page ("10 Kinetis ... Rev. 2" on page 10, "11 ..." on page 11).
         {
             PageCounter offsets;
-            // Only a number at the start or the end of the line, where page numbers stand.
-            const auto page_number_of = [&](const BandLine& line) -> std::optional<long> {
-                const std::vector<long> numbers = numbers_in(pages[line.page][line.index].text);
-                if (numbers.empty()) return std::nullopt;
-                if (line.key == "#" || line.key.starts_with("# ")) return numbers.front();
-                if (line.key.ends_with(" #")) return numbers.back();
-                return std::nullopt;
-            };
+            const auto page_number_of = [&](const BandLine& line) { return number_at_the_edge(line.key, pages[line.page][line.index].text); };
             for (const BandLine* line : by_page) {
                 if (const auto n = page_number_of(*line)) {
                     offsets.add(std::to_string(*n - static_cast<long>(line->page)), line->page);
@@ -490,47 +886,23 @@ static FurnitureReport remove_furniture_general(std::vector<std::vector<Line>>& 
                           (same_affix && (pages[line.page].size() > 1 || with_number)) ||
                           (by_style && options.styles->role_of(pages[line.page][line.index]) == Role::Furniture);
             line.pattern = pattern_index;
-            line.everywhere = static_cast<double>(keys.pages(line.key)) >= kEverywhere * static_cast<double>(text_pages);
+            const std::size_t same_words = words.pages(pages[line.page][line.index].text);
+            if (static_cast<double>(keys.pages(line.key)) >= kEverywhere * static_cast<double>(text_pages)) line.set_apart = 0;
+            if (same_words >= kManyPages) line.set_apart = 3 * same_words >= 2 * text_pages ? 0 : std::min(line.set_apart, kSameWordsGlued);
             if (!line.remove) zone_blocked[line.page] = true;
         }
         report.patterns.push_back(std::move(pattern));
     }
 
-    // 3b. A marked line glued to the text body is content: put it back. From
-    // the body outwards, so that a heading above a table header row that is
-    // put back is put back too.
-    {
-        std::vector<std::vector<BandLine*>> by_page(pages.size());
-        for (BandLine& line : band) {
-            if (line.remove) by_page[line.page].push_back(&line);
-        }
-        for (std::size_t p = 0; p < by_page.size(); ++p) {
-            if (by_page[p].empty()) continue;
-            std::vector<bool> removed(pages[p].size(), false);
-            for (const BandLine* line : by_page[p]) removed[line->index] = true;
-            // Innermost first: band is sorted from the page edge inwards.
-            std::ranges::sort(by_page[p], [](const BandLine* a, const BandLine* b) {
-                if (a->top != b->top) return a->top;
-                return a->offset > b->offset;
-            });
-            for (BandLine* line : by_page[p]) {
-                if (line->page_number || line->everywhere) continue;   // never text of the body
-                const Line& l = pages[p][line->index];
-                float nearest = -1;
-                for (std::size_t i = 0; i < pages[p].size(); ++i) {
-                    const Line& other = pages[p][i];
-                    if (removed[i] || other.figure > 0 || other.text.empty()) continue;
-                    const float distance = line->top ? other.baseline - l.baseline : l.baseline - other.baseline;
-                    if (distance <= kSlotTolerance) continue;   // the same slot, or further out
-                    if (nearest < 0 || distance < nearest) nearest = distance;
-                }
-                if (nearest > 0 && nearest < kGluedToBody * l.size) {
-                    line->remove = false;
-                    removed[line->index] = false;
-                }
-            }
-        }
-    }
+    // 3a. What stands further in, or elsewhere than on the other pages. A line that is glued to the body stops the search.
+    put_back_glued(pages, band);
+    FarRows far(pages, page_heights, text_pages, band, report);
+    far.mark(true);
+    far.mark(false);
+
+    // 3b. Content that repeats is put back.
+    put_back_table_heads(pages, band);
+    put_back_glued(pages, band);
 
     // What each slot removed, after the lines glued to the body were put back.
     {
