@@ -82,6 +82,56 @@ bool starts_list_item(std::string_view s) {
     return close == ')' || (close == '.' && !letter);
 }
 
+// True when a sentence ends with the line. A quotation mark or a bracket may stand behind the full stop, and the numbers
+// of notes ("... is not known.12,13").
+bool ends_sentence(std::string_view s) {
+    bool notes = false;
+    for (bool again = true; again;) {
+        again = false;
+        for (const std::string_view sign : {"\"", "'", ")", "]", "[", ",", "-", "\u2013", "\u201D", "\u2019", "\u00BB"}) {
+            if (!s.ends_with(sign)) continue;
+            s.remove_suffix(sign.size());
+            again = true;
+        }
+        if (!s.empty() && is_digit(s.back())) {
+            s.remove_suffix(1);
+            again = notes = true;
+        }
+    }
+    if (notes && s.ends_with(' ')) s.remove_suffix(1);
+    if (notes && s.size() > 1 && is_digit(s[s.size() - 2])) return false;   // "version 3.14"
+    return std::ranges::any_of(std::initializer_list<std::string_view>{".", "!", "?", "\u0964", "\u3002"},
+                               [&](std::string_view stop) { return s.ends_with(stop); });
+}
+
+// 1 when a line begins further right than the line right above it, -1 when it goes back to the left, else 0. Only a step
+// of the size that sets a line in counts: less is chance, more is another place on the page. The items of a list have
+// their own steps (the lines below "1. The first" stand under its words); they tell nothing.
+int side_step(const Line& above, const Line& line, float line_pitch) {
+    const float size = std::max(line.size, 1.0f);
+    const float down = line.baseline - above.baseline, right = line.x0 - above.x0;
+    if (line.page != above.page || down <= 0 || down > line_pitch * 1.35f * size) return 0;
+    if (std::fabs(right) < 0.6f * size || std::fabs(right) > 4.0f * size) return 0;
+    if (starts_list_item(right > 0 ? above.text : line.text)) return 0;
+    return right > 0 ? 1 : -1;
+}
+
+// Where lines step to the right, they begin a paragraph (its first line is set in) or go on an entry (all its lines but
+// the first are set in: a list of literature). The ends of the sentences tell which: before the set-in line of a
+// paragraph a sentence ends, and after it the text goes on; with the entries it is the other way round.
+bool first_lines_are_set_in(std::span<const Line> lines, std::span<const ParagraphKind> kinds, float line_pitch) {
+    std::size_t paragraphs = 0, entries = 0;
+    for (std::size_t i = 1; i < lines.size(); ++i) {
+        if (kinds[i] != ParagraphKind::Text || kinds[i - 1] != ParagraphKind::Text) continue;
+        const int step = side_step(lines[i - 1], lines[i], line_pitch);
+        if (step == 0) continue;
+        const std::string_view before = lines[i - 1].text;
+        const bool ended = ends_sentence(before) || before.substr(before.find_last_of(' ') + 1).contains("://");   // many entries end so
+        ++(ended == (step > 0) ? paragraphs : entries);
+    }
+    return paragraphs > 2 * entries;
+}
+
 // Appends the next line of a paragraph. A term broken at a hyphen at the end
 // of a line ("inter-" / "rupt", "RS-" / "485") continues without a space, and
 // without the hyphen when `words` tells that it only stands for the line break.
@@ -1281,6 +1331,15 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
                next.x0 >= term.x0 + 0.8f * size && next.x0 <= term.x0 + 6.0f * size;
     };
 
+    // Paragraphs with no space between them: the first line of each is set in, as most journals and many books print it.
+    const bool set_in = first_lines_are_set_in(lines, kinds, line_pitch);
+    bool began_set_in = false;   // `current` began with such a line
+    const auto is_set_in = [&](const Line& line) {
+        if (!set_in || !ends_sentence(previous->text)) return false;
+        const bool after_one_line = began_set_in && text_lines.size() == 1 && std::fabs(line.x0 - previous->x0) < 0.3f * line.size;
+        return after_one_line || side_step(*previous, line, line_pitch) > 0;
+    };
+
     for (std::size_t index = 0; index < lines.size(); ++index) {
         const Line& line = lines[index];
         if (line.figure > 0) {   // a figure: a block of its own between the paragraphs
@@ -1348,6 +1407,7 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
         }
 
         bool start_new = previous == nullptr || is_empty() || kind != current.kind;
+        bool first_line = false;   // of a paragraph, known by being set in
         if (!start_new && kind == ParagraphKind::Rows) {
             start_new = line.page != previous->page;
         } else if (!start_new && kind == ParagraphKind::Code) {
@@ -1377,12 +1437,14 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
                 // previous line ended a sentence.
                 start_new = text::ends_with_sentence_punct(previous->text);
             } else {
-                start_new = step > line_pitch * 1.35f * size;
+                start_new = first_line = is_set_in(line);
+                if (step > line_pitch * 1.35f * size) start_new = true;
             }
         }
 
         if (start_new) {
             flush();
+            began_set_in = first_line;
             current.page = line.page;
             current.kind = kind;
             term_indent = kind == ParagraphKind::Text && starts_term(index) ? lines[index + 1].x0 : 0;

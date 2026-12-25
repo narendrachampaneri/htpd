@@ -547,6 +547,12 @@ changes:
   the line: `interrupt`, when this word stands whole in another place and
   `inter-rupt` stands inside no line. Over a page break it always stays.
   (`--dehyphenate` leaves it out of every lower-case word of a paragraph.)
+* **A paragraph begins** below a larger space, at a list item, where the size
+  of the letters changes, and at the top of a page or a column when a sentence
+  ended before it. Many journals and books print no space between their
+  paragraphs and set the first line of each in: there a paragraph begins at
+  such a line, when a sentence ended before it. In a list whose later lines are
+  set in (literature), such a line goes on the entry.
 * **Spaces**: any kind of space becomes one ordinary space, and several
   spaces become one. A gap between two words that the PDF stores without a
   space becomes a space, too. In monospace blocks the spaces are kept as they

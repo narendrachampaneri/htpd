@@ -2198,6 +2198,58 @@ TEST(paragraphs_follow_spacing_pages_and_lists) {
     CHECK_EQ(dehyphenated[4].text, std::string("An interrupt and RS-485 stay intact."));
 }
 
+TEST(paragraphs_begin_where_the_first_line_is_set_in) {
+    // No space between the paragraphs: only the first line of each stands further right (most journals, many books).
+    const auto page = [](std::initializer_list<std::pair<const char*, float>> text) {
+        std::vector<Line> lines;
+        for (const auto& [words, x0] : text) {
+            lines.push_back(make_line(0, words, 100.0f + 13.0f * static_cast<float>(lines.size()), 10, false, x0));
+        }
+        return lines;
+    };
+    const auto paragraphs = build_paragraphs(page({{"The first paragraph begins at the edge", 72},
+                                                   {"and ends here.", 72},
+                                                   {"The second one is set in and has a", 84},
+                                                   {"full stop. It ends with a note.12,13", 72},
+                                                   {"A paragraph of one line.", 84},
+                                                   {"The last one follows it (as the", 84},
+                                                   {"others do).", 72}}),
+                                             1.3f);
+    REQUIRE(paragraphs.size() == 4);
+    CHECK_EQ(paragraphs[0].text, std::string("The first paragraph begins at the edge and ends here."));
+    CHECK_EQ(paragraphs[1].text, std::string("The second one is set in and has a full stop. It ends with a note.12,13"));
+    CHECK_EQ(paragraphs[2].text, std::string("A paragraph of one line."));
+    CHECK_EQ(paragraphs[3].text, std::string("The last one follows it (as the others do)."));
+
+    // The lines of a list are set in for another reason. They do not hide the paragraphs, and an item stays whole.
+    const auto list = build_paragraphs(page({{"The first paragraph ends here. 7", 72},
+                                             {"The second one is set in and goes", 84},
+                                             {"on for two lines.", 72},
+                                             {"1. An item.", 72},
+                                             {"It has a second line.", 84},
+                                             {"2. An item that goes on in", 72},
+                                             {"the second line", 84},
+                                             {"3. An item that goes on in", 72},
+                                             {"the second line.", 84}}),
+                                       1.3f);
+    REQUIRE(list.size() == 5);
+    CHECK_EQ(list[1].text, std::string("The second one is set in and goes on for two lines."));
+    CHECK_EQ(list[2].text, std::string("1. An item. It has a second line."));
+
+    // Not certain, so the text stays in one piece: the sentence goes on; what follows a colon; entries whose later
+    // lines are set in; a line that is hardly set in, or far away.
+    CHECK_EQ(build_paragraphs(page({{"The text goes round a", 72}, {"small picture at the", 84}, {"left.", 72}}), 1.3f).size(), std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"The sum is defined as:", 72}, {"s = a + b", 84}, {"where a is a number.", 72}}), 1.3f).size(), std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"Adams B. On pumps. Oxford.", 72}, {"2010.", 84}, {"Brown C. On valves. Berlin.", 72}, {"2011.", 84}}), 1.3f).size(),
+             std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"Adams B. On pumps. 2010.", 72}, {"https://doi.org/10.1/a", 84}, {"Brown C. On valves. 2011.", 72},
+                                    {"https://doi.org/10.1/b", 84}}), 1.3f).size(), std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"The newest one is", 72}, {"version 3.14", 72}, {"beside a small", 84}, {"picture.", 72}}), 1.3f).size(),
+             std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"One line. And", 72}, {"one more.", 72}, {"Hardly set in, and", 75}, {"it goes on.", 72}}), 1.3f).size(), std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"One line. And", 72}, {"one more.", 72}, {"Set in the middle", 172}, {"it goes on.", 72}}), 1.3f).size(), std::size_t{1});
+}
+
 namespace {
 
 WholeWords whole_words(std::initializer_list<const char*> lines) {

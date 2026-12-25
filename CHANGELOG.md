@@ -28,6 +28,7 @@ the file format may still change ([`docs/FORMAT.md`](docs/FORMAT.md), section 10
 - The Claude Code plugin answers a question about a PDF in one step, without converting it first.
 - Headings are found in many more documents: `1 | Introduction`, headings that differ only in colour or
   weight, headers of the right pages only. Entries of a list of references are no headings any more.
+- Paragraphs that only a set-in first line tells apart (most journals, many books) are paragraphs of their own.
 - Tables that the PDF stores cell by cell, and columns set close together, come out in the right rows.
 - Words broken at the end of a line are written whole when the document shows them whole in another place.
 - The reader understands merged cells and tables over several pages. Its re-ranker was trained again.

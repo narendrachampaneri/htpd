@@ -417,6 +417,19 @@ brackets and roots of formulas that are drawn in pieces stay unread; a single wr
 What a page shows of a font counts for that page and the ones after it, not for the ones before.
 How the network was trained, on what, and how to do it again: [`model/README.md`](../model/README.md).
 
+## Where a paragraph begins
+
+Most journals and many books print no space between their paragraphs: only the first line of each is set in. A list of
+literature looks alike, but there the first line stands at the edge and the later ones are set in. One line alone does
+not tell which of the two it is, the ends of the sentences in the whole section do (`first_lines_are_set_in` in
+`src/sections.cpp`): before the set-in line of a paragraph a sentence ends, before the set-in line of an entry it mostly
+goes on. Where the section speaks for paragraphs, a new one begins at every set-in line that follows the end of a
+sentence. Everything else stays in one piece: a formula after a colon, text that runs round a picture, a line that is
+set in by less than 0.6 or more than 4 letter sizes.
+
+Measured on the 100 `articles` of `tests/bench/articles.list`: 82 % of the paragraphs of the publishers' texts are a
+paragraph of their own in the file, 34 % before. No other number of the bench changed.
+
 ## Words broken at the end of a line
 
 "inter-" at the end of a line and "rupt" on the next one are one word. "well-" and "known" are two, with a hyphen
