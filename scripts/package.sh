@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Packs the program for a release: OUT/htpd-<version>-linux-<x64|arm64>.tar.gz, and its SHA-256.
+# Packs the program for a release: OUT/htpd-linux-<x64|arm64>.tar.gz, and its SHA-256. The name holds no version, so
+# https://github.com/narendrachampaneri/htpd/releases/latest/download/htpd-linux-x64.tar.gz is always the newest one.
 #
 #   make && scripts/package.sh [OUT]          (default: dist)
 #
@@ -16,7 +17,7 @@ case "$(uname -m)" in
     aarch64|arm64) arch=arm64 ;;
     *) arch="$(uname -m)" ;;
 esac
-name="htpd-$version-linux-$arch"
+name="htpd-linux-$arch"
 
 # A package without the network would answer much worse, and nobody would notice.
 if ! "$build/htpd" ask examples/single-file/sample.htpd "How hot may it get?" --no-cache 2>&1 >/dev/null | { ! grep -q .; }; then
