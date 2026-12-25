@@ -61,7 +61,7 @@ jobs:
         run: |
           (cd dist && sha256sum -c *.sha256 && tar xzf *.tar.gz)
           docker run --rm --network none -v "$PWD:/w:ro" "${{ matrix.system }}" \
-            /w/dist/htpd-*/htpd ask /w/tests/data/sample.pdf "How hot may it get?" --no-cache | tee answer.txt
+            /w/dist/htpd-linux-${{ matrix.arch }}/htpd ask /w/tests/data/sample.pdf "How hot may it get?" --no-cache | tee answer.txt
           grep -q "exceeds 85 °C" answer.txt
 
   release:
