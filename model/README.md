@@ -1,3 +1,13 @@
+# The neural networks of HTPD
+
+| Network | What it does | Where it runs | Model card |
+|---|---|---|---|
+| **Search network** | Finds the passages that answer a question | `htpd ask` and `htpd mcp` | [`search/README.md`](search/README.md) |
+| **Sign network** | Reads a sign from its shape when its code in the PDF is wrong | `htpd convert` | [below](#the-network-that-reads-signs---model-card) |
+| **Re-ranker** | Puts the best section first | the reader in Python | [below](#the-re-ranker---model-card) |
+
+All of them run on a normal processor, without a library, a graphics card or the internet.
+
 # The re-ranker - model card
 
 The reader finds about 20 candidate sections for a question by word search
