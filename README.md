@@ -100,11 +100,11 @@ were made: [model card](model/search/README.md#how-good-it-is).
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Words of the article found, in the right order | **99.6 %** | 94.7 % | 97.7 % | 98.8 % | 98.1 % | 54.8 % | **99.6 %** |
 | Paragraphs in one piece | **95.9 %** | 80.8 % | 82.6 % | 86.0 % | 83.8 % | 25.3 % | 93.9 % |
-| Headings found | **86.7 %** | - | - | - | 81.6 % | - | 83.8 % |
+| Headings found | **87.1 %** | - | - | - | 81.6 % | - | 83.8 % |
 | Table cells in the right row | **93.0 %** | - | - | - | 86.4 % | 38.4 % | 88.6 % |
 | Special signs found (± ≤ × μ β ...) | **98.0 %** | 83.0 % | 83.5 % | 83.2 % | 83.4 % | 83.1 % | 79.9 % |
 | Tokens per page | **1,097** | 1,132 | 1,147 | 1,143 | 1,298 | 1,301 | 1,113 |
-| Seconds per page | 0.042 | 0.007 | 0.018 | **0.002** | 0.348 | 0.092 | 1.847 |
+| Seconds per page | 0.040 | 0.007 | 0.018 | **0.002** | 0.348 | 0.092 | 1.847 |
 
 <!-- made by tests/bench/compare_tools.py: end -->
 
