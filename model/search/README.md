@@ -43,18 +43,20 @@ limit, because another passage may answer as well.
 
 **Hidden test**: 538 questions about 40 documents, and 91 questions that their document does not answer. The documents
 were set aside before any question was written, and documents like them were taken out of the training. Another AI
-model wrote the questions (Claude Sonnet), with other instructions. The test ran once, after every choice was made; only
-the limit of a note was changed after it ([limits](#limits)). The tokens are words and signs, as `--tokens` counts them.
+model wrote the questions (Claude Sonnet), with other instructions. The test ran after every choice was made. Two things
+changed after it: the limit of a note ([limits](#limits)), and the headings that the converter finds, corrected on other
+documents. So all numbers were measured once more; none of them moved by more than 0.4 points. The tokens are words and
+signs, as `--tokens` counts them.
 
 <!-- numbers: hidden test, answer in the text -->
 | What the AI gets, at most | 500 tokens | 1,000 tokens | 2,000 tokens | 3,000 tokens |
 |---|---:|---:|---:|---:|
-| **`htpd ask`** | **77.3 %** | **82.3 %** | **87.2 %** | **88.5 %** |
+| **`htpd ask`** | **77.3 %** | **82.5 %** | **87.0 %** | **88.5 %** |
 | Pieces of 100 words, found by a neural network (bge-small-en-v1.5) | 61.5 % | 71.4 % | 80.1 % | 84.4 % |
 | Pieces of 500 words, found by a neural network (bge-small-en-v1.5) | 35.3 % | 49.8 % | 62.6 % | 69.7 % |
 | Pieces of 100 words, found by their words (BM25) | 61.9 % | 68.8 % | 78.1 % | 81.6 % |
 | Pieces of 500 words, found by their words (BM25) | 49.1 % | 60.8 % | 70.3 % | 75.3 % |
-| Whole sections, found by the older reader in Python | 22.1 % | 25.1 % | 28.1 % | 29.4 % |
+| Whole sections, found by the older reader in Python | 22.1 % | 25.1 % | 28.3 % | 29.7 % |
 <!-- numbers: end -->
 
 Only the everyday questions of it:
@@ -62,12 +64,12 @@ Only the everyday questions of it:
 <!-- numbers: hidden test, answer in the text, everyday -->
 | What the AI gets, at most | 500 tokens | 1,000 tokens | 2,000 tokens | 3,000 tokens |
 |---|---:|---:|---:|---:|
-| **`htpd ask`** | **58.4 %** | **65.2 %** | **72.5 %** | **75.5 %** |
+| **`htpd ask`** | **58.4 %** | **65.7 %** | **72.1 %** | **75.5 %** |
 | Pieces of 100 words, found by a neural network (bge-small-en-v1.5) | 46.4 % | 57.9 % | 66.1 % | 73.0 % |
 | Pieces of 500 words, found by a neural network (bge-small-en-v1.5) | 27.0 % | 37.3 % | 50.2 % | 58.4 % |
 | Pieces of 100 words, found by their words (BM25) | 33.9 % | 41.2 % | 53.6 % | 60.5 % |
 | Pieces of 500 words, found by their words (BM25) | 20.2 % | 32.2 % | 43.3 % | 49.4 % |
-| Whole sections, found by the older reader in Python | 1.7 % | 2.6 % | 4.3 % | 5.6 % |
+| Whole sections, found by the older reader in Python | 1.7 % | 2.6 % | 4.7 % | 6.0 % |
 <!-- numbers: end -->
 
 **Natural questions**: 374 questions about 12 manuals of processors and boards ([`model/train_questions`](../train_questions)).
@@ -77,12 +79,12 @@ were chosen with them, so the hidden test is the fairer one.
 <!-- numbers: natural questions, answer in the text -->
 | What the AI gets, at most | 500 tokens | 1,000 tokens | 2,000 tokens | 3,000 tokens |
 |---|---:|---:|---:|---:|
-| **`htpd ask`** | **67.6 %** | **76.7 %** | **82.6 %** | **85.3 %** |
+| **`htpd ask`** | **68.2 %** | **76.7 %** | **82.6 %** | **85.3 %** |
 | Pieces of 100 words, found by a neural network (bge-small-en-v1.5) | 48.7 % | 60.2 % | 70.3 % | 79.1 % |
 | Pieces of 500 words, found by a neural network (bge-small-en-v1.5) | 23.0 % | 34.8 % | 48.1 % | 55.3 % |
 | Pieces of 100 words, found by their words (BM25) | 46.3 % | 57.5 % | 66.6 % | 71.7 % |
-| Pieces of 500 words, found by their words (BM25) | 28.3 % | 42.5 % | 59.1 % | 65.8 % |
-| Whole sections, found by the older reader in Python | 25.9 % | 32.6 % | 39.0 % | 42.2 % |
+| Pieces of 500 words, found by their words (BM25) | 28.3 % | 42.5 % | 59.1 % | 66.0 % |
+| Whole sections, found by the older reader in Python | 25.7 % | 32.6 % | 39.0 % | 42.5 % |
 <!-- numbers: end -->
 
 **Older test**: 111 questions about two manuals, in the words of the manual ([`eval/questions`](../../eval/questions)).

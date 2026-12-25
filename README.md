@@ -81,7 +81,7 @@ often do the words that answer stand in the text that the AI gets?
 <!-- numbers, short: hidden test, answer in the text -->
 | What the AI gets, at most | 500 tokens | 1,000 tokens | 2,000 tokens | 3,000 tokens |
 |---|---:|---:|---:|---:|
-| **`htpd ask`** | **77.3 %** | **82.3 %** | **87.2 %** | **88.5 %** |
+| **`htpd ask`** | **77.3 %** | **82.5 %** | **87.0 %** | **88.5 %** |
 | Pieces of 100 words, found by a neural network (bge-small-en-v1.5) | 61.5 % | 71.4 % | 80.1 % | 84.4 % |
 | Pieces of 100 words, found by their words (BM25) | 61.9 % | 68.8 % | 78.1 % | 81.6 % |
 <!-- numbers: end -->

@@ -3,16 +3,16 @@
   {
    "system": "ask",
    "limit": 500,
-   "answer in the first part": 0.39037433155080214,
-   "answer in the text": 0.6764705882352942,
-   "answer in the text, all": 0.6764705882352942,
-   "tokens": 400.120320855615,
-   "unsure, wrongly": 0.05080213903743316,
-   "plus or minus": 0.047413456141963226,
+   "answer in the first part": 0.393048128342246,
+   "answer in the text": 0.6818181818181818,
+   "answer in the text, all": 0.6818181818181818,
+   "tokens": 400.4572192513369,
+   "unsure, wrongly": 0.0481283422459893,
+   "plus or minus": 0.04720546053674078,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.17706153227046212
+   "seconds for a question": 0.18229259335420986
   },
   {
    "system": "ask",
@@ -20,27 +20,27 @@
    "answer in the first part": 0.40641711229946526,
    "answer in the text": 0.767379679144385,
    "answer in the text, all": 0.767379679144385,
-   "tokens": 802.8663101604278,
-   "unsure, wrongly": 0.05080213903743316,
+   "tokens": 803.25935828877,
+   "unsure, wrongly": 0.0481283422459893,
    "plus or minus": 0.042820254357906984,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.18538556634423567
+   "seconds for a question": 0.18066075268913717
   },
   {
    "system": "ask",
    "limit": 2000,
-   "answer in the first part": 0.4090909090909091,
+   "answer in the first part": 0.4117647058823529,
    "answer in the text": 0.8262032085561497,
    "answer in the text, all": 0.8262032085561497,
-   "tokens": 1565.3609625668448,
-   "unsure, wrongly": 0.05080213903743316,
+   "tokens": 1565.3796791443851,
+   "unsure, wrongly": 0.0481283422459893,
    "plus or minus": 0.03840471849425631,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.18050516607927128
+   "seconds for a question": 0.179509030306403
   },
   {
    "system": "ask",
@@ -48,13 +48,13 @@
    "answer in the first part": 0.4117647058823529,
    "answer in the text": 0.8529411764705882,
    "answer in the text, all": 0.8529411764705882,
-   "tokens": 2247.5695187165775,
-   "unsure, wrongly": 0.05080213903743316,
+   "tokens": 2245.9598930481284,
+   "unsure, wrongly": 0.0481283422459893,
    "plus or minus": 0.035894288930071586,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.18033071443996326
+   "seconds for a question": 0.1878827038933249
   },
   {
    "system": "vectors",
@@ -63,13 +63,13 @@
    "answer in the first part": 0.2192513368983957,
    "answer in the text": 0.48663101604278075,
    "answer in the text, all": 0.48663101604278075,
-   "tokens": 449.7647058823529,
+   "tokens": 450.01069518716577,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.05065647626774494,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.15489990570965936
+   "seconds for a question": 0.36568197145819026
   },
   {
    "system": "vectors",
@@ -78,13 +78,13 @@
    "answer in the first part": 0.2192513368983957,
    "answer in the text": 0.6016042780748663,
    "answer in the text, all": 0.6016042780748663,
-   "tokens": 940.9679144385027,
+   "tokens": 940.903743315508,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.049617292405449945,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.002218302558450138
+   "seconds for a question": 0.004140183887379692
   },
   {
    "system": "vectors",
@@ -93,13 +93,13 @@
    "answer in the first part": 0.2192513368983957,
    "answer in the text": 0.7032085561497327,
    "answer in the text, all": 0.7032085561497327,
-   "tokens": 1931.374331550802,
+   "tokens": 1930.9893048128342,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.04630075061036982,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.0030119878085539302
+   "seconds for a question": 0.004121411292948188
   },
   {
    "system": "vectors",
@@ -108,13 +108,13 @@
    "answer in the first part": 0.2192513368983957,
    "answer in the text": 0.7914438502673797,
    "answer in the text, all": 0.7914438502673797,
-   "tokens": 2923.51871657754,
+   "tokens": 2924.355614973262,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.041175779060847004,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.004114652699965206
+   "seconds for a question": 0.005398833177943918
   },
   {
    "system": "vectors",
@@ -123,13 +123,13 @@
    "answer in the first part": 0.22994652406417113,
    "answer in the text": 0.22994652406417113,
    "answer in the text, all": 0.22994652406417113,
-   "tokens": 471.5347593582888,
+   "tokens": 471.6550802139037,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.04264755496093291,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.12352571704170921
+   "seconds for a question": 0.38711645960170316
   },
   {
    "system": "vectors",
@@ -138,13 +138,13 @@
    "answer in the first part": 0.22994652406417113,
    "answer in the text": 0.34759358288770054,
    "answer in the text, all": 0.34759358288770054,
-   "tokens": 936.5053475935829,
+   "tokens": 936.7486631016043,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.04826310484810813,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.0023400911035384724
+   "seconds for a question": 0.010755906768023649
   },
   {
    "system": "vectors",
@@ -153,13 +153,13 @@
    "answer in the first part": 0.22994652406417113,
    "answer in the text": 0.48128342245989303,
    "answer in the text, all": 0.48128342245989303,
-   "tokens": 1886.673796791444,
+   "tokens": 1886.9839572192514,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.05063907751185899,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.0029759139300667664
+   "seconds for a question": 0.014641453238094555
   },
   {
    "system": "vectors",
@@ -168,13 +168,13 @@
    "answer in the first part": 0.22994652406417113,
    "answer in the text": 0.553475935828877,
    "answer in the text, all": 0.553475935828877,
-   "tokens": 2823.585561497326,
+   "tokens": 2823.8823529411766,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.050383934228021544,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.003462651196648093
+   "seconds for a question": 0.015167532757641797
   },
   {
    "system": "chunks",
@@ -183,13 +183,13 @@
    "answer in the first part": 0.25133689839572193,
    "answer in the text": 0.4625668449197861,
    "answer in the text, all": 0.4625668449197861,
-   "tokens": 442.1844919786096,
+   "tokens": 442.596256684492,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.0505323794165704,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.0017491885047545407
+   "seconds for a question": 0.0017810231224100858
   },
   {
    "system": "chunks",
@@ -198,13 +198,13 @@
    "answer in the first part": 0.25133689839572193,
    "answer in the text": 0.5748663101604278,
    "answer in the text, all": 0.5748663101604278,
-   "tokens": 918.3582887700535,
+   "tokens": 917.7112299465241,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.050103314885273725,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.001990533130054168
+   "seconds for a question": 0.0020384233903119908
   },
   {
    "system": "chunks",
@@ -213,13 +213,13 @@
    "answer in the first part": 0.25133689839572193,
    "answer in the text": 0.6657754010695187,
    "answer in the text, all": 0.6657754010695187,
-   "tokens": 1851.4117647058824,
+   "tokens": 1850.7299465240642,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.04780830518219071,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.002519140269029587
+   "seconds for a question": 0.002546872684662355
   },
   {
    "system": "chunks",
@@ -228,13 +228,13 @@
    "answer in the first part": 0.25133689839572193,
    "answer in the text": 0.7165775401069518,
    "answer in the text, all": 0.7165775401069518,
-   "tokens": 2749.1229946524063,
+   "tokens": 2748.823529411765,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.04567399475684557,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.0029570425257963292
+   "seconds for a question": 0.0030109212997762916
   },
   {
    "system": "chunks",
@@ -243,13 +243,13 @@
    "answer in the first part": 0.28342245989304815,
    "answer in the text": 0.28342245989304815,
    "answer in the text, all": 0.28342245989304815,
-   "tokens": 480.6524064171123,
+   "tokens": 480.7647058823529,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.04567399475684557,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.0018391940682967079
+   "seconds for a question": 0.0024605600591649348
   },
   {
    "system": "chunks",
@@ -258,13 +258,13 @@
    "answer in the first part": 0.28342245989304815,
    "answer in the text": 0.42513368983957217,
    "answer in the text, all": 0.42513368983957217,
-   "tokens": 954.548128342246,
+   "tokens": 954.7807486631016,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.050103314885273725,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.0019941623198157328
+   "seconds for a question": 0.0030773036620196175
   },
   {
    "system": "chunks",
@@ -273,42 +273,42 @@
    "answer in the first part": 0.28342245989304815,
    "answer in the text": 0.5909090909090909,
    "answer in the text, all": 0.5909090909090909,
-   "tokens": 1871.975935828877,
+   "tokens": 1872.326203208556,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.0498299579068501,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.002466581084511497
+   "seconds for a question": 0.004038316043302974
   },
   {
    "system": "chunks",
    "limit": 3000,
    "size": 500,
    "answer in the first part": 0.28342245989304815,
-   "answer in the text": 0.6577540106951871,
-   "answer in the text, all": 0.6577540106951871,
-   "tokens": 2818.336898395722,
+   "answer in the text": 0.660427807486631,
+   "answer in the text, all": 0.660427807486631,
+   "tokens": 2818.695187165775,
    "unsure, wrongly": 0.0,
-   "plus or minus": 0.04808628282221675,
+   "plus or minus": 0.04799533255037429,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.002971506373767547
+   "seconds for a question": 0.004623803225430575
   },
   {
    "system": "reader",
    "limit": 500,
-   "answer in the first part": 0.25935828877005346,
-   "answer in the text": 0.25935828877005346,
-   "answer in the text, all": 0.25935828877005346,
-   "tokens": 312.05080213903744,
+   "answer in the first part": 0.25668449197860965,
+   "answer in the text": 0.25668449197860965,
+   "answer in the text, all": 0.25668449197860965,
+   "tokens": 312.3101604278075,
    "unsure, wrongly": 0.36363636363636365,
-   "plus or minus": 0.044419577122806427,
+   "plus or minus": 0.04426971056093933,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.010151703727436576
+   "seconds for a question": 0.010293646292252974
   },
   {
    "system": "reader",
@@ -316,13 +316,13 @@
    "answer in the first part": 0.32620320855614976,
    "answer in the text": 0.32620320855614976,
    "answer in the text, all": 0.32620320855614976,
-   "tokens": 629.024064171123,
+   "tokens": 628.9465240641712,
    "unsure, wrongly": 0.36363636363636365,
    "plus or minus": 0.04751479433470528,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.010377310814067004
+   "seconds for a question": 0.011125569675057968
   },
   {
    "system": "reader",
@@ -330,101 +330,101 @@
    "answer in the first part": 0.39037433155080214,
    "answer in the text": 0.39037433155080214,
    "answer in the text, all": 0.39037433155080214,
-   "tokens": 1238.3957219251338,
+   "tokens": 1232.7914438502673,
    "unsure, wrongly": 0.36363636363636365,
    "plus or minus": 0.04944160031389604,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.01084129950579475
+   "seconds for a question": 0.011055705381587228
   },
   {
    "system": "reader",
    "limit": 3000,
-   "answer in the first part": 0.42245989304812837,
-   "answer in the text": 0.42245989304812837,
-   "answer in the text, all": 0.42245989304812837,
-   "tokens": 1732.8582887700534,
+   "answer in the first part": 0.42513368983957217,
+   "answer in the text": 0.42513368983957217,
+   "answer in the text, all": 0.42513368983957217,
+   "tokens": 1712.927807486631,
    "unsure, wrongly": 0.36363636363636365,
-   "plus or minus": 0.05006152637543224,
+   "plus or minus": 0.050103314885273725,
    "questions": 374,
    "without an answer": 0,
    "documents": 12,
-   "seconds for a question": 0.010780013181309011
+   "seconds for a question": 0.011248969139262316
   }
  ],
  "hidden test": [
   {
    "system": "ask",
    "limit": 500,
-   "answer in the first part": 0.6059479553903345,
+   "answer in the first part": 0.6078066914498141,
    "answer in the text": 0.7732342007434945,
    "answer in the text, everyday": 0.5836909871244635,
    "answer in the text, expert": 0.9075144508670521,
    "answer in the text, keywords": 0.9397590361445783,
    "answer in the text, two-part": 0.9183673469387755,
-   "tokens": 398.14869888475835,
+   "tokens": 397.8884758364312,
    "unsure, rightly": 0.02197802197802198,
    "unsure, wrongly": 0.04275092936802974,
    "plus or minus": 0.03538418838184332,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.18931400870670384
+   "seconds for a question": 0.18933586702816815
   },
   {
    "system": "ask",
    "limit": 1000,
-   "answer in the first part": 0.6282527881040892,
-   "answer in the text": 0.8234200743494424,
-   "answer in the text, everyday": 0.6523605150214592,
+   "answer in the first part": 0.6301115241635687,
+   "answer in the text": 0.8252788104089219,
+   "answer in the text, everyday": 0.6566523605150214,
    "answer in the text, expert": 0.953757225433526,
    "answer in the text, keywords": 0.9518072289156626,
    "answer in the text, two-part": 0.9591836734693877,
-   "tokens": 785.050185873606,
+   "tokens": 784.4182156133829,
    "unsure, rightly": 0.02197802197802198,
    "unsure, wrongly": 0.04275092936802974,
-   "plus or minus": 0.032221542249010596,
+   "plus or minus": 0.03208766166158785,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.18952702452533765
+   "seconds for a question": 0.1943970499811946
   },
   {
    "system": "ask",
    "limit": 2000,
-   "answer in the first part": 0.6412639405204461,
-   "answer in the text": 0.8717472118959108,
-   "answer in the text, everyday": 0.7253218884120172,
+   "answer in the first part": 0.6431226765799256,
+   "answer in the text": 0.8698884758364313,
+   "answer in the text, everyday": 0.721030042918455,
    "answer in the text, expert": 0.9826589595375722,
    "answer in the text, keywords": 0.9879518072289156,
    "answer in the text, two-part": 0.9795918367346939,
-   "tokens": 1506.6338289962825,
+   "tokens": 1507.0297397769516,
    "unsure, rightly": 0.02197802197802198,
    "unsure, wrongly": 0.04275092936802974,
-   "plus or minus": 0.02825489024145753,
+   "plus or minus": 0.02842854315057775,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.1869946879309577
+   "seconds for a question": 0.21094124078371568
   },
   {
    "system": "ask",
    "limit": 3000,
-   "answer in the first part": 0.6468401486988847,
+   "answer in the first part": 0.6486988847583643,
    "answer in the text": 0.8847583643122676,
    "answer in the text, everyday": 0.7553648068669528,
    "answer in the text, expert": 0.9826589595375722,
    "answer in the text, keywords": 0.9879518072289156,
    "answer in the text, two-part": 0.9795918367346939,
-   "tokens": 2162.314126394052,
+   "tokens": 2163.3661710037177,
    "unsure, rightly": 0.02197802197802198,
    "unsure, wrongly": 0.04275092936802974,
    "plus or minus": 0.02698248715370976,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.1921771410349253
+   "seconds for a question": 0.21717733533280073
   },
   {
    "system": "vectors",
@@ -436,14 +436,14 @@
    "answer in the text, expert": 0.7398843930635838,
    "answer in the text, keywords": 0.7228915662650602,
    "answer in the text, two-part": 0.7142857142857143,
-   "tokens": 434.07992565055764,
+   "tokens": 434.14126394052045,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.04111325174021633,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.5084784811744629
+   "seconds for a question": 0.56855241103847
   },
   {
    "system": "vectors",
@@ -455,14 +455,14 @@
    "answer in the text, expert": 0.8092485549132948,
    "answer in the text, keywords": 0.8192771084337349,
    "answer in the text, two-part": 0.8367346938775511,
-   "tokens": 925.5985130111524,
+   "tokens": 926.1263940520446,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.03819518610517997,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.003382556199648422
+   "seconds for a question": 0.005087644382955918
   },
   {
    "system": "vectors",
@@ -474,14 +474,14 @@
    "answer in the text, expert": 0.9248554913294798,
    "answer in the text, keywords": 0.891566265060241,
    "answer in the text, two-part": 0.8775510204081632,
-   "tokens": 1915.2732342007434,
+   "tokens": 1915.1208178438662,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.03372975462159018,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.003650444300640937
+   "seconds for a question": 0.006762930622919565
   },
   {
    "system": "vectors",
@@ -493,14 +493,14 @@
    "answer in the text, expert": 0.9364161849710982,
    "answer in the text, keywords": 0.9036144578313253,
    "answer in the text, two-part": 0.9591836734693877,
-   "tokens": 2895.2379182156133,
+   "tokens": 2895.522304832714,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.030672574311613833,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.004266360605843306
+   "seconds for a question": 0.007595872272558167
   },
   {
    "system": "vectors",
@@ -512,14 +512,14 @@
    "answer in the text, expert": 0.3988439306358382,
    "answer in the text, keywords": 0.46987951807228917,
    "answer in the text, two-part": 0.3877551020408163,
-   "tokens": 466.2193308550186,
+   "tokens": 464.9442379182156,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.04038769615443585,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.3553143506588352
+   "seconds for a question": 0.4339662799774558
   },
   {
    "system": "vectors",
@@ -531,14 +531,14 @@
    "answer in the text, expert": 0.5895953757225434,
    "answer in the text, keywords": 0.5903614457831325,
    "answer in the text, two-part": 0.6122448979591837,
-   "tokens": 912.2044609665428,
+   "tokens": 909.6171003717473,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.04225050818323892,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.004204218641563137
+   "seconds for a question": 0.00451417568188593
   },
   {
    "system": "vectors",
@@ -550,14 +550,14 @@
    "answer in the text, expert": 0.7167630057803468,
    "answer in the text, keywords": 0.7228915662650602,
    "answer in the text, two-part": 0.7346938775510204,
-   "tokens": 1827.3308550185873,
+   "tokens": 1826.7918215613383,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.04087856453594644,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.0051566258143923805
+   "seconds for a question": 0.005210988282778305
   },
   {
    "system": "vectors",
@@ -569,14 +569,14 @@
    "answer in the text, expert": 0.7803468208092486,
    "answer in the text, keywords": 0.7710843373493976,
    "answer in the text, two-part": 0.8163265306122449,
-   "tokens": 2779.6022304832713,
+   "tokens": 2780.9739776951674,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.03883220877639121,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.006831078915982633
+   "seconds for a question": 0.004933021026878175
   },
   {
    "system": "chunks",
@@ -588,14 +588,14 @@
    "answer in the text, expert": 0.791907514450867,
    "answer in the text, keywords": 0.9036144578313253,
    "answer in the text, two-part": 0.8571428571428571,
-   "tokens": 434.02044609665427,
+   "tokens": 433.7081784386617,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.041037576482218174,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.005033783010534338
+   "seconds for a question": 0.004364726274305383
   },
   {
    "system": "chunks",
@@ -607,14 +607,14 @@
    "answer in the text, expert": 0.8670520231213873,
    "answer in the text, keywords": 0.9397590361445783,
    "answer in the text, two-part": 0.9387755102040817,
-   "tokens": 915.7695167286246,
+   "tokens": 915.6115241635688,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.03915959222279089,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.006383242781476868
+   "seconds for a question": 0.0047206200173625125
   },
   {
    "system": "chunks",
@@ -626,14 +626,14 @@
    "answer in the text, expert": 0.9595375722543352,
    "answer in the text, keywords": 0.963855421686747,
    "answer in the text, two-part": 1.0,
-   "tokens": 1834.3531598513011,
+   "tokens": 1833.689591078067,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.03496618948399366,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.0068777756016280955
+   "seconds for a question": 0.005007661203890802
   },
   {
    "system": "chunks",
@@ -645,14 +645,14 @@
    "answer in the text, expert": 0.976878612716763,
    "answer in the text, keywords": 0.963855421686747,
    "answer in the text, two-part": 1.0,
-   "tokens": 2693.9553903345727,
+   "tokens": 2692.853159851301,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.0327440590832177,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.008534817703198553
+   "seconds for a question": 0.005499627518161113
   },
   {
    "system": "chunks",
@@ -664,14 +664,14 @@
    "answer in the text, expert": 0.6936416184971098,
    "answer in the text, keywords": 0.7710843373493976,
    "answer in the text, two-part": 0.673469387755102,
-   "tokens": 464.9925650557621,
+   "tokens": 465.0185873605948,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.04224350088437935,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.004782626662989679
+   "seconds for a question": 0.00423967743526392
   },
   {
    "system": "chunks",
@@ -683,14 +683,14 @@
    "answer in the text, expert": 0.8208092485549133,
    "answer in the text, keywords": 0.8795180722891566,
    "answer in the text, two-part": 0.7551020408163265,
-   "tokens": 916.6877323420074,
+   "tokens": 916.7081784386617,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.04125701109050447,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.004728777799015015
+   "seconds for a question": 0.004444850078637346
   },
   {
    "system": "chunks",
@@ -702,14 +702,14 @@
    "answer in the text, expert": 0.8959537572254336,
    "answer in the text, keywords": 0.963855421686747,
    "answer in the text, two-part": 0.8571428571428571,
-   "tokens": 1835.0985130111524,
+   "tokens": 1835.1877323420074,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.0386267838283054,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.005107894800425713
+   "seconds for a question": 0.005184632606081818
   },
   {
    "system": "chunks",
@@ -721,14 +721,14 @@
    "answer in the text, expert": 0.930635838150289,
    "answer in the text, keywords": 0.963855421686747,
    "answer in the text, two-part": 1.0,
-   "tokens": 2748.8587360594797,
+   "tokens": 2748.910780669145,
    "unsure, rightly": 0.0,
    "unsure, wrongly": 0.0,
    "plus or minus": 0.036453227833837434,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.007021786109063129
+   "seconds for a question": 0.005510052740100078
   },
   {
    "system": "reader",
@@ -739,14 +739,14 @@
    "answer in the text, expert": 0.2543352601156069,
    "answer in the text, keywords": 0.6024096385542169,
    "answer in the text, two-part": 0.42857142857142855,
-   "tokens": 172.75092936802974,
+   "tokens": 172.7267657992565,
    "unsure, rightly": 0.5164835164835165,
    "unsure, wrongly": 0.6486988847583643,
    "plus or minus": 0.035072211385654424,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.01585081044365378
+   "seconds for a question": 0.020337360651959298
   },
   {
    "system": "reader",
@@ -757,50 +757,50 @@
    "answer in the text, expert": 0.2947976878612717,
    "answer in the text, keywords": 0.6385542168674698,
    "answer in the text, two-part": 0.5102040816326531,
-   "tokens": 347.51486988847586,
+   "tokens": 347.4386617100372,
    "unsure, rightly": 0.5164835164835165,
    "unsure, wrongly": 0.6486988847583643,
    "plus or minus": 0.03663549510934333,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.01595179833744213
+   "seconds for a question": 0.025878103056090434
   },
   {
    "system": "reader",
    "limit": 2000,
-   "answer in the first part": 0.28066914498141265,
-   "answer in the text": 0.28066914498141265,
-   "answer in the text, everyday": 0.04291845493562232,
+   "answer in the first part": 0.2825278810408922,
+   "answer in the text": 0.2825278810408922,
+   "answer in the text, everyday": 0.04721030042918455,
    "answer in the text, expert": 0.3352601156069364,
    "answer in the text, keywords": 0.6867469879518072,
    "answer in the text, two-part": 0.5306122448979592,
-   "tokens": 686.2007434944238,
+   "tokens": 685.8810408921933,
    "unsure, rightly": 0.5164835164835165,
    "unsure, wrongly": 0.6486988847583643,
-   "plus or minus": 0.03796877748670121,
+   "plus or minus": 0.03804504517880497,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.018143567068588183
+   "seconds for a question": 0.0251413574279397
   },
   {
    "system": "reader",
    "limit": 3000,
-   "answer in the first part": 0.2936802973977695,
-   "answer in the text": 0.2936802973977695,
-   "answer in the text, everyday": 0.055793991416309016,
+   "answer in the first part": 0.29739776951672864,
+   "answer in the text": 0.29739776951672864,
+   "answer in the text, everyday": 0.060085836909871244,
    "answer in the text, expert": 0.35260115606936415,
-   "answer in the text, keywords": 0.6987951807228916,
+   "answer in the text, keywords": 0.7108433734939759,
    "answer in the text, two-part": 0.5306122448979592,
-   "tokens": 973.050185873606,
+   "tokens": 972.7843866171004,
    "unsure, rightly": 0.5164835164835165,
    "unsure, wrongly": 0.6486988847583643,
-   "plus or minus": 0.038486019860983225,
+   "plus or minus": 0.0386267838283054,
    "questions": 538,
    "without an answer": 91,
    "documents": 40,
-   "seconds for a question": 0.021027363730159208
+   "seconds for a question": 0.02417824643594472
   }
  ],
  "older test": [
