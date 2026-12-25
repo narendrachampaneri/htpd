@@ -6580,6 +6580,27 @@ TEST(styles_a_heading_that_differs_only_by_colour_is_found) {
     CHECK_EQ(detect_headings(lines, {}, {}).headings.size(), std::size_t{0});
 }
 
+TEST(styles_a_piece_of_a_reference_is_no_heading) {
+    // Links stand out in the list of references like headings: blue lines, alone before other lines.
+    std::vector<Line> lines;
+    const char* blue[] = {"Overview", "10.1001/jama.2021.36] [Medline: 34851400]", "Maintenance [draft]",
+                          "Health Office. URL: https://example.org/files/report", "Transport",
+                          "2020;4:21 [Full text] [doi: 10.22454/126466]", "Disposal", "DOI: 10.1186/s12909-021-02719"};
+    for (int p = 0; p < 4; ++p) {
+        float y = 100;
+        for (int k = 0; k < 2; ++k) {
+            lines.push_back(coloured(make_line(p, blue[p * 2 + k], y), 0x1A33B3));
+            y += 16;
+            add_body(lines, p, y);
+        }
+    }
+    const StyleSheet sheet = sheet_of(lines, 4);
+    HeadingOptions with;
+    with.styles = &sheet;
+    CHECK(titles(detect_headings(lines, {}, {}, with).headings) ==
+          (std::vector<std::string>{"Overview", "Maintenance [draft]", "Transport", "Disposal"}));
+}
+
 TEST(styles_a_heading_that_differs_only_by_weight_is_found) {
     std::vector<Line> lines;
     const char* heads[] = {"Overview", "Operation", "Maintenance", "Warranty"};

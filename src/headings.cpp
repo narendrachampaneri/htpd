@@ -199,9 +199,20 @@ bool plausible_numbered_title(std::string_view rest, const Line& line, bool emph
     return !(last == '.' && words > 10);
 }
 
+// A web address, a DOI, or the end of a bracket that the line does not open: a piece of a reference.
+bool piece_of_reference(std::string_view s) {
+    if (s.contains("://") || text::to_lower_ascii(s).contains("doi:")) return true;
+    int open = 0;
+    for (const char c : s) {
+        if (c == '[') ++open;
+        if (c == ']' && open-- == 0) return true;
+    }
+    return false;
+}
+
 bool plausible_unnumbered_title(const Line& line) {
     const std::string_view s = line.text;
-    if (s.size() > 120 || line.gaps.size() >= 2 || has_dot_leaders(s)) return false;
+    if (s.size() > 120 || line.gaps.size() >= 2 || has_dot_leaders(s) || piece_of_reference(s)) return false;
     if (text::letter_count(s) < 3 || text::word_count(s) > 14) return false;
     const char last = s.back();
     return last != '.' && last != ',' && last != ';' && last != ':';
