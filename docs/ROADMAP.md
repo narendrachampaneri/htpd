@@ -26,6 +26,9 @@ and never at the price of the first.
 - Header rows of tables without lines, also when a header has two lines.
 - A table that goes on from the bottom of one column to the top of the next is one table.
 - A box that touches the text around it is read after the paragraph it interrupts.
+- Lines that only a printed page needs are left out: "(continues on next page)", a header that holds only the name of
+  the chapter, page numbers that stand loose between the paragraphs.
+- A ligature with a wrong code (`Th` that the PDF stores as `(`) is read from its shape, as single signs are.
 
 **Links and terms**
 
