@@ -598,10 +598,14 @@ changes:
   stands in the middle of a sentence or beside a paragraph is read after that
   paragraph, which is one paragraph; a caption or a box stored far from its
   place is where the page shows it; on a page of columns the footnotes are
-  read last. A page in good order - one column, columns stored column by
+  read last. A paragraph that the end of a column or a page cuts in the
+  middle of a sentence is read to its end before the table, the figure or the
+  note that stands there: what stands at the top of the new column or page
+  comes behind the paragraph, what stands below it on its own page comes
+  before it. Nothing leaves its page. A page in good order - one column, columns stored column by
   column, a table, a tagged or scanned page - is not touched. The
-  conversion notes count the pages that were put in order (`--order stored`
-  keeps the order of the PDF).
+  conversion notes count the pages that were put in order and the paragraphs
+  that were put together (`--order stored` keeps the order of the PDF).
 * **One backslash** may be added at the start of a paragraph (section 4.3).
 
 ## 8. What is not in a bundle

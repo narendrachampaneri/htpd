@@ -20,7 +20,8 @@ the file format may still change ([`docs/FORMAT.md`](docs/FORMAT.md), section 10
 - **Tagged PDFs**: headings, lists and tables from the structure that the PDF itself holds (`--tags`).
 - **Tables drawn with lines** are read cell by cell, with cells over several columns or rows. A table
   over several pages can be written as one (`--table-pages join`).
-- **Reading order** of pages with columns, boxes, pull quotes and notes in the margin (`--order`).
+- **Reading order** of pages with columns, boxes, pull quotes and notes in the margin (`--order`). A
+  paragraph that a table or a figure at the end of a page cuts in two is read to its end first.
 - **Benchmarks** with known answers: 165 scientific articles, tables, page layouts.
 
 ### Changed

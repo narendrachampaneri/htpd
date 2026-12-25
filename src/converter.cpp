@@ -507,6 +507,8 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
         for (Line& line : page) a.lines.push_back(std::move(line));
     }
 
+    if (options.order == OrderMode::Auto) a.order.joined = join_over_breaks(a.lines, a.styles, typical_line_pitch(a.lines));
+
     // 4. Headings.
     HeadingOptions heading_options;
     heading_options.mode = options.headings;

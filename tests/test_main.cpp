@@ -2236,6 +2236,18 @@ TEST(paragraphs_begin_where_the_first_line_is_set_in) {
     CHECK_EQ(list[1].text, std::string("The second one is set in and goes on for two lines."));
     CHECK_EQ(list[2].text, std::string("1. An item. It has a second line."));
 
+    // A set-in line in the middle of a sentence is no paragraph there either.
+    const auto formula = build_paragraphs(page({{"The first paragraph ends here.", 72},
+                                                {"The second one is set in", 84},
+                                                {"and holds a sum: it is", 72},
+                                                {"s = a + b", 84},
+                                                {"where a is a number.", 72},
+                                                {"The third one is set in", 84},
+                                                {"as well.", 72}}),
+                                          1.3f);
+    REQUIRE(formula.size() == 3);
+    CHECK_EQ(formula[1].text, std::string("The second one is set in and holds a sum: it is s = a + b where a is a number."));
+
     // Not certain, so the text stays in one piece: the sentence goes on; what follows a colon; entries whose later
     // lines are set in; a line that is hardly set in, or far away.
     CHECK_EQ(build_paragraphs(page({{"The text goes round a", 72}, {"small picture at the", 84}, {"left.", 72}}), 1.3f).size(), std::size_t{1});
@@ -2246,6 +2258,9 @@ TEST(paragraphs_begin_where_the_first_line_is_set_in) {
                                     {"https://doi.org/10.1/b", 84}}), 1.3f).size(), std::size_t{1});
     CHECK_EQ(build_paragraphs(page({{"The newest one is", 72}, {"version 3.14", 72}, {"beside a small", 84}, {"picture.", 72}}), 1.3f).size(),
              std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"Adams B. On pumps. Oxford.", 72}, {"Reprint 2010", 84}, {"Brown C. A long title about", 72}, {"valves. 2011.", 84},
+                                    {"Clark D. A long title about", 72}, {"gears. 2012.", 84}}), 1.3f).size(), std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"Bit 4 SRST: Software Reset.", 72}, {"Clears the queue.", 84}}), 1.3f).size(), std::size_t{1});
     CHECK_EQ(build_paragraphs(page({{"One line. And", 72}, {"one more.", 72}, {"Hardly set in, and", 75}, {"it goes on.", 72}}), 1.3f).size(), std::size_t{1});
     CHECK_EQ(build_paragraphs(page({{"One line. And", 72}, {"one more.", 72}, {"Set in the middle", 172}, {"it goes on.", 72}}), 1.3f).size(), std::size_t{1});
 }
@@ -3647,6 +3662,17 @@ TEST(the_title_printed_on_the_first_page) {
     CHECK_EQ(document_title(info), std::string("Category 1"));
     info.printed_title.clear();
     CHECK_EQ(document_title(info), std::filesystem::path(info.source_file).stem().string());
+}
+
+TEST(the_notes_count_the_paragraphs_put_together_at_a_page_break) {
+    std::vector<Section> sections = build_sections(std::vector<Line>{make_line(0, "Text.", 100)}, {});
+    BundleInfo info = example_info();
+    const fs::path dir = fresh_temp_dir("joined_note");
+    REQUIRE(write_bundle(dir / "none", sections, info).has_value());
+    CHECK(!read_file(dir / "none/document.md").contains("cuts in the middle of a sentence"));
+    info.order.joined = 2;
+    REQUIRE(write_bundle(dir / "two", sections, info).has_value());
+    CHECK(read_file(dir / "two/document.md").contains("* 2 paragraphs that the end of a column or a page cuts in the middle of a sentence are read"));
 }
 
 TEST(a_paragraph_over_a_page_break_carries_the_page_mark_inside) {
@@ -6166,6 +6192,90 @@ void add_body(std::vector<Line>& lines, int page, float& y, int count = 5) {
 }
 
 }  // namespace
+
+TEST(order_a_paragraph_is_read_to_its_end_before_what_stands_at_the_page_break) {
+    // Body text under blue headings: the sheet knows both.
+    std::vector<Line> known;
+    for (int p = 0; p < 4; ++p) {
+        float y = 100;
+        known.push_back(coloured(make_line(p, "Heading " + std::string(1, static_cast<char>('A' + p)), y), 0x1A33B3));
+        y += 16;
+        add_body(known, p, y);
+    }
+    const StyleSheet sheet = sheet_of(known, 4);
+    REQUIRE(sheet.role_of(known[0]) == Role::Heading && sheet.role_of(known[1]) == Role::Body);
+
+    Line row = make_line(1, "Current 32 A", 80, 8);
+    row.gaps = {7, 10};
+    const std::vector<Line> stored = {
+        make_line(0, "The paragraph before this one ends here.", 100),
+        make_line(0, "The current of the charger is measured", 114, 10, false, 84),
+        make_line(0, "by the controller, which compares its value", 128),
+        make_line(0, "7 A footnote in small type.", 700, 7),
+        make_line(1, "Table 1. The limits of the charger", 60, 8),
+        row,
+        make_line(1, "with the limit of the table and switches off", 130),
+        make_line(1, "the contactor when it is too high.", 144),
+        make_line(1, "The next paragraph begins here, set in", 158, 10, false, 84),
+        make_line(1, "at its first line.", 172),
+    };
+    const auto read = [&](std::vector<Line> lines, std::size_t joined) {
+        CHECK_EQ(join_over_breaks(lines, sheet, 1.4f), joined);
+        return line_texts(lines);
+    };
+    std::vector<std::string> wanted;
+    for (const std::size_t i : {0, 3, 1, 2, 6, 7, 4, 5, 8, 9}) wanted.push_back(stored[i].text);
+    CHECK(read(stored, 1) == wanted);
+
+    std::vector<Line> large = stored;   // a caption as large as the text
+    large[4] = make_line(1, "Table 1. The limits of the charger and", 60);
+    large[5] = make_line(1, "of its cables, all of them.", 74);
+    wanted[6] = large[4].text;
+    wanted[7] = large[5].text;
+    CHECK(read(large, 1) == wanted);
+
+    // Where the sentence is not certain to go on there, everything stays as the PDF has it.
+    const auto stays = [&](std::size_t line, const char* text) {
+        std::vector<Line> lines = stored;
+        lines[line] = make_line(lines[line].page, text, lines[line].baseline, lines[line].size, false, lines[line].x0);
+        return read(lines, 0) == line_texts(lines);
+    };
+    CHECK(stays(2, "by the controller. It compares its value."));       // a full stop
+    CHECK(stays(2, "by the controller and its"));                       // "with" had room in the line
+    CHECK(stays(2, "contr.oller.compares.its.value.exactly.so"));       // no text: names in a list
+    CHECK(stays(6, "With the limit of the table it switches off"));     // another sentence
+    CHECK(stays(6, "#define LIMIT_OF_TABLE 32 with a comment"));
+    std::vector<Line> lines = stored;
+    lines[3] = coloured(make_line(1, "Heading E", 40), 0x1A33B3);        // a heading between
+    CHECK(read(lines, 0) == line_texts(lines));
+    lines = stored;
+    lines[3] = make_line(0, "limit_of_table, limit_of_charger", 142, 8);   // right below the text: its next line
+    CHECK(read(lines, 0) == line_texts(lines));
+    lines = stored;
+    lines[5].baseline = 118;                                              // right above the text: a listing goes on
+    CHECK(read(lines, 0) == line_texts(lines));
+    lines = stored;
+    lines[1].baseline = 107;
+    lines[2].baseline = 160;                                              // a line that stands alone is no paragraph
+    CHECK(read(lines, 0) == line_texts(lines));
+    lines = stored;
+    lines[0].baseline = 60;
+    lines[1] = make_line(0, "Notes of the table", 114, 10, false, 84);   // short lines, and full ones on the next page
+    lines[2] = make_line(0, "4 Depends on the charger", 128);
+    CHECK(read(lines, 0) == line_texts(lines));
+    lines = stored;
+    for (std::size_t i = 4; i < lines.size(); ++i) lines[i].page = 2;     // a page lies between
+    CHECK(read(lines, 0) == line_texts(lines));
+    // A paragraph that came over a page break already: the note below it stays, or it would cut the paragraph there.
+    lines = stored;
+    lines[0] = make_line(0, "The paragraph before this one goes on to the", 100);
+    for (Line& l : lines) l.page += 1;
+    lines[0].page = 0;
+    lines[1].x0 = 72;
+    wanted.clear();
+    for (const std::size_t i : {0, 1, 2, 3, 6, 7, 4, 5, 8, 9}) wanted.push_back(lines[i].text);
+    CHECK(read(lines, 1) == wanted);
+}
 
 TEST(styles_a_size_beyond_all_paper_is_no_small_print) {
     std::vector<Line> lines;

@@ -99,7 +99,9 @@ bool ends_sentence(std::string_view s) {
         }
     }
     if (notes && s.ends_with(' ')) s.remove_suffix(1);
-    if (notes && s.size() > 1 && is_digit(s[s.size() - 2])) return false;   // "version 3.14"
+    if (notes && s.size() > 1 && (is_digit(s[s.size() - 2]) || s[s.size() - 2] == '.' || s[s.size() - 2] == ' ')) {
+        return false;   // "version 3.14", "Limits ..... 14"
+    }
     return std::ranges::any_of(std::initializer_list<std::string_view>{".", "!", "?", "\u0964", "\u3002"},
                                [&](std::string_view stop) { return s.ends_with(stop); });
 }
@@ -117,17 +119,18 @@ int side_step(const Line& above, const Line& line, float line_pitch) {
 }
 
 // Where lines step to the right, they begin a paragraph (its first line is set in) or go on an entry (all its lines but
-// the first are set in: a list of literature). The ends of the sentences tell which: before the set-in line of a
-// paragraph a sentence ends, and after it the text goes on; with the entries it is the other way round.
+// the first are set in: a list of literature, the bits of a register). What comes before and after the set-in line tells
+// which: the text of a paragraph goes on at the edge in the middle of a sentence; an entry goes on at the set-in line, and
+// the line at the edge begins the next one.
 bool first_lines_are_set_in(std::span<const Line> lines, std::span<const ParagraphKind> kinds, float line_pitch) {
     std::size_t paragraphs = 0, entries = 0;
     for (std::size_t i = 1; i < lines.size(); ++i) {
         if (kinds[i] != ParagraphKind::Text || kinds[i - 1] != ParagraphKind::Text) continue;
         const int step = side_step(lines[i - 1], lines[i], line_pitch);
-        if (step == 0) continue;
         const std::string_view before = lines[i - 1].text;
         const bool ended = ends_sentence(before) || before.substr(before.find_last_of(' ') + 1).contains("://");   // many entries end so
-        ++(ended == (step > 0) ? paragraphs : entries);
+        if (step < 0 && !ended) ++paragraphs;
+        if ((step < 0 && ended) || (step > 0 && !ended)) ++entries;
     }
     return paragraphs > 2 * entries;
 }

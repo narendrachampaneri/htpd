@@ -452,6 +452,11 @@ std::string conversion_notes(const BundleInfo& info) {
         }
         md += "\n";
     }
+    if (info.order.joined > 0) {
+        md += std::format("* {} paragraph{} that the end of a column or a page cuts in the middle of a sentence {} read to the end before "
+                          "the table, the figure or the note that stands there.\n",
+                          info.order.joined, info.order.joined == 1 ? "" : "s", info.order.joined == 1 ? "is" : "are");
+    }
     if (info.joined_tables > 0) {
         md += std::format("* {} table{} that go{} on over a page break {} written as one block, with a page mark (`<!-- page N -->`) "
                           "as a line of its own between two rows where the page changes (`--table-pages join`).\n",

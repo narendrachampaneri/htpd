@@ -369,9 +369,17 @@ twice: the new order is checked against the old before it is used. `--order stor
 **Not done.** Text that wraps round a box is cut where the box stands, but a box that touches its text with no free
 strip is kept in the same block (the box is then read after the lines beside it, not after the paragraph); a line that
 holds two columns of different sizes is cut into pieces that take the size of the whole line; the order of the columns
-of a page the PDF stores right column first is the PDF's (no guess about the reading direction); reading order across
-pages (a paragraph that goes on over a page break) is as before; a table that runs from one column to the next is two
-tables.
+of a page the PDF stores right column first is the PDF's (no guess about the reading direction); a table that runs from
+one column to the next is two tables.
+
+**Over the end of a column or a page.** Articles put their tables and figures at the top or the bottom of a page, often in
+the middle of a paragraph. `join_over_breaks` puts the paragraph together after the pages are in order: what stands between
+its two parts on the new page or column goes behind its end, what stands below the first part on its own page goes before
+its beginning. Page marks stay right, because no line leaves its page. It is done only where the sentence clearly goes on:
+the first part ends without a full stop, its last line is full (the next word had no room in it), the next running text
+(judged by its size) begins a block in lower case, and no heading stands between. On the 100 `articles` of
+`tests/bench/articles.list` 96 % of the paragraphs stand in one piece, 92 % before; 64 articles are better, none is worse.
+In the 14 manuals of `eval/docs.list` that are not kept for the last test it happens 32 times, each time rightly.
 
 Cost and gain (`tests/bench`, the 95 documents of the public sets `data`, `eval`, `zoo` and `tables`, best of 5, converter
 before and after on the same machine, two runs each): total conversion time 5.05 s and 4.92 s before, 4.82 s and 4.92 s
@@ -420,15 +428,17 @@ How the network was trained, on what, and how to do it again: [`model/README.md`
 ## Where a paragraph begins
 
 Most journals and many books print no space between their paragraphs: only the first line of each is set in. A list of
-literature looks alike, but there the first line stands at the edge and the later ones are set in. One line alone does
-not tell which of the two it is, the ends of the sentences in the whole section do (`first_lines_are_set_in` in
-`src/sections.cpp`): before the set-in line of a paragraph a sentence ends, before the set-in line of an entry it mostly
-goes on. Where the section speaks for paragraphs, a new one begins at every set-in line that follows the end of a
-sentence. Everything else stays in one piece: a formula after a colon, text that runs round a picture, a line that is
-set in by less than 0.6 or more than 4 letter sizes.
+literature or of the bits of a register looks alike, but there the first line stands at the edge and the later ones are
+set in. One line alone does not tell which of the two it is, the lines around all the set-in lines of the section do
+(`first_lines_are_set_in` in `src/sections.cpp`): the text of a paragraph goes on at the edge in the middle of a
+sentence, while an entry goes on at the set-in line and has ended before the next line at the edge. Where the section
+speaks clearly for paragraphs, a new one begins at every set-in line that follows the end of a sentence. Everything else
+stays in one piece: a formula in a sentence, text that runs round a picture, a line that is set in by less than 0.6 or more
+than 4 letter sizes.
 
-Measured on the 100 `articles` of `tests/bench/articles.list`: 82 % of the paragraphs of the publishers' texts are a
-paragraph of their own in the file, 34 % before. No other number of the bench changed.
+Measured on the 100 `articles` of `tests/bench/articles.list`: 85 % of the paragraphs of the publishers' texts are a
+paragraph of their own in the file, 34 % before (together with the paragraphs that a table cuts, see "Over the end of a
+column or a page" above). No article is worse.
 
 ## Words broken at the end of a line
 
