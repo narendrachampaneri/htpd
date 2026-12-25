@@ -48,7 +48,7 @@ reading rules that tell any AI how to use it.
 * **No false "not found".** The older reader says "Not found in this file."
   when a word of the question is missing. For questions in people's own
   words that was wrong far too often. `htpd ask` always gives the closest
-  passages, and says when they may not answer.
+  passages, and whoever reads them sees whether they answer.
 * **Measured, not promised.** Every number comes from a program in this
   repository: for the reader the evaluation harness (`eval/report.md`), for
   the search network its model card, for the text of the PDF the benchmark

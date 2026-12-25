@@ -28,7 +28,7 @@ constexpr std::size_t kMostSeen = 50'000;          // files that are looked at f
 constexpr int kDeepest = 5;                        // folders below the folder of the server
 
 constexpr std::string_view kTools =
-    R"x({"tools":[{"name":"ask","description":"Get only the passages of a PDF that answer questions, with pages. Ask all questions at once.",)x"
+    R"x({"tools":[{"name":"ask","description":"Get only the closest passages of a PDF for your questions, with pages: check that they answer. Ask all at once.",)x"
     R"x("inputSchema":{"type":"object","properties":{"file":{"type":"string"},"questions":{"type":"array","items":{"type":"string"}},)x"
     R"x("tokens":{"type":"integer","description":"most per question (1000)"}},"required":["file","questions"]},"annotations":{"readOnlyHint":true}},)x"
     R"x({"name":"contents","description":"The sections of a PDF with pages. Without file: the PDFs here.",)x"
