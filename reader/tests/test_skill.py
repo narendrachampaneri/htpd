@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -140,6 +141,11 @@ class Plugin(unittest.TestCase):
         self.assertEqual(server["packages"][0]["version"], __version__)
         self.assertLessEqual(len(server["description"]), 100)
         self.assertIn(f"<!-- mcp-name: {server['name']} -->", (ROOT / "README.md").read_text(encoding="utf-8"))
+        project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        page = (ROOT / re.search(r'^readme = "(.+)"$', project, re.M)[1]).read_text(encoding="utf-8")   # what PyPI shows
+        self.assertIn(f"<!-- mcp-name: {server['name']} -->", page)
+        self.assertEqual([link for link in re.findall(r'\]\(([^)]+)\)|(?:src|href)="([^"]+)"', page)
+                          if not "".join(link).startswith("https://")], [])      # nothing else works outside the repository
         self.assertIn('htpd-reader = "htpd_reader.mcp:main"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
 

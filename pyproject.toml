@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "htpd-reader"
 version = "0.1.2.post1"
 description = "The HTPD reader: read HTPD files and find the exact text, with pages, that answers a question."
-readme = "README.md"
+readme = "reader/README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Narendra Champaneri" }]
