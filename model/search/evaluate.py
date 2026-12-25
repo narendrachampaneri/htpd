@@ -205,7 +205,7 @@ def main() -> None:
     a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     a.add_argument("questions", type=Path, nargs="+")
     a.add_argument("--docs", type=Path, required=True, help="the documents, DOC.htpd")
-    a.add_argument("--tokens", type=int, nargs="+", default=[700])
+    a.add_argument("--tokens", type=int, nargs="+", default=[1000])
     a.add_argument("--system", nargs="+", default=["ask"], choices=["ask", "reader", "chunks", "vectors"])
     a.add_argument("--size", type=int, default=500, help="of the pieces of `chunks` and `vectors`")
     a.add_argument("--program", default=str(ROOT / "build" / "htpd"))

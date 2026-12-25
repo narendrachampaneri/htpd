@@ -28,7 +28,7 @@ Usage:
 
 Options:
       --tokens <n>          At most this much text for each question, in words
-                            and signs (default 700)
+                            and signs (default 1000)
       --json                The same as JSON, with scores
       --model <file>        Another search network than the one in the program
                             (also: the environment variable HTPD_MODEL), or

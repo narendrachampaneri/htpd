@@ -86,7 +86,7 @@ def main() -> None:
     a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     a.add_argument("--judge", type=Path, required=True)
     a.add_argument("--out", type=Path, required=True)
-    a.add_argument("--read", type=int, default=80, help="how many candidates the judge reads")
+    a.add_argument("--read", type=int, default=100, help="how many candidates the judge reads")
     a.add_argument("--unsure-below", type=float, required=True, help="a best score below it: the document may not answer")
     a.add_argument("--gap", type=float, default=8, help="a passage this far below the best one is left out")
     a.add_argument("--info", default="HTPD search network")

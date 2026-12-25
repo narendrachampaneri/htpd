@@ -893,6 +893,13 @@ McpServer::Options server_options(const fs::path& root = HTPD_TEST_DATA) {
     return o;
 }
 
+TEST(ask_the_help_and_the_tool_name_the_real_default) {
+    const std::string tokens = std::to_string(AskSettings{}.tokens);
+    CHECK(ask({"--help"}).out.contains(std::format("and signs (default {})", tokens)));
+    McpServer server(nullptr, server_options());
+    CHECK(server.answer(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})").value_or("").contains(std::format("most per question ({})", tokens)));
+}
+
 // The text that a tool gives, with "error: " in front when it says so.
 std::string tool(McpServer& server, std::string_view name, std::string_view arguments) {
     const auto line = server.answer(std::format(R"({{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{}","arguments":{}}}}})", name, arguments));

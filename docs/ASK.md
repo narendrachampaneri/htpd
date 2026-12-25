@@ -25,7 +25,7 @@ Nothing is made up and nothing is shortened: `ask` finds, it does not answer.
 htpd ask manual.pdf "question 1" "question 2"     # several at once: the document is opened once
 htpd ask manual.pdf < questions.txt               # one question per line
 htpd ask manual.htpd "..."                        # also an .htpd file or a bundle folder
-htpd ask manual.pdf "..." --tokens 300            # less text (default 700)
+htpd ask manual.pdf "..." --tokens 300            # less text (default 1000)
 htpd ask manual.pdf "..." --json                  # the same as data, with scores
 ```
 
@@ -201,7 +201,7 @@ row that holds the answer is computed.
 |---|---|
 | `--words 100` | Candidates from the word search. |
 | `--meaning 100` | Candidates from the finder. |
-| `--read 80` | How many of these candidates the judge reads, from the best one down (`read` above; without the option, what the file says). The time grows with it. `--read 0`: all. |
+| `--read 100` | How many of these candidates the judge reads, from the best one down (`read` above; without the option, what the file says). The time grows with it. `--read 0`: all. |
 | `--gap 8` | See `gap` above. `--gap 1000000` gives everything up to `--tokens`. |
 | `--threads 4` | Processors. |
 | `--times` | Says on the error output where the time went. |

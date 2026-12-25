@@ -47,7 +47,7 @@ std::filesystem::path network_named(const std::filesystem::path& file);
 Result<std::unique_ptr<SearchNetwork>> find_network(const std::filesystem::path& file);
 
 struct AskSettings {
-    std::size_t tokens = 700;        // at most this much for one question, measured with count_tokens
+    std::size_t tokens = 1000;       // at most this much for one question, measured with count_tokens
     std::size_t by_words = 100;      // candidates from the word search ...
     std::size_t by_meaning = 100;    // ... and from the finder of the search network
     std::optional<std::size_t> read; // so many of them, the best ones, are read by the first judge (0: all). Unset: as the
