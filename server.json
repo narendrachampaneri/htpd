@@ -7,12 +7,12 @@
     "url": "https://github.com/narendrachampaneri/htpd",
     "source": "github"
   },
-  "version": "0.1.2.post1",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "htpd-reader",
-      "version": "0.1.2.post1",
+      "version": "0.2.0",
       "transport": {
         "type": "stdio"
       }

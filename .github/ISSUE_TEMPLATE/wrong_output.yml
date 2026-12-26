@@ -38,6 +38,6 @@ body:
     attributes:
       label: Version and system
       description: The output of `htpd --version`, and your system.
-      placeholder: htpd 0.1.2, Ubuntu 24.04
+      placeholder: htpd 0.2.0, Ubuntu 24.04
     validations:
       required: true

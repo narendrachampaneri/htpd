@@ -4,7 +4,7 @@ title: "Front matter"
 description: "ACME DC Charger Controller"
 resource: "sample.pdf#page=1"
 tags: [htpd, section]
-generated: { by: htpd/0.1.2, at: 2026-10-24T07:25:00Z }
+generated: { by: htpd/0.2.0, at: 2026-12-26T06:53:15Z }
 sources:
   - id: source-pdf
     resource: "sample.pdf#page=1"

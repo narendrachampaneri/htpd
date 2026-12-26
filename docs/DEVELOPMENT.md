@@ -70,9 +70,9 @@ The maintainer publishes releases.
    `skills/convert/scripts/convert.sh`; that of the reader in `pyproject.toml`, `reader/htpd_reader/__init__.py`,
    `.claude-plugin/plugin.json` and `server.json`. `CHANGELOG.md` gets a heading for the release.
 2. **Packages.** Push this as a pull request. `.github/workflows/package.yml` builds the program for x64 and Arm on an
-   old Linux, tries it on others, and shows the SHA-256 of both packages. Put them into `convert.sh`: one line for each
-   package, `Linux-x86_64) PACKAGE="htpd-linux-x64"; SHA256="..." ;;` and the same for `Linux-aarch64` with
-   `htpd-linux-arm64`. The Claude Code plugin downloads only these.
+   old Linux, tries it on others, and shows the SHA-256 of both packages ("Pack"). Put them into `convert.sh`: the
+   Claude Code plugin downloads only these. The old Linux is named by its digest in `package.yml`; when it is some
+   months old, take the newest one first (`docker pull quay.io/pypa/manylinux_2_28_x86_64` shows it).
 3. **Publish.** Merge, and publish a release on GitHub with the tag `v<version>`. `package.yml` builds the packages
-   again - the same program gives the same package, byte for byte - and puts them on the release page.
-   `publish.yml` puts the reader on PyPI and lists its MCP server.
+   again - the same program gives the same package, byte for byte - and puts them and `htpd-skill.zip` on the release
+   page. That takes about a quarter of an hour. `publish.yml` puts the reader on PyPI and lists its MCP server.

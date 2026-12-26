@@ -1,7 +1,7 @@
 {
   "name": "htpd",
   "displayName": "HTPD",
-  "version": "0.1.2.post1",
+  "version": "0.2.0",
   "description": "Answers questions about a PDF with the few lines that matter and their pages, and turns PDFs into lean Markdown. Local, free, no GPU.",
   "author": {
     "name": "Narendra Champaneri",

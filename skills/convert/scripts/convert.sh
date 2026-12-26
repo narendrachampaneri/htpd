@@ -14,9 +14,10 @@
 set -euo pipefail
 
 # The packages of the release. docs/DEVELOPMENT.md tells what changes here with the next one.
-VERSION="0.1.2"
+VERSION="0.2.0"
 case "$(uname -s)-$(uname -m)" in
-    Linux-x86_64) PACKAGE="htpd-${VERSION}-linux-x64"; SHA256="fcfc2fadef4343b4be5e16e47381fe1f8016dc16b1343436df92627e90271791" ;;
+    Linux-x86_64) PACKAGE="htpd-linux-x64"; SHA256="95d1ff6ce9ede0b39f1adfed0d4b8c261e2c9a0014014113b0ceddf77853d6de" ;;
+    Linux-aarch64) PACKAGE="htpd-linux-arm64"; SHA256="4dcb248157d7a70a909324cbe0aecaf9403423ff454fd828859e474025ea1417" ;;
     *) PACKAGE="" ;;
 esac
 
@@ -49,8 +50,8 @@ fi
 
 if [ -z "$conv" ]; then
     if [ -z "$PACKAGE" ]; then
-        echo "htpd: the ready program is for Linux x64 (and WSL); build it from source on this system:" >&2
-        echo "      https://github.com/narendrachampaneri/htpd#build-from-source" >&2
+        echo "htpd: the ready program is for Linux on x64 and Arm (and WSL); build it from source on this system:" >&2
+        echo "      https://github.com/narendrachampaneri/htpd/blob/main/docs/CONVERTER.md#build" >&2
         exit 3
     fi
     mkdir -p "$data"
