@@ -134,6 +134,13 @@ class Plugin(unittest.TestCase):
         self.assertIn(f'VERSION="{__version__.split(".post")[0]}"', script)
         self.assertRegex(script, r'SHA256="[0-9a-f]{64}"')
 
+    def test_the_release_page_gets_what_the_documents_promise(self) -> None:
+        workflow = (ROOT / ".github" / "workflows" / "package.yml").read_text(encoding="utf-8")
+        self.assertIn("htpd-skill.zip", (ROOT / "docs" / "AI-APPS.md").read_text(encoding="utf-8"))
+        self.assertIn("python3 scripts/build_skill.py dist/htpd-skill.zip", workflow)
+        # a later build gives the same package only with the same compiler
+        self.assertEqual(re.findall(r"image: (\S+)", workflow), re.findall(r"image: (\S+@sha256:[0-9a-f]{64})", workflow))
+
     def test_mcp_registry_entry(self) -> None:
         """server.json lists the PyPI package; its README carries the name the registry checks."""
         from htpd_reader import __version__
