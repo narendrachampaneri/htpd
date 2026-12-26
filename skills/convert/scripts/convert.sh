@@ -16,8 +16,8 @@ set -euo pipefail
 # The packages of the release. docs/DEVELOPMENT.md tells what changes here with the next one.
 VERSION="0.2.0"
 case "$(uname -s)-$(uname -m)" in
-    Linux-x86_64) PACKAGE="htpd-linux-x64"; SHA256="0000000000000000000000000000000000000000000000000000000000000000" ;;
-    Linux-aarch64) PACKAGE="htpd-linux-arm64"; SHA256="0000000000000000000000000000000000000000000000000000000000000000" ;;
+    Linux-x86_64) PACKAGE="htpd-linux-x64"; SHA256="95d1ff6ce9ede0b39f1adfed0d4b8c261e2c9a0014014113b0ceddf77853d6de" ;;
+    Linux-aarch64) PACKAGE="htpd-linux-arm64"; SHA256="4dcb248157d7a70a909324cbe0aecaf9403423ff454fd828859e474025ea1417" ;;
     *) PACKAGE="" ;;
 esac
 
