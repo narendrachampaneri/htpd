@@ -1,11 +1,11 @@
 # Where the work stands
 
-Written on 2026-12-25. Every number here was measured. The commits of the branches say more.
+Written on 2026-12-26. Every number here was measured. The commits of the branches say more.
 
 ## In short
 
-**Everything is done and stands on `claude/step-9-clean`, which is the same as `claude/intelligent-euler-v8ycip`, the
-branch of pull request 1.** `main` (f2f3fd7) was not touched. The owner merges.
+**Everything is done and stands on `main`.** The owner agreed on 2026-12-26: pull request 1 is merged (all the work of the
+steps below), and pull request 2 brings version 0.2.0.
 
 | Step | Branch |
 |---|---|
@@ -23,14 +23,15 @@ Each branch holds all branches before it.
 
 ## What comes next
 
-1. The owner merges pull request 1. After it the old branches can go; not this one.
-2. A release (0.2.0) soon after the merge: the front page describes `htpd ask`, and release 0.1.2 does not have it.
-   `docs/DEVELOPMENT.md` has the steps.
+1. The owner publishes release 0.2.0 (`front-page/release.md` is the text of its page). GitHub then builds the packages,
+   puts them on the page, and brings the reader to PyPI and into the MCP registry.
+2. The owner can delete the old branches: `main` holds all their work. Not this one. From the workspace of the AI it is
+   not possible, and neither is a change of the settings of the GitHub page (description, topics, private reports).
 3. `docs/ROADMAP.md` has the open points. The largest one for the text: small headings inside the first line of a
    paragraph.
 
-The numbers of now stand in `README.md`, `docs/BENCHMARK.md`, `tests/bench/README.md` and `model/search/README.md` of the
-last branch. **All that follows is the state of 2026-12-24.**
+The numbers of now stand in `README.md`, `docs/BENCHMARK.md`, `tests/bench/README.md` and `model/search/README.md` of
+`main`. **All that follows is the state of 2026-12-24.**
 
 ## The numbers
 

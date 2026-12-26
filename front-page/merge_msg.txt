@@ -1,0 +1,4 @@
+Ask a PDF and get the lines that answer, with a neural network inside
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017tkX24MHyp7VgvMfNQgvh4
