@@ -56,9 +56,6 @@ char32_t lowered_form(char32_t c) {
     }
 }
 
-// Letters and signs of the Indian scripts; not the danda (। ॥), which ends a sentence.
-constexpr bool is_indic(char32_t c) { return c >= 0x0900 && c <= 0x0DFF && c != 0x0964 && c != 0x0965; }
-
 // Collects glyphs into one Line.
 class LineBuilder {
 public:
@@ -114,7 +111,7 @@ public:
             // fifth of the font size is a space there.
             // (Next to a span its place is only roughly known: a wider gap is needed.)
             const float indic_space = (g.span || last_span_) ? 0.22f : 0.18f;
-            const bool indic_gap = is_indic(g.cp) && is_indic(last_cp_) && gap > indic_space * ref;
+            const bool indic_gap = text::is_indic(g.cp) && text::is_indic(last_cp_) && gap > indic_space * ref;
             const bool spaced = column_gap || space_before || indic_gap || gap > options_->forced_space_gap * ref;
             if (spaced || script != pending_kind_) flush_pending();
             if (column_gap) {

@@ -3,13 +3,16 @@
 #include <cstdio>
 #include <format>
 #include <iostream>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include <unistd.h>   // isatty
 
+#include "htpd/ask.hpp"
 #include "htpd/converter.hpp"
+#include "htpd/mcp.hpp"
 
 namespace {
 
@@ -18,18 +21,28 @@ constexpr std::string_view kUsage = R"(htpd - convert a PDF into an AI-readable 
 Usage:
   htpd convert <file.pdf> [options]   Convert a PDF
   htpd info <file.pdf> [options]      Show what would be found, write nothing
+  htpd ask <file> "question" ...      Only the passages that answer a question,
+                                      with their pages (htpd ask --help)
+  htpd mcp [--root DIR]               The same for AI programs, as an MCP server
   htpd --version
   htpd --help
 
 Options for convert:
-  -o, --output <path>       Output folder, or file with --single
-                            (default: <file name>.htpd)
+  -o, --output <path>       Output folder, or file with --single and --md
+                            (default: <file name>.htpd, or .md with --md)
       --single              Write ONE file instead of a folder: the whole
                             document with reading rules for AI models, to
                             hand to any AI chat as it is
+      --md, --markdown      Write ONE lean Markdown file for any AI: the
+                            text with its headings, page marks and tables in
+                            as few tokens as possible, and the pictures of
+                            the figures in the folder <file name>_figures
       --force               Replace a previous bundle in the output folder
+                            (or the file of a previous conversion)
       --keep-headers        Keep running headers and footers in the text
-      --dehyphenate         Join words split at a line end ("inter-" "rupt")
+      --dehyphenate         Join every word split at a line end ("inter-"
+                            "rupt"), also when the document does not show it
+                            whole
       --figures <on|off>    Store figures (pictures and drawings) as PNG
                             pictures in the file, with their caption
                             and page (default on)
@@ -56,6 +69,7 @@ Options for convert:
                               split one block per page (default)
                               join  one block, with a page mark between
                                     two rows where the page changes
+                                    (default with --md)
       --ocr <mode>          Text in pictures and scanned pages, read with the
                             free Tesseract program:
                               auto  when Tesseract is installed (default)
@@ -143,7 +157,8 @@ int run_convert(Args& args) {
 
     const htpd::ConvertReport& r = *report;
     print(std::format("Converted \"{}\"\n", r.title));
-    print(std::format("  output {}   {}\n", args.convert.single_file ? "file  " : "folder", r.output_dir.string()));
+    const bool one_file = args.convert.single_file || args.convert.markdown;
+    print(std::format("  output {}   {}\n", one_file ? "file  " : "folder", r.output_dir.string()));
     print(std::format("  pages           {}\n", r.pages));
     print(std::format("  sections        {}  (headings from: {})\n", r.sections,
                       htpd::to_string(r.heading_source)));
@@ -179,6 +194,9 @@ int run_convert(Args& args) {
     if (r.order.pages > 0) {
         print(std::format("  reading order   {} pages not in the order the PDF stores them\n", r.order.pages));
     }
+    if (r.signs > 0) {
+        print(std::format("  signs           {} read from their shape: the PDF gives them a wrong code or none\n", r.signs));
+    }
     if (r.figures > 0) {
         print(std::format("  figures         {} stored as pictures ({})\n", r.figures, megabytes(r.figure_bytes)));
     }
@@ -194,6 +212,10 @@ int run_convert(Args& args) {
     print(std::format("  header/footer lines     {}\n", r.furniture.removed_lines));
     print_furniture(r.furniture);
     print(std::format("  rotated characters      {}\n", r.skipped_rotated));
+    print(std::format("  hidden characters       {}\n", r.skipped_hidden));
+    if (r.unread > 0) {
+        print(std::format("  characters not read     {} (they have no code in the PDF)\n", r.unread));
+    }
     if (r.unmapped > 0) {
         print(std::format("Warning: {} characters have no Unicode mapping; some text may be wrong.\n",
                           r.unmapped));
@@ -218,7 +240,7 @@ int run_convert(Args& args) {
     if (r.heading_source == htpd::HeadingSource::None) {
         print("Warning: no headings were found; the text was split by page.\n");
     }
-    if (args.convert.single_file) {
+    if (one_file) {
         print(std::format("Give {} to any AI model and ask your questions about the document.\n",
                           r.output_dir.string()));
     } else {
@@ -242,6 +264,7 @@ int run_info(const Args& args) {
     print(std::format("Bookmarks       {}\n", r.bookmarks));
     print(std::format("Body font size  {:.1f} pt\n", r.body_size));
     print(std::format("Rotated chars   {} (would be skipped)\n", r.skipped_rotated));
+    print(std::format("Hidden chars    {} (would be skipped)\n", r.skipped_hidden));
     print(std::format("Header/footer   {} lines would be removed\n", r.furniture.removed_lines));
     print_furniture(r.furniture);
     print(std::format("Headings        {} (from: {})\n", r.headings.size(), htpd::to_string(r.heading_source)));
@@ -264,6 +287,8 @@ int main(int argc, char** argv) {
         print(kUsage);
         return 2;
     }
+    if (argv_view[0] == "ask") return htpd::run_ask(std::span(argv_view).subspan(1), std::cin, std::cout, std::cerr);
+    if (argv_view[0] == "mcp") return htpd::run_mcp(std::span(argv_view).subspan(1), std::cin, std::cout, std::cerr);
 
     Args args;
     for (std::size_t i = 0; i < argv_view.size(); ++i) {
@@ -331,6 +356,8 @@ int main(int argc, char** argv) {
             args.convert.ocr_options.language = v;
         } else if (arg == "--single") {
             args.convert.single_file = true;
+        } else if (arg == "--md" || arg == "--markdown") {
+            args.convert.markdown = true;
         } else if (arg == "--force") {
             args.convert.force = true;
         } else if (arg == "--keep-headers") {
@@ -354,6 +381,7 @@ int main(int argc, char** argv) {
         return usage_error(std::format("unknown command '{}'", args.command));
     }
     if (args.input.empty()) return usage_error("no PDF file given");
+    if (args.convert.single_file && args.convert.markdown) return usage_error("--single and --md are two forms: give one of them");
     args.convert.input = args.input;
 
     return args.command == "convert" ? run_convert(args) : run_info(args);

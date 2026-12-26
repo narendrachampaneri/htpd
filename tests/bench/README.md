@@ -49,15 +49,17 @@ headings can add "extra" ones), but each one needs an explanation.
 | `data` | `tests/data/*.pdf` - the small test PDFs (`tagged*.pdf` are tagged by hand; `reading_order.pdf` has a `reading_order.truth.json` and is scored like the `layouts`) | yes |
 | `tables` | `build/tables/*.pdf` - tables whose cells are known (`tests/bench/make_tables.py`; needs reportlab). Each PDF has a `<case>.truth.json` next to it; the bench scores the table cell by cell (see "Tables with known cells") | no (made) |
 | `layouts` | `build/layouts/*.pdf` - pages whose reading order is known (`tests/bench/make_layouts.py`; needs reportlab): columns, a full-width title and figure, side boxes, pull quotes, captions, footnotes, margin notes, a newsletter and a paper - each also with the text stored in another order. Each PDF has a `<case>.truth.json`; the bench scores the words in reading order and the paragraphs (see "Reading order with known paragraphs") | no (made) |
+| `articles` | `build/articles/dev/*.pdf` - 100 scientific articles, each with the text of its publisher next to it as XML (see "Articles with the text of their publisher"). Learn from these | no (downloaded, checked by SHA-256) |
+| `articles-test` | `build/articles/test/*.pdf` - 65 more. Only measure them: whoever looks into one to fix something has no honest number any more | no (downloaded, checked by SHA-256) |
 
 `tests/bench/make_long_tagged.py <folder>` writes two tagged PDFs of 320 pages without bookmarks (headings set
 like body text, and headings set bold and larger) to measure what the tag gate of `--tags auto` costs and gives:
-`run_bench.py <folder>` (see "Tagged PDFs" in [`docs/CONVERTER.md`](../../docs/CONVERTER.md)).
+`run_bench.py <folder>` (see "Tagged PDFs" in [`docs/INTERNALS.md`](../../docs/INTERNALS.md#tagged-pdfs)).
 
 The default (`--set auto`) takes `private` when it holds PDFs, then every
-public set that is present. `--set public` takes only `data,eval,zoo,tables,layouts`;
+public set that is present. `--set public` takes only `data,eval,zoo,tables,layouts,articles`;
 `--set eval,zoo` any list; a folder as argument takes that folder.
-`--fetch` downloads the eval PDFs and makes the zoo when they are missing.
+`--fetch` downloads the eval PDFs and the articles (about 200 MB) and makes the zoo when they are missing.
 `--only REGEX` runs the documents whose `set/name` matches.
 
 `tests/bench/baseline-public.json` and `.md` are the numbers of the public set
@@ -170,6 +172,69 @@ reads across columns, so they would count a right reading order as a loss. Lost,
 | `paragraphs split` | paragraphs whose words stand in two runs or more (in two blocks, or cut by other text) | lower |
 | `blocks joined` | blocks of the file that hold words of two paragraphs or more | lower |
 
+**Articles with the text of their publisher.** PubMed Central has every article twice: as the PDF of the publisher
+and as XML in which each heading, paragraph and table cell of the same text is marked. `articles.py` reads the truth
+from the XML. The articles of `articles.list` are a random sample of those with a free licence (CC0 or CC-BY) and a PDF
+of at most 3 MB; nobody picked them by hand. They are converted once, without pictures and OCR, because they are
+there for the text: both parts together take about half a minute.
+
+| Number | Meaning | Better |
+|---|---|---|
+| `article headings` of the headings in the truth | titles of the text that are a heading of the file (their numbers, spaces and hyphens do not matter) | higher |
+| `false headings` | headings of the file that are no title of the article | lower |
+| `article paragraphs` of the paragraphs in the truth | paragraphs of twelve words or more that stand whole in one block of the file (at least 85 % of their runs of four words). A page break or a figure between two parts of a paragraph cuts it | higher |
+| `article cells` of the cells in the truth | table cells with text that are found in the right row | higher |
+| `article tables` of the tables in the truth | tables with at least 90 % of their cells found | higher |
+| `article signs` of the signs in the truth | Greek letters and signs of mathematics and units (`±`, `×`, `°`, `≤`, `μ` ...) that are in the file. A PDF may store them under a wrong code, or under none. Only their number counts, not their place | higher |
+| `extra signs` | signs that the file has more often than the article: a wrong one, or one in a figure, whose text the XML does not hold | lower |
+
+`<tag>.details.json` lists the missing and the false headings, the paragraphs that were cut and the missing signs (not
+for `articles-test`). As for the `layouts`, the numbers that depend on the order of `pdftotext` are not given. `pdftotext`
+also reports text that nobody can see on the page (FORMAT.md 7, "Hidden text"): it counts as lost here. And it gives
+every sign with the code of the PDF: where the converter reads `±` from its shape and the PDF says `6`, one word counts
+as lost and one as invented.
+
+```sh
+python3 tests/bench/run_bench.py --fetch --set articles,articles-test --tag articles
+```
+
+2026-12-23 to 25, the converter before the work of these days (commit f2f3fd7) and after each part of it. `articles` are
+there to learn from, `articles-test` are only measured:
+
+| `articles` (100) | headings found | false headings | paragraphs whole | cells in their row | tables 90 % right | signs found |
+|---|---:|---:|---:|---:|---:|---:|
+| before | 83.6 % | 216 | 72.6 % | 81.3 % | 64.0 % | 83.9 % |
+| headings, hidden text, lost spaces | 87.3 % | 195 | 75.0 % | 81.3 % | 64.0 % | 83.9 % |
+| signs read from their shape | 87.3 % | 195 | 76.3 % | 81.9 % | 66.5 % | 98.4 % |
+| tables stored cell by cell | 87.3 % | 195 | 76.3 % | 94.4 % | 84.9 % | 98.4 % |
+| words broken at line ends | 87.3 % | 195 | 79.9 % | 94.6 % | 85.4 % | 98.4 % |
+| captions are no headings, a paragraph around a figure is read to its end | 87.3 % | 109 | 80.5 % | 94.6 % | 85.4 % | 98.4 % |
+| headings that the bookmarks leave out, none inside a sentence | 91.2 % | 102 | 80.5 % | 94.6 % | 85.4 % | 98.4 % |
+
+| `articles-test` (65) | headings found | false headings | paragraphs whole | cells in their row | tables 90 % right | signs found |
+|---|---:|---:|---:|---:|---:|---:|
+| before | 77.9 % | 163 | 67.6 % | 85.5 % | 59.7 % | 83.1 % |
+| headings, hidden text, lost spaces | 86.7 % | 135 | 73.9 % | 85.5 % | 59.7 % | 83.1 % |
+| signs read from their shape | 86.7 % | 135 | 74.8 % | 87.8 % | 64.8 % | 98.0 % |
+| tables stored cell by cell | 86.7 % | 135 | 74.8 % | 93.0 % | 79.2 % | 98.0 % |
+| words broken at line ends | 86.7 % | 135 | 80.5 % | 93.0 % | 79.9 % | 98.0 % |
+| captions are no headings, a paragraph around a figure is read to its end | 86.7 % | 85 | 81.1 % | 93.0 % | 79.9 % | 98.0 % |
+| headings that the bookmarks leave out, none inside a sentence | 87.1 % | 91 | 81.0 % | 93.0 % | 79.9 % | 98.0 % |
+
+## The Markdown form
+
+```sh
+python3 tests/bench/check_markdown.py                               # data, eval and articles
+python3 tests/bench/check_markdown.py --set articles-test --no-text # only numbers
+python3 tests/bench/check_markdown.py my.pdf --args '--ocr off'
+```
+
+converts every PDF with `--single` and with `--md` and compares the two files: every word and every sign of the text, on the same
+page and in the same order, and every heading with its level and page. What the Markdown form leaves out (FORMAT.md section 12)
+is checked, too: an entry of a printed list of contents may only be missing when the file has its title as a heading or
+a caption. Anything else is an error, and the exit code is 1. It also prints the words and signs and the characters of the `.md` files as
+a share of those of `pdftotext`, and the time of both conversions.
+
 ## How far to trust the numbers
 
 The reference is `pdftotext`, not the truth. Be aware of what it gets wrong, so you do not chase it:
@@ -183,6 +248,10 @@ The reference is `pdftotext`, not the truth. Be aware of what it gets wrong, so 
   A PDF word that is the first five letters or more of a longer word of the file also matches in the rows
   (pdftotext cuts a name where the file has it whole). The bench cannot tell a right join from a wrong
   one - the cells of `make_tables.py` can.
+* **Words broken at the end of a line** ("us-" / "age") that the converter writes whole ("usage") count as joined
+  names, too. In a row the first part is only found when it has five letters or more, so such rows count as missing:
+  30 rows of the public set since this rule. And where the same word also stands in a header that was taken out, the
+  whole word is counted for that one and the two parts as lost words.
 * **Rotated text, scans, other scripts.** `pdftotext` drops or garbles sideways pages and some Indic
   scripts. A PDF without a text layer (a scan) has no reference: its text, table and figure numbers are `-`
   (it still counts for time, size and headings from bookmarks).

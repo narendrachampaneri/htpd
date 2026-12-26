@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "htpd/figures.hpp"
@@ -43,10 +44,12 @@ struct BundleInfo {
     float body_size = 0;
     std::size_t bookmarks_total = 0;
     std::size_t bookmarks_located = 0;
+    std::size_t captions_in_bookmarks = 0;   // captions of figures and tables: not used as headings
     std::size_t contents_entries = 0;   // a printed table of contents: its entries
     std::size_t contents_located = 0;   // ... found as headings in the text
     std::size_t headings_from_text = 0; // found in the text below the bookmark level
     std::size_t headings_from_tags_below = 0;   // taken from the tags below the bookmark level
+    std::size_t headings_from_styles = 0;       // left out by the bookmarks, known by the style they share with them
     std::size_t running_titles = 0;     // sections started where the running header changes
     std::size_t page_parts = 0;         // parts of long text, cut by pages
 
@@ -58,7 +61,10 @@ struct BundleInfo {
     TagReport tags;                      // what the PDF's structure tags gave
     std::size_t headings_from_tags = 0;  // headings that come from the tags
     std::size_t skipped_rotated = 0;
+    std::size_t skipped_hidden = 0;
     std::size_t unmapped = 0;
+    SignChanges signs;                   // signs read from their shape
+    std::size_t unread = 0;              // characters without a code that could not be read
     std::size_t pages_without_text = 0;
     std::size_t links = 0;               // links from one section to another
     OcrReport ocr;
@@ -89,6 +95,13 @@ Result<WriteReport> write_bundle(const std::filesystem::path& out_dir,
 Result<WriteReport> write_single_file(const std::filesystem::path& file,
                                       std::vector<Section>& sections, const BundleInfo& info,
                                       const WriteOptions& options = {});
+
+// The text of that file. A figure without a picture (it was not drawn) has its line in the text, but nothing at the end.
+std::string single_file_text(std::vector<Section>& sections, const BundleInfo& info);
+
+// Writes `content` to `file` in one step: first beside it, then with its name, so that nobody ever finds half a
+// file. Makes the folder when it is missing.
+Result<void> write_whole_file(const std::filesystem::path& file, std::string_view content);
 
 // The title shown for the document: PDF title, or the file name without ".pdf".
 std::string document_title(const BundleInfo& info);

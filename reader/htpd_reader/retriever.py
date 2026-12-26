@@ -4,7 +4,8 @@ Two ranked lists, merged by reciprocal rank fusion (RRF):
 
 * words   - BM25 over each section's title and text, with the technical
             tokenizer (register names, hex numbers and section numbers stay
-            whole). The title counts twice.
+            whole). The title counts twice. The words that only phrase
+            the question ("what", "is", "the") are not searched.
 * tree    - BM25 over the *path* of titles of each section (chapter > section
             > subsection). This is what the structure of a bundle adds: a
             question about "the abstract command in the debug module" matches
@@ -44,7 +45,7 @@ from typing import Any
 
 from .bm25 import BM25
 from .bundle import Bundle, Node
-from .tokens import SHORT_FORMS, STOPWORDS, main_tokens, plain_words, technical_tokens
+from .tokens import SHORT_FORMS, STOPWORDS, main_tokens, plain_words, question_words, technical_tokens
 
 RRF_K = 60
 
@@ -152,6 +153,12 @@ class Retriever:
     def tokens(self, text: str) -> list[str]:
         return technical_tokens(text) if self.settings.technical else plain_words(text)
 
+    def search_words(self, question: str) -> list[str]:
+        """What word search looks for: the words that say what the question is
+        about, or all of them when the document has none of those."""
+        words = question_words(question, self.tokens)
+        return words if any(t in self.word_index.postings for t in words) else self.tokens(question)
+
     def with_settings(self, **changes: Any) -> "Retriever":
         """The same indexes with other settings (for ablations and tuning)."""
         clone = object.__new__(Retriever)
@@ -164,7 +171,7 @@ class Retriever:
 
     def lists(self, question: str) -> dict[str, list[int]]:
         st = self.settings
-        q = self.tokens(question)
+        q = self.search_words(question)
         out: dict[str, list[int]] = {}
         if st.words:
             out["words"] = [i for i, _ in self.word_index.top(q, st.candidates)]

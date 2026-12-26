@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -78,6 +79,7 @@ struct Box {
     float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
     float width() const { return x1 - x0; }
     float height() const { return y1 - y0; }
+    bool operator==(const Box&) const = default;
 };
 
 // A drawn image, rows from the top: one byte per pixel (grey, channels 1)
@@ -126,14 +128,21 @@ struct Rule {
     bool horizontal() const { return y0 == y1; }
 };
 
+// Signs read from their shape, because the PDF gives them the code of another character or none (signs.hpp):
+// {the character that the PDF says, 0 when it has no code for it; the sign} -> how often.
+using SignChanges = std::map<std::pair<char32_t, char32_t>, std::size_t>;
+
 struct PageText {
     int index = 0;                       // 0-based page index
     float width = 0, height = 0;         // display size in points
     Affine user_to_display;              // PDF user space -> display space
     std::vector<Glyph> glyphs;           // in the order the PDF library reports
     std::size_t skipped_rotated = 0;     // glyphs dropped: not upright on the page
+    std::size_t skipped_hidden = 0;      // glyphs dropped: cut away with a cropped picture
     int turned = 0;                      // quarter turns applied so that the main text is upright
     std::size_t unmapped = 0;            // glyphs without a Unicode mapping
+    SignChanges signs;                   // signs read from their shape
+    std::size_t unread = 0;              // characters dropped: seen on the page, but without a code, and not read
     std::vector<PageLink> links;         // jumps to other places of the document
     std::vector<Box> images;             // picture objects (photos, scans, pictures of text)
     std::vector<std::uint64_t> image_keys;   // for each picture: a hash of its data (the same picture, the same key)
@@ -268,6 +277,7 @@ enum class ParagraphKind {
     Rows,   // table rows: one row per '\n', cells split by " | " (an empty cell: nothing between two bars)
     Code,   // monospace block: one line per '\n', spacing kept
     Figure, // a figure stands here: `text` is its number ("12")
+    Note,   // no text of the document: a line in which the converter says something (contents.hpp; only in the Markdown form)
 };
 
 struct Paragraph {

@@ -65,7 +65,8 @@ struct Style {
     std::size_t blocks = 0;   // runs of lines of this style on one page
     std::size_t short_blocks = 0;     // ... of at most 3 lines and 20 words
     std::size_t open_blocks = 0;      // ... that end without a full stop, comma or semicolon
-    std::size_t before_body = 0;      // ... directly followed by a line in the body style
+    std::size_t before_body = 0;      // ... directly followed by body text, or by long text in small print
+    std::size_t in_sentence = 0;      // ... that go on with a sentence of such a text
     std::size_t before_text = 0;      // ... directly followed by body, table or code text
     std::size_t numbered = 0;         // lines that start with a section number
     std::size_t depth_sum = 0;        // ... the sum of their depths ("3.2.1" is 3)

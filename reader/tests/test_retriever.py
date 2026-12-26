@@ -8,9 +8,10 @@ from pathlib import Path
 
 from htpd_reader import open_bundle
 from htpd_reader.ask import Asker
+from htpd_reader.bm25 import BM25
 from htpd_reader.packer import NOT_FOUND, pack
 from htpd_reader.retriever import Retriever, Settings
-from htpd_reader.tokens import count_tokens, plain_words
+from htpd_reader.tokens import count_tokens, plain_words, question_words
 
 from reader.tests.bundlegen import P, Sec, T, make_bundle
 
@@ -134,6 +135,35 @@ class Manual(unittest.TestCase):
                     full.update(main_tokens(text))
                     full.update(technical_tokens(text))
             self.assertEqual(Retriever(b, Settings()).vocabulary, full)
+
+    def test_words_that_only_phrase_a_question_are_not_searched(self) -> None:
+        with tempfile.TemporaryDirectory() as t:
+            b = open_bundle(make_bundle(Path(t) / "s.htpd", [
+                Sec("1 Notes", blocks=[P(1, "What is it for? This is what it is for, and how it is to be read.")]),
+                Sec("2 Pins", blocks=[P(1, "The board has two CAN ports. The pins of the bus are named here, one for "
+                                           "each signal, and every pin has its place in the drawing of the board.")]),
+                Sec("3 Hints", blocks=[P(2, "You can read more, you can ask, and you can write.")]),
+            ]))
+            r = Retriever(b, WORDS_ONLY)
+            self.assertEqual(r.search_words("What is the bus for?"), ["bus"])
+            self.assertEqual(r.retrieve("What is the bus for?").ids, [b.sections[1].id])  # not "1 Notes"
+            # in capitals it is a name: the CAN bus, not "you can"
+            self.assertEqual(question_words("How many CAN ports can it have?"), ["many", "can", "ports", "can"])
+            self.assertEqual(question_words("How can it be read?"), ["read"])
+            self.assertIn(b.sections[1].id, r.retrieve("What is CAN?").ids)
+            # nothing else is known: the words are searched as they stand
+            self.assertEqual(r.search_words("What is it?"), ["what", "is", "it"])
+            self.assertEqual(r.search_words("What is Bluetooth?"), ["what", "is", "bluetooth"])
+
+    def test_scores_are_the_same_in_every_run(self) -> None:
+        """Python orders a set of words differently in every run; sums of numbers in another
+        order differ in their last digit, and two sections that score alike change places."""
+        words = [f"w{i}" for i in range(40)]
+        index = BM25([words[i:] + words[i // 2:] for i in range(40)])
+        by_hand = 0.0
+        for w in words:
+            by_hand += index.scores([w]).get(30, 0.0)
+        self.assertEqual(index.scores(words)[30], by_hand)  # exactly, not almost
 
     def test_raised_numbers_match_plain_ones(self) -> None:
         """The converter writes raised numbers as they stand (I²C, 2³¹); a question

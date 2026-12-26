@@ -9,13 +9,16 @@
 #include <vector>
 
 #include "htpd/types.hpp"
+#include "htpd/words.hpp"
 
 namespace htpd {
 
 struct SectionOptions {
     // Default (false): a word split as "inter-" / "rupt" becomes "inter-rupt",
-    // so no character of the source is lost. True: it becomes "interrupt".
+    // so no character of the source is lost, unless `words` tells that it is
+    // one word. True: it becomes "interrupt" in any case.
     bool dehyphenate = false;
+    const WholeWords* words = nullptr;   // the words of the document; null: not known
     // A table over a page break in one block, with a mark where the page changes (tables.hpp).
     bool join_table_pages = false;
     // Facts about the fonts of the document, indexed by Line::font. Two or
@@ -53,6 +56,7 @@ std::string row_text(const Line& line);
 std::string rows_text(std::span<const Line* const> rows);
 // The same, where rest[i] = 1 marks a line that holds the rest of a cell of the
 // row above it (a cell that wraps onto more lines); it is joined to that cell.
-std::string rows_text(std::span<const Line* const> rows, std::span<const std::uint8_t> rest);
+std::string rows_text(std::span<const Line* const> rows, std::span<const std::uint8_t> rest,
+                      const WholeWords* words = nullptr);
 
 }  // namespace htpd

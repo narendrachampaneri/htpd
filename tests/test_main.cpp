@@ -3,16 +3,22 @@
 //   make test            (or: ctest, when built with CMake)
 //   build/htpd_tests layout     runs only the tests whose name contains "layout"
 //
+// The macros are in harness.hpp; the tests of `htpd ask` are in test_ask.cpp.
+//
 // Unit tests build their input in memory. The end-to-end tests at the bottom
 // convert the synthetic PDFs in tests/data with the real PDF library.
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <initializer_list>
 #include <optional>
+#include <random>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -22,84 +28,33 @@
 
 #include "htpd/bundle_writer.hpp"
 #include "htpd/columns.hpp"
+#include "htpd/contents.hpp"
 #include "htpd/converter.hpp"
 #include "htpd/furniture.hpp"
 #include "htpd/headings.hpp"
 #include "htpd/layout.hpp"
 #include "htpd/figures.hpp"
 #include "htpd/links.hpp"
+#include "htpd/markdown_writer.hpp"
 #include "htpd/ocr.hpp"
 #include "htpd/order.hpp"
 #include "htpd/pdf_reader.hpp"
 #include "htpd/png.hpp"
 #include "htpd/sections.hpp"
 #include "htpd/sha256.hpp"
+#include "htpd/signs.hpp"
 #include "htpd/structure.hpp"
 #include "htpd/styles.hpp"
 #include "htpd/tables.hpp"
 #include "htpd/tags.hpp"
 #include "htpd/text.hpp"
-
-#ifndef HTPD_TEST_DATA
-#define HTPD_TEST_DATA "tests/data"
-#endif
+#include "htpd/words.hpp"
+#include "harness.hpp"
 
 namespace fs = std::filesystem;
 using namespace htpd;
 
-// ---- harness --------------------------------------------------------------
-
 namespace {
-
-struct TestCase {
-    const char* name;
-    void (*run)();
-};
-
-std::vector<TestCase>& registry() {
-    static std::vector<TestCase> tests;
-    return tests;
-}
-
-int g_failures = 0;
-
-struct Registrar {
-    Registrar(const char* name, void (*run)()) { registry().push_back({name, run}); }
-};
-
-template <class A, class B>
-void check_equal(const A& a, const B& b, const char* expr, const char* file, int line) {
-    if (a == b) return;
-    std::ostringstream os;
-    os << file << ':' << line << ": " << expr << "\n    left:  " << a << "\n    right: " << b << '\n';
-    std::fputs(os.str().c_str(), stderr);
-    ++g_failures;
-}
-
-#define TEST(name)                                   \
-    void name();                                     \
-    const Registrar registrar_##name(#name, name);   \
-    void name()
-
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) {                                                       \
-            std::fprintf(stderr, "%s:%d: CHECK(%s)\n", __FILE__, __LINE__, #cond); \
-            ++g_failures;                                                    \
-        }                                                                    \
-    } while (false)
-
-#define CHECK_EQ(a, b) check_equal((a), (b), #a " == " #b, __FILE__, __LINE__)
-
-// Like CHECK, but leaves the test when it fails (use before indexing).
-#define REQUIRE(cond)                                                          \
-    do {                                                                       \
-        if (!(cond)) {                                                         \
-            std::fprintf(stderr, "%s:%d: REQUIRE(%s)\n", __FILE__, __LINE__, #cond); \
-            ++g_failures;                                                      \
-            return;                                                            \
-        }                                                                      \
-    } while (false)
 
 // ---- helpers --------------------------------------------------------------
 
@@ -674,6 +629,266 @@ TEST(furniture_with_the_page_number_stays_furniture_close_to_the_body) {
     for (const auto& page : pages) CHECK_EQ(page.size(), std::size_t{2});
 }
 
+TEST(furniture_the_head_of_a_table_on_every_page_stays) {
+    // A parts list over ten pages: every page starts with the names of the columns. They are no running header.
+    const auto kept = [](std::vector<float> head, std::vector<float> row, float first_row) {
+        const auto cells = [](int p, float baseline, const std::vector<float>& x, const std::string& word) {
+            Line line = make_line(p, word, baseline, 10, false, x[0]);
+            for (std::size_t c = 1; c < x.size(); ++c) {
+                line.gaps.push_back(static_cast<std::uint32_t>(line.text.size()));
+                line.gap_begin.push_back(x[c - 1] + 30);
+                line.gap_end.push_back(x[c]);
+                line.text += " " + word + std::string(c, 'e');
+            }
+            line.x1 = x.back() + 30;
+            return line;
+        };
+        std::vector<std::vector<Line>> pages(10);
+        for (int p = 0; p < 10; ++p) {
+            auto& page = pages[static_cast<std::size_t>(p)];
+            page.push_back(cells(p, 50, head, "Name"));
+            for (int k = 0; k < 5; ++k) page.push_back(cells(p, first_row + 14.0f * static_cast<float>(k), row, "part" + std::string(static_cast<std::size_t>(p + k), 'x')));
+        }
+        remove_furniture(pages, std::vector<float>(10, 842.0f));
+        return std::ranges::count(pages, std::size_t{6}, &std::vector<Line>::size);
+    };
+    CHECK_EQ(kept({50, 130, 360}, {50, 130, 360}, 64), std::ptrdiff_t{10});
+    CHECK_EQ(kept({50, 130}, {50, 130}, 64), std::ptrdiff_t{10});
+    CHECK_EQ(kept({50, 230, 360}, {80, 230, 400}, 64), std::ptrdiff_t{10});   // one column inside the table is enough
+    // A header in three parts over a table on one page of ten is a header there too.
+    std::vector<std::vector<Line>> pages(10);
+    for (int p = 0; p < 10; ++p) {
+        auto& page = pages[static_cast<std::size_t>(p)];
+        for (const float y : {50.0f, 64.0f}) {
+            Line line = make_line(p, y < 60 ? "Pumps Manual 2026" : p == 4 ? "a b c" : std::string(static_cast<std::size_t>(p + 1), 'x') + " goes " + std::string(static_cast<std::size_t>(p + 1), 'y'), y);
+            if (y < 60 || p == 4) {
+                line.gaps = {static_cast<std::uint32_t>(y < 60 ? 5 : 1), static_cast<std::uint32_t>(y < 60 ? 12 : 3)};
+                line.gap_begin = {100, 300};
+                line.gap_end = {250, 450};
+            }
+            page.push_back(line);
+        }
+    }
+    CHECK_EQ(remove_furniture(pages, std::vector<float>(10, 842.0f)).removed_lines, std::size_t{10});
+    // The real thing: "ACME | Manual | Rev. 2" over a table with other columns, or set apart from the table.
+    CHECK_EQ(kept({50, 230, 360}, {50, 130, 400}, 64), std::ptrdiff_t{0});
+    CHECK_EQ(kept({50, 360}, {50, 130, 400}, 64), std::ptrdiff_t{0});
+    CHECK_EQ(kept({50, 130, 360}, {50, 130, 360}, 90), std::ptrdiff_t{0});
+}
+
+TEST(furniture_the_same_words_on_most_pages_stay_furniture_close_to_the_body) {
+    // The header of a book stands right on top of the text; the pages that start a chapter have none (2 of 10).
+    const auto removed = [](int with_header, int page_count, float header = 40) {
+        std::vector<std::vector<Line>> pages(static_cast<std::size_t>(page_count));
+        for (int p = 0; p < page_count; ++p) {
+            auto& page = pages[static_cast<std::size_t>(p)];
+            if (p % 10 < with_header) page.push_back(make_line(p, "A reference guide, 2nd edition", header));
+            const std::string word(static_cast<std::size_t>(p + 1), 'x');
+            page.push_back(make_line(p, word + " goes on " + word, 56));
+            page.push_back(make_line(p, word + " ends " + word, 300));
+        }
+        return remove_furniture(pages, std::vector<float>(static_cast<std::size_t>(page_count), 842.0f)).removed_lines;
+    };
+    CHECK_EQ(removed(8, 20), std::size_t{16});
+    // Not certain: on half of the pages, or in a short document.
+    CHECK_EQ(removed(5, 20), std::size_t{0});
+    CHECK_EQ(removed(7, 7), std::size_t{7});
+    CHECK_EQ(removed(8, 9), std::size_t{0});
+    // A little further from the text, ten pages are enough.
+    CHECK_EQ(removed(5, 20, 34), std::size_t{10});
+    CHECK_EQ(removed(4, 16, 34), std::size_t{0});
+}
+
+TEST(furniture_stands_further_in_where_the_margins_are_wide) {
+    // The standard LaTeX classes print the page number 90 points above the lower edge of A4 and the running header 101
+    // points below the upper one.
+    const auto left = [](auto&& top, auto&& bottom, float bottom_y = 752, float size = 10) {
+        std::vector<std::vector<Line>> pages(8);
+        for (int p = 0; p < 8; ++p) {
+            auto& page = pages[static_cast<std::size_t>(p)];
+            const std::string head = top(p), foot = bottom(p);
+            if (!head.empty()) page.push_back(make_line(p, head, 101, size));
+            for (int k = 0; k < 4; ++k) page.push_back(make_line(p, "Pump " + std::string(static_cast<std::size_t>(5 * k + p + 1), 'x'), 130 + 150.0f * static_cast<float>(k)));
+            if (!foot.empty()) page.push_back(make_line(p, foot, bottom_y, 10, false, 295));
+        }
+        std::size_t lines = 0;
+        remove_furniture(pages, std::vector<float>(8, 842.0f));
+        for (const auto& page : pages) lines += page.size();
+        return lines - 32;
+    };
+    const auto none = [](int) { return std::string(); };
+    const char* roman[] = {"i", "ii", "1", "2", "3", "4", "5", "6"};
+    const char* any[] = {"7", "3", "9", "1", "8", "2", "6", "4"};
+    const auto numbers = [&](int p) { return std::string(roman[p]); };
+    CHECK_EQ(left(none, numbers), std::size_t{0});
+    CHECK_EQ(left([](int p) { return p < 2 ? "" : std::to_string(p - 1) + " CHAPTER " + std::to_string(p / 4 + 1) + ". PUMPS"; }, numbers), std::size_t{0});
+    CHECK_EQ(left([](int p) { return p < 3 ? "" : "Pump manual 1.4"; }, none), std::size_t{0});
+    CHECK_EQ(left([](int p) { return p % 2 ? "Pump manual 1.4" : "Valves and pipes"; }, none), std::size_t{0});
+    // Numbers that do not grow with the pages are text: the last row of a table. So are words that change, words on
+    // few pages, other numbers, one question on each page, a large or a bold title.
+    CHECK_EQ(left(none, [&](int p) { return std::string(any[p]); }), std::size_t{8});
+    CHECK_EQ(left([&](int p) { return "Order number " + std::to_string(4711 + p * p); }, none), std::size_t{8});
+    CHECK_EQ(left([](int p) { return p < 4 ? "" : "Pump manual 1.4"; }, none), std::size_t{4});
+    CHECK_EQ(left([](int p) { return "Question " + std::to_string(p + 1); }, none), std::size_t{8});
+    CHECK_EQ(left([](int p) { return "Page " + std::to_string(p + 1); }, none), std::size_t{0});
+    CHECK_EQ(left([](int p) { return "Data sheet of pump " + std::to_string(p + 1); }, none, 752, 14), std::size_t{8});
+    CHECK_EQ(left([](int p) { return "pumps.example.com " + std::to_string(p + 1); }, none), std::size_t{0});
+    CHECK_EQ(left(none, [](int p) { return "— " + std::to_string(p + 1) + " —"; }), std::size_t{0});
+    CHECK_EQ(left(none, [](int p) { return "Page " + std::to_string(p + 1) + "/8"; }), std::size_t{0});
+    CHECK_EQ(left(none, [](int p) { return "pumps.example.com 1.4 " + std::to_string(p + 1) + " of 8"; }), std::size_t{0});
+    CHECK_EQ(left([](int p) { return "Page " + std::to_string(p + 1) + " Pumps and valves"; }, none), std::size_t{0});
+    // Too far in for words; a number alone can stand anywhere below the text.
+    CHECK_EQ(left(none, [](int) { return std::string("Pump manual 1.4"); }, 680), std::size_t{8});
+    CHECK_EQ(left(none, numbers, 650), std::size_t{0});
+}
+
+TEST(furniture_with_a_fixed_and_a_changing_part) {
+    // The title of the book at the left, that of the chapter at the right.
+    const auto removed = [](int pages_of_a_chapter, bool title_first) {
+        std::vector<std::vector<Line>> pages(12);
+        for (int p = 0; p < 12; ++p) {
+            auto& page = pages[static_cast<std::size_t>(p)];
+            const std::string title = "Pump Manual", chapter = "Chapter " + std::string(static_cast<std::size_t>(p / pages_of_a_chapter + 1), 'I');
+            Line head = make_line(p, title_first ? title : chapter, 101);
+            head.gaps = {static_cast<std::uint32_t>(head.text.size())};
+            head.gap_begin = {150};
+            head.gap_end = {400};
+            head.text += " " + (title_first ? chapter : title);
+            page.push_back(head);
+            for (int k = 0; k < 4; ++k) page.push_back(make_line(p, std::string(static_cast<std::size_t>(5 * k + p + 1), 'x') + " pumps", 140 + 150.0f * static_cast<float>(k)));
+        }
+        return remove_furniture(pages, std::vector<float>(12, 842.0f)).removed_lines;
+    };
+    CHECK_EQ(removed(4, true), std::size_t{12});
+    CHECK_EQ(removed(4, false), std::size_t{12});
+    CHECK_EQ(removed(1, true), std::size_t{0});   // a form: "Order number | 4711" tells something new on each page
+
+    // A reference with one command on each page: "Class | A" at its foot, with values that come again.
+    for (const bool side_by_side : {false, true}) {
+        std::vector<std::vector<Line>> pages(20);
+        for (int p = 0; p < 20; ++p) {
+            auto& page = pages[static_cast<std::size_t>(p)];
+            for (int k = 0; k < 4; ++k) page.push_back(make_line(p, std::string(static_cast<std::size_t>(5 * k + p + 1), 'x') + " pumps", 140 + 150.0f * static_cast<float>(k)));
+            const std::string value = p % 3 == 0 ? "Basic" : "Extended";
+            page.push_back(make_line(p, side_by_side ? "Pump class" : "Pump class " + value, 740));
+            if (side_by_side) page.push_back(make_line(p, value, 740, 10, false, 300));
+            else {
+                page.back().gaps = {10};
+                page.back().gap_begin = {130};
+                page.back().gap_end = {300};
+            }
+        }
+        CHECK_EQ(remove_furniture(pages, std::vector<float>(20, 842.0f)).removed_lines, std::size_t{0});
+    }
+
+    // The same with the value below its label, inside the band, and a footer below both.
+    std::vector<std::vector<Line>> pages(20);
+    for (int p = 0; p < 20; ++p) {
+        auto& page = pages[static_cast<std::size_t>(p)];
+        for (int k = 0; k < 4; ++k) page.push_back(make_line(p, std::string(static_cast<std::size_t>(5 * k + p + 1), 'x') + " pumps", 140 + 150.0f * static_cast<float>(k)));
+        page.push_back(make_line(p, "Pump class", 760));
+        page.push_back(make_line(p, p % 3 == 0 ? "Basic pumps" : "Extended pumps", 775));
+        page.push_back(make_line(p, "Pump Manual " + std::to_string(p + 1), 810));
+    }
+    CHECK_EQ(remove_furniture(pages, std::vector<float>(20, 842.0f)).removed_lines, std::size_t{20});
+    // Text outside of the page is no reason to stop.
+    pages[3] = {make_line(3, "far below", 5000), make_line(3, "and further", 5020)};
+    remove_furniture(pages, std::vector<float>(20, 842.0f));
+}
+
+TEST(furniture_further_in_is_the_outermost_text_and_set_apart_from_the_body) {
+    const auto document = [](bool note, float first_line) {
+        std::vector<std::vector<Line>> pages(8);
+        const char* notes[] = {"See the plan", "Ask the maker", "Keep it dry", "Do not open", "Oil is hot", "Use gloves", "No smoking", "Call for help"};
+        for (int p = 0; p < 8; ++p) {
+            auto& page = pages[static_cast<std::size_t>(p)];
+            if (note) page.push_back(make_line(p, notes[p], 30));
+            page.push_back(make_line(p, "Planning Commission", 80));
+            page.push_back(make_line(p, "Minutes - 06/08/2011", 94));
+            page.push_back(make_line(p, "Page " + std::to_string(p + 1), 108));
+            page.push_back(make_line(p, "The text " + std::string(static_cast<std::size_t>(p + 1), 'x'), first_line));
+            page.push_back(make_line(p, "goes on " + std::string(static_cast<std::size_t>(p + 1), 'y'), 400));
+        }
+        return remove_furniture(pages, std::vector<float>(8, 842.0f)).removed_lines;
+    };
+    CHECK_EQ(document(false, 140), std::size_t{24});   // a header of three lines
+    CHECK_EQ(document(true, 140), std::size_t{0});     // text further out
+    CHECK_EQ(document(false, 114), std::size_t{8});    // the words may belong to the text: only the page number is certain
+    // The same words, but every time at another height; and a header right on top of the text, on every one of many pages.
+    const auto header = [](int page_count, auto&& height, float first_line) {
+        std::vector<std::vector<Line>> pages(static_cast<std::size_t>(page_count));
+        for (int p = 0; p < page_count; ++p) {
+            const std::string word(static_cast<std::size_t>(p + 1), 'x');
+            pages[static_cast<std::size_t>(p)] = {make_line(p, "Keep the pump dry", height(p)), make_line(p, word + " text " + word, first_line), make_line(p, word + " end " + word, 400)};
+        }
+        return remove_furniture(pages, std::vector<float>(static_cast<std::size_t>(page_count), 842.0f)).removed_lines;
+    };
+    CHECK_EQ(header(12, [](int) { return 90.0f; }, 140), std::size_t{12});
+    CHECK_EQ(header(12, [](int p) { return 85.0f + 4.0f * static_cast<float>(p); }, 200), std::size_t{0});
+    CHECK_EQ(header(12, [](int) { return 90.0f; }, 106), std::size_t{12});
+    CHECK_EQ(header(8, [](int) { return 90.0f; }, 106), std::size_t{0});
+    // The only text of its page is no furniture.
+    std::vector<std::vector<Line>> pages(8);
+    for (int p = 0; p < 8; ++p) pages[static_cast<std::size_t>(p)].push_back(make_line(p, "This page is blank " + std::to_string(p + 1), 120));
+    CHECK_EQ(remove_furniture(pages, std::vector<float>(8, 842.0f)).removed_lines, std::size_t{0});
+}
+
+TEST(furniture_further_in_that_is_missing_on_some_pages) {
+    // Every third page starts a part, without the header; its number is printed smaller there: a "c" is a letter.
+    std::vector<std::vector<Line>> pages(18);
+    for (int p = 0; p < 18; ++p) {
+        auto& page = pages[static_cast<std::size_t>(p)];
+        const std::string word(static_cast<std::size_t>(p + 1), 'x');
+        page.push_back(p % 3 == 2 ? make_line(p, "Notes", 140, 14) : make_line(p, "Pump Manual", 101));
+        page.push_back(make_line(p, word + " text " + word, 170));
+        page.push_back(make_line(p, word + " end " + word, 400));
+        page.push_back(p == 5 ? make_line(p, "c", 700, 7) : make_line(p, std::to_string(p + 1), 752));
+    }
+    CHECK_EQ(remove_furniture(pages, std::vector<float>(18, 842.0f)).removed_lines, std::size_t{29});
+    CHECK_EQ(pages[5].back().text, std::string("c"));
+}
+
+TEST(furniture_known_from_other_pages_is_furniture_on_a_turned_page) {
+    // Pages 7 to 10 lie on their side: the footer stands at another distance from the edge there.
+    const auto removed = [](const char* turned, float size, bool bold = false, std::uint16_t font = 0) {
+        std::vector<std::vector<Line>> pages(14);
+        std::vector<float> heights(14, 842.0f);
+        for (int p = 0; p < 14; ++p) {
+            const bool side = p > 5 && p < 10;
+            auto& page = pages[static_cast<std::size_t>(p)];
+            if (side) heights[static_cast<std::size_t>(p)] = 595;
+            page.push_back(make_line(p, "The text " + std::string(static_cast<std::size_t>(p + 1), 'x'), 300));
+            page.push_back(make_line(p, (side ? turned : "Report 21 | Page ") + std::to_string(p + 1) + " of 14", side ? 560 : 815, side ? size : 8, side && bold));
+            if (side) page.back().font = font;
+        }
+        return remove_furniture(pages, heights).removed_lines;
+    };
+    CHECK_EQ(removed("Report 21 | Page ", 8), std::size_t{14});
+    CHECK_EQ(removed("Report 21 | Page ", 12), std::size_t{10});
+    CHECK_EQ(removed("See the plan on ", 8), std::size_t{10});
+    CHECK_EQ(removed("Report 21 | Page ", 8, true), std::size_t{10});
+    CHECK_EQ(removed("Report 21 | Page ", 8, false, 3), std::size_t{10});
+}
+
+TEST(furniture_of_the_right_pages_only_is_measured_against_the_right_pages) {
+    // A journal sets the header of the right pages at another height than the one of the left pages.
+    const auto removed = [](std::size_t page_count, auto&& has_header) {
+        std::vector<std::vector<Line>> pages(page_count);
+        for (std::size_t p = 0; p < page_count; ++p) {
+            const int n = static_cast<int>(p);
+            if (has_header(p)) pages[p].push_back(make_line(n, "ZHOU et al. " + std::to_string(859 + p), 29, 7));
+            pages[p].push_back(make_line(n, "Body text of page " + std::to_string(p + 1), 80));
+        }
+        return remove_furniture(pages, std::vector<float>(page_count, 782.0f)).removed_lines;
+    };
+    // The first page has none, nor has the wide table on page 9: 5 of 13 pages, but 5 of the 7 right pages.
+    CHECK_EQ(removed(13, [](std::size_t p) { return p % 2 == 0 && p != 0 && p != 8; }), std::size_t{5});
+    // Not certain enough: 4 of 9 right pages; three pages only; left and right pages.
+    CHECK_EQ(removed(17, [](std::size_t p) { return p % 2 == 0 && p < 8; }), std::size_t{0});
+    CHECK_EQ(removed(8, [](std::size_t p) { return p % 2 == 0 && p != 0; }), std::size_t{0});
+    CHECK_EQ(removed(13, [](std::size_t p) { return p >= 2 && p < 7; }), std::size_t{0});
+}
+
 // ---- columns of tables set tight -----------------------------------------------
 
 namespace {
@@ -743,6 +958,20 @@ TEST(columns_of_a_tight_table_are_found_from_its_rows) {
     list.push_back(placed_line(128, {{72, "3."}, {100, "Check"}, {133, "it."}}));
     mark_table_columns(list, {});
     CHECK(!list[0].table && !list[1].table && !list[2].table);
+}
+
+TEST(a_wide_space_in_a_row_is_a_column_gap_also_where_another_row_crosses_it) {
+    // 13.5 points between "0.5" and "32": no sure gap, and "not measured" stands across the place. In the line of
+    // text above the table the same space means nothing.
+    std::vector<Line> lines = {placed_line(80, {{72, "All"}, {102, "values"}, {140.5f, "with"}, {168, "their"}, {201, "limits."}}),
+                               placed_line(116, {{72, "VIN"}, {150, "0.5"}, {180, "32"}, {300, "V"}}),
+                               placed_line(130, {{72, "VIO"}, {150, "not"}, {172, "measured"}, {300, "V"}}),
+                               placed_line(144, {{72, "TSTG"}, {150, "-40"}, {180, "85"}, {300, "C"}})};
+    mark_table_columns(lines, {});
+    CHECK_EQ(row_text(lines[1]), std::string("VIN | 0.5 | 32 | V"));
+    CHECK_EQ(row_text(lines[2]), std::string("VIO | not measured | V"));
+    CHECK_EQ(row_text(lines[3]), std::string("TSTG | -40 | 85 | C"));
+    CHECK(lines[0].gaps.empty());
 }
 
 
@@ -914,6 +1143,352 @@ TEST(lattice_leaves_a_table_alone_when_a_word_crosses_a_line_of_the_grid) {
     CHECK_EQ(find_lattice_tables(lines, rules, id).tables, std::size_t{0});
 }
 
+namespace {
+
+// The lines after the stored order was read: a row as its cells with " | " between them, a line left as it was as its text.
+std::vector<std::string> stored_order(std::vector<Line> lines) {
+    std::int32_t id = kLatticeTableId;
+    find_stored_tables(lines, id);
+    std::vector<std::string> out;
+    for (const Line& l : lines) {
+        std::string row = l.cells.empty() ? l.text : l.cells[0];
+        for (std::size_t c = 1; c < l.cells.size(); ++c) row += " | " + l.cells[c];
+        out.push_back(row);
+    }
+    return out;
+}
+
+std::size_t stored_tables(std::vector<Line> lines) {
+    std::int32_t id = kLatticeTableId;
+    return find_stored_tables(lines, id);
+}
+
+using Rows = std::vector<std::string>;
+
+// A table of three rows whose lines all stand 12 points apart; only the order they are stored in tells that
+// "of 2019" goes on with "First trial" and "in winter" with "fewer falls".
+std::vector<Line> trials() {
+    return {placed_line(100, {{72, "Study"}, {200, "Country"}, {330, "Result"}}),
+            placed_line(112, {{72, "First"}, {105, "trial"}}),
+            placed_line(124, {{72, "of"}, {88, "2019"}}),
+            placed_line(112, {{200, "Norway"}, {330, "fewer"}, {363, "falls"}}),
+            placed_line(124, {{330, "in"}, {346, "winter"}}),
+            placed_line(136, {{72, "Second"}, {200, "Spain"}, {330, "no"}, {346, "change"}}),
+            placed_line(148, {{330, "at"}, {346, "all"}}),
+            placed_line(160, {{72, "Third"}, {200, "Chile"}, {330, "more"}, {357, "falls"}})};
+}
+const Rows kTrials = {"Study | Country | Result", "First trial of 2019 | Norway | fewer falls in winter",
+                      "Second | Spain | no change at all", "Third | Chile | more falls"};
+
+Rows with(Rows rows, const Rows& more) {
+    rows.insert(rows.end(), more.begin(), more.end());
+    return rows;
+}
+
+}  // namespace
+
+TEST(stored_order_tells_a_cell_that_wraps_from_the_next_row) {
+    CHECK(stored_order(trials()) == kTrials);
+    std::vector<Line> lines = trials();
+    std::int32_t id = kLatticeTableId;
+    CHECK_EQ(find_stored_tables(lines, id), std::size_t{1});
+    CHECK_EQ(id, kLatticeTableId + 1);
+    CHECK(lines[0].table && lines[0].tag_table == kLatticeTableId && lines[3].tag_table == kLatticeTableId);
+    CHECK_EQ(lines[1].baseline, 112.0f);
+
+    // Stored line by line the same lines say nothing about their rows: they stay as they are.
+    lines = trials();
+    std::ranges::stable_sort(lines, {}, &Line::baseline);
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+}
+
+TEST(stored_order_reads_cells_set_in_the_middle_of_their_row_and_empty_cells) {
+    std::vector<Line> lines = {placed_line(100, {{72, "Country"}, {200, "Group"}, {330, "Falls"}}),
+                               text_in(72, 118, "Norway"),
+                               text_in(200, 112, "Women"),
+                               placed_line(124, {{200, "and"}, {222, "girls"}}),
+                               text_in(330, 118, "12"),
+                               placed_line(136, {{200, "Men"}, {330, "7"}}),
+                               placed_line(148, {{72, "Spain"}, {200, "Women"}, {330, "9"}}),
+                               placed_line(160, {{200, "Men"}, {330, "4"}})};
+    CHECK(stored_order(lines) == (Rows{"Country | Group | Falls", "Norway | Women and girls | 12", " | Men | 7", "Spain | Women | 9", " | Men | 4"}));
+}
+
+TEST(stored_order_needs_evidence_that_the_cells_are_stored_one_after_the_other) {
+    // "yes" and "no" stand in the middle beside a last cell of two lines: only that tells it. The rows are far
+    // apart. The running header of the page, two cells far above, is no row.
+    const auto table = [](float up) {
+        std::vector<Line> lines = {placed_line(20, {{72, "Page"}, {330, "7"}}),
+                                   placed_line(100, {{72, "Name"}, {200, "Used"}, {330, "Remark"}})};
+        for (float y = 130; y < 300; y += 70) {
+            lines.push_back(placed_line(y, {{72, "Valve"}, {200, "yes"}}));
+            lines.push_back(placed_line(y - up, {{330, "open"}, {357.5f, "all"}}));
+            lines.push_back(placed_line(y - up + 12, {{330, "the"}, {352, "time"}}));
+        }
+        return lines;
+    };
+    CHECK(stored_order(table(6)) == (Rows{"Page 7", "Name | Used | Remark", "Valve | yes | open all the time", "Valve | yes | open all the time", "Valve | yes | open all the time"}));
+    CHECK_EQ(stored_tables(table(12)), std::size_t{0});   // lines that only stand higher prove nothing
+
+    // Labels of two lines with the values beside the second one: this is also the order from top to bottom.
+    std::vector<Line> lines;
+    for (float y = 100; y < 200; y += 30) {
+        lines.push_back(text_in(72, y, "Valve"));
+        lines.push_back(placed_line(y + 12, {{72, "open"}, {200, "yes"}, {330, "all"}}));
+    }
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+}
+
+TEST(stored_order_a_title_over_a_row_is_a_row_of_its_own) {
+    // "Gender" stands over the first cell of the row "Men". "Smoking / now" is one cell: its numbers stand in
+    // the middle beside it.
+    std::vector<Line> lines = {placed_line(100, {{72, "Label"}, {200, "Cases"}, {330, "Controls"}}),
+                               text_in(72, 112, "Gender"),
+                               text_in(78, 124, "Men"),
+                               placed_line(124, {{200, "52.3"}, {330, "51.9"}}),
+                               placed_line(136, {{78, "Women"}, {200, "47.7"}, {330, "48.1"}}),
+                               text_in(72, 148, "Smoking"),
+                               text_in(72, 160, "now"),
+                               placed_line(154, {{200, "20.1"}, {330, "19.8"}})};
+    CHECK(stored_order(lines) == (Rows{"Label | Cases | Controls", "Gender |  | ", "Men | 52.3 | 51.9", "Women | 47.7 | 48.1", "Smoking now | 20.1 | 19.8"}));
+
+    // Titles that run across the columns, over every row: rows like the others.
+    lines = {placed_line(100, {{72, "Label"}, {200, "Cases"}, {330, "Controls"}})};
+    const Line wide = placed_line(0, {{72, "At"}, {88.5f, "the"}, {110.5f, "time"}, {138, "of"}, {154.5f, "the"}, {176.5f, "second"}, {215, "visit"}});
+    Rows rows = {"Label | Cases | Controls"};
+    for (float y = 120; y < 250; y += 40) {
+        lines.push_back(wide);
+        lines.back().baseline = y;
+        lines.push_back(text_in(72, y + 20, "Falls"));
+        lines.push_back(text_in(72, y + 29, "indoors"));
+        lines.push_back(placed_line(y + 20, {{200, "5.2"}, {330, "5.1"}}));
+        rows.push_back(wide.text + " |  | ");
+        rows.push_back("Falls indoors | 5.2 | 5.1");
+    }
+    CHECK(stored_order(lines) == rows);
+}
+
+TEST(stored_order_a_block_stored_column_by_column_is_a_row_for_each_line) {
+    std::vector<Line> lines = {placed_line(100, {{72, "Number"}, {200, "Access"}, {330, "Name"}})};
+    const auto block = [&](float y, std::initializer_list<std::initializer_list<const char*>> columns) {
+        float x = 72;
+        for (const auto& column : columns) {
+            float at = y;
+            for (const char* text : column) {
+                lines.push_back(text_in(x, at, text));
+                at += 12;
+            }
+            x += x < 200 ? 128 : 130;
+        }
+    };
+    block(112, {{"0x100", "0x104", "0x105"}, {"SRW", "SRW", "SRO"}, {"sstatus", "sie", "stvec"}});
+    block(148, {{"0x140", "0x141"}, {"SRW", "SRO"}, {"sscratch", "sepc"}});
+    const Rows rows = {"Number | Access | Name", "0x100 | SRW | sstatus", "0x104 | SRW | sie", "0x105 | SRO | stvec", "0x140 | SRW | sscratch", "0x141 | SRO | sepc"};
+    CHECK(stored_order(lines) == rows);
+
+    // Two lines in every cell are no block of rows as long as no block of three says so.
+    lines = trials();
+    lines.push_back(placed_line(172, {{72, "Fourth"}, {110, "trial"}}));
+    lines.push_back(placed_line(184, {{72, "of"}, {88, "2021"}}));
+    block(172, {{}, {"Costa", "Rica"}, {"twice", "again"}});
+    CHECK(stored_order(lines) == with(kTrials, {"Fourth trial of 2021 | Costa Rica | twice again"}));
+
+    // A table cannot end inside a block: the lines of its last row ("all the others as") stand between the others.
+    lines = {placed_line(100, {{72, "Number"}, {158, "Access"}, {330, "Name"}}),
+             placed_line(112, {{72, "0x001"}, {158, "SRW"}, {330, "fflags"}}),
+             placed_line(124, {{72, "0x002"}, {158, "SRW"}, {330, "frm"}}),
+             placed_line(136, {{72, "0x003"}, {158, "SRW"}, {330, "fcsr"}})};
+    block(148, {{"0x100", "0x104", "0x105", "0x106"}, {}, {"sstatus", "sie", "stvec", "well"}});
+    lines[7] = placed_line(184, {{72, "all"}, {94, "the"}, {116, "others"}, {152, "as"}});
+    for (int i = 0; i < 4; ++i) lines.insert(lines.begin() + 8 + i, text_in(170, 148.0f + 12.0f * static_cast<float>(i), "SRW"));
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+}
+
+TEST(stored_order_splits_two_columns_set_tight_where_the_other_rows_have_the_space) {
+    // 11 and 9 points before "1.9" and "0.4": less than a sure gap. The place between the columns is where no
+    // word stands, not inside "time" or "up". The two header rows run across two columns and stay whole.
+    std::vector<Line> lines = {placed_line(82, {{150, "Given"}, {180.5f, "as"}, {194.5f, "numbers:"}, {300, "Given"}, {330.5f, "as:"}}),
+                               placed_line(100, {{150, "Mean"}, {175, "and"}, {194.5f, "deviation"}, {300, "Range"}}),
+                               text_in(72, 112, "Falls"),
+                               text_in(72, 124, "indoors"),
+                               placed_line(112, {{148, "4.1"}, {220, "0.3"}, {300, "2-9"}}),
+                               placed_line(136, {{72, "At"}, {88.5f, "any"}, {115, "time"}, {148, "1.9"}, {220, "0.2"}, {300, "1-4"}}),
+                               placed_line(148, {{72, "On"}, {88.5f, "stairs"}, {128, "up"}, {148, "0.4"}, {220, "0.1"}, {300, "0-1"}}),
+                               placed_line(160, {{72, "Deaths"}, {148, "0.2"}, {220, "0.1"}, {300, "0-1"}})};
+    CHECK(stored_order(lines) == (Rows{" | Given as numbers: |  | Given as:", " | Mean and deviation |  | Range", "Falls indoors | 4.1 | 0.3 | 2-9", "At any time | 1.9 | 0.2 | 1-4", "On stairs up | 0.4 | 0.1 | 0-1", "Deaths | 0.2 | 0.1 | 0-1"}));
+}
+
+TEST(stored_order_splits_two_columns_set_tight_in_every_row) {
+    // 12 points between the two numbers, in no row a sure gap; "not measured" stands across the place.
+    std::vector<Line> lines = {placed_line(100, {{72, "Study"}, {195, "Before"}, {240, "After"}, {330, "Range"}}),
+                               text_in(72, 112, "First"),
+                               text_in(72, 124, "trial"),
+                               placed_line(112, {{200, "0.51"}, {234, "0.53"}, {330, "2-9"}}),
+                               placed_line(136, {{72, "Second"}, {200, "0.63"}, {234, "0.58"}, {330, "1-4"}}),
+                               placed_line(148, {{72, "Third"}, {200, "not"}, {222, "measured"}, {330, "none"}}),
+                               placed_line(160, {{72, "Fourth"}, {200, "1.10"}, {234, "1.22"}, {330, "0-1"}})};
+    CHECK(stored_order(lines) == (Rows{"Study | Before | After | Range", "First trial | 0.51 | 0.53 | 2-9", "Second | 0.63 | 0.58 | 1-4", "Third | not measured |  | none", "Fourth | 1.10 | 1.22 | 0-1"}));
+
+    // Two rows of text set wide have the same space by chance: more words stand across it than rows have it.
+    lines = trials();
+    lines.push_back(placed_line(172, {{72, "Fourth"}, {200, "Peru"}, {330, "no"}, {352, "change"}}));
+    lines.push_back(placed_line(184, {{72, "Fifth"}, {200, "Cuba"}, {330, "at"}, {352, "most"}}));
+    lines.push_back(placed_line(196, {{72, "Sixth"}, {200, "Iran"}, {330, "twice"}, {363, "again"}}));
+    CHECK(stored_order(lines) == with(kTrials, {"Fourth | Peru | no change", "Fifth | Cuba | at most", "Sixth | Iran | twice again"}));
+}
+
+TEST(stored_order_ends_a_table_before_the_text_under_it) {
+    // One line across the columns, a paragraph, a heading, a caption: none of them is a row.
+    const Line across = placed_line(172, {{72, "The"}, {94, "trials"}, {132, "were"}, {159, "small,"}, {197, "and"}, {219, "the"}, {241, "falls"}, {273, "were"}, {300, "few"}, {322, "in"}, {338.5f, "1999."}});
+    std::vector<Line> lines = trials();
+    lines.push_back(across);
+    CHECK(stored_order(lines) == with(kTrials, {across.text}));
+
+    // A gap only one row has is no place between two columns: "see" and "text" are one cell. As the last line,
+    // a row that does not keep to the columns is none.
+    lines = trials();
+    lines.push_back(placed_line(172, {{72, "Fourth"}, {200, "Peru"}, {330, "see"}, {400, "text"}}));
+    CHECK(stored_order(lines) == with(kTrials, {"Fourth Peru see text"}));
+    lines.push_back(placed_line(184, {{72, "Fifth"}, {200, "Cuba"}, {330, "same"}}));
+    CHECK(stored_order(lines) == with(kTrials, {"Fourth | Peru | see text", "Fifth | Cuba | same"}));
+
+    // Text to the right of the table that begins far above its last row (the next column of the page), text over it,
+    // to the left of it, and far below.
+    lines = trials();
+    lines.push_back(placed_line(40, {{430, "Next"}, {457.5f, "column"}}));
+    CHECK(stored_order(lines) == with(kTrials, {"Next column"}));
+    lines.back() = text_in(330, 60, "Review");
+    CHECK(stored_order(lines) == with(kTrials, {"Review"}));
+    lines.back() = text_in(20, 130, "Note");
+    CHECK(stored_order(lines) == with(kTrials, {"Note"}));
+    lines.back() = text_in(430, 700, "17");
+    CHECK(stored_order(lines) == with(kTrials, {"17"}));
+
+    // A table that stands above it on the page is another one.
+    lines = trials();
+    for (Line l : trials()) {
+        l.baseline -= 80;
+        lines.push_back(l);
+    }
+    CHECK_EQ(stored_tables(lines), std::size_t{2});
+
+    // Two lines of a paragraph, and the next table under them.
+    lines = trials();
+    lines.push_back(across);
+    const auto next_table = [&](float down) {
+        for (Line l : trials()) {
+            l.baseline += down;
+            l.y0 += down;
+            l.y1 += down;
+            lines.push_back(l);
+        }
+    };
+    lines.push_back(placed_line(184, {{72, "Only"}, {99, "one"}, {121, "of"}, {137, "them"}, {164, "had"}, {186, "more"}, {213, "than"}, {240, "ten"}, {262, "people."}}));
+    next_table(120);
+    CHECK(stored_order(lines) == with(with(kTrials, {across.text, lines[9].text}), kTrials));
+
+    // A heading, a little larger than the text of the tables.
+    lines = trials();
+    lines.push_back(placed_line(184, {{72, "Later"}, {110, "trials"}}, 11.5f));
+    next_table(120);
+    CHECK(stored_order(lines) == with(with(kTrials, {"Later trials"}), kTrials));
+
+    // A caption in the size of the tables.
+    lines = trials();
+    lines.push_back(placed_line(184, {{72, "Table"}, {105, "2."}, {121, "Later"}, {159, "trials."}}));
+    next_table(120);
+    CHECK(stored_order(lines) == with(with(kTrials, {"Table 2. Later trials."}), kTrials));
+}
+
+TEST(stored_order_text_of_another_size_is_no_cell) {
+    // The caption right above the header, and a paragraph to the left of the table that ends lower than the
+    // header stands ("Sites" begins back up beside it).
+    std::vector<Line> lines = {placed_line(100, {{72, "Table"}, {108, "1."}, {126, "Trials"}}, 11.5f),
+                               text_in(72, 112, "Study"),
+                               text_in(200, 106, "Country"),
+                               placed_line(118, {{200, "or"}, {216, "region"}}),
+                               text_in(330, 112, "Result"),
+                               placed_line(130, {{72, "First"}, {200, "Norway"}, {330, "fewer"}}),
+                               placed_line(142, {{72, "Second"}, {200, "Spain"}, {330, "same"}}),
+                               placed_line(154, {{72, "Third"}, {200, "Chile"}, {330, "more"}})};
+    const Rows rows = {"Study | Country or region | Result", "First | Norway | fewer", "Second | Spain | same", "Third | Chile | more"};
+    CHECK(stored_order(lines) == with({"Table 1. Trials"}, rows));
+    std::ranges::rotate(lines, lines.begin() + 1);
+    lines.back() = placed_line(142, {{20, "Trials"}}, 7.5f);
+    std::ranges::rotate(lines, lines.end() - 1);
+    lines.insert(lines.begin(), placed_line(133, {{20, "All"}}, 7.5f));
+    CHECK(stored_order(lines) == with({"All", "Trials"}, rows));
+}
+
+TEST(stored_order_joins_a_word_that_fills_its_narrow_column) {
+    // "DEFAU / LT" fills its column and the next one is near. "ITGAM / CFP" are two names: the next column is far.
+    const auto table = [](const char* a, const char* b, float second) {
+        return std::vector<Line>{placed_line(100, {{72, "Name"}, {second, "Reset"}, {330, "Use"}}),
+                                 text_in(72, 112, a),
+                                 text_in(72, 124, b),
+                                 placed_line(112, {{second, "0"}, {330, "none"}}),
+                                 placed_line(136, {{72, "MUX"}, {second, "1"}, {330, "pins"}}),
+                                 placed_line(148, {{72, "ODT"}, {second, "0"}, {330, "pads"}})};
+    };
+    CHECK_EQ(stored_order(table("DEFAU", "LT", 124))[1], std::string("DEFAULT | 0 | none"));
+    CHECK_EQ(stored_order(table("ITGAM", "CFP", 200))[1], std::string("ITGAM CFP | 0 | none"));
+}
+
+// A line of running text: words with a usual space between them.
+Line running(float x, float baseline, const char* text) {
+    Line line = text_in(x, baseline, text);
+    for (std::size_t i = line.text.find(' '); i != std::string::npos; i = line.text.find(' ', i + 1)) {
+        line.space_begin.push_back(x + 5.5f * static_cast<float>(i));
+        line.space_end.push_back(line.space_begin.back() + 5.5f);
+        line.space_spans.push_back(5.5f);
+    }
+    return line;
+}
+
+TEST(stored_order_columns_of_running_text_are_no_table) {
+    // Three columns of text on a page, with as many lines each at the same heights: stored like a block of cells.
+    std::vector<Line> lines = {running(72, 100, "The patient was sent to"),  running(72, 112, "the clinic after a week"), running(72, 124, "with pain in his arm. He"),
+                               running(240, 100, "was seen by two doctors"), running(240, 112, "who found no cause of it"), running(240, 124, "and sent him home again."),
+                               running(408, 100, "After two more weeks the"), running(408, 112, "pain was gone. Nobody at"), running(408, 124, "the clinic knows why it")};
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+}
+
+TEST(stored_order_leaves_lines_alone_that_are_no_table) {
+    // Two columns, too few rows, no cell that begins back up beside the last one.
+    std::vector<Line> lines = trials();
+    for (Line& l : lines) {
+        if (!l.gaps.empty()) l = placed_line(l.baseline, {{l.x0, "Alpha"}, {330, "Beta"}});
+    }
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+    lines = trials();
+    lines.resize(5);
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+
+    // Rows that do not agree on their columns.
+    lines = trials();
+    for (float y = 172; y < 220; y += 24) {
+        lines.push_back(placed_line(y, {{72, "both"}, {99.5f, "of"}, {116, "these"}, {149, "trials"}, {187.5f, "were"}, {215, "small"}, {330, "no"}}));
+        lines.push_back(placed_line(y + 12, {{72, "Study"}, {200, "Peru"}, {330, "same"}}));
+    }
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+
+    // More cells than a table has: that would take too long.
+    lines = trials();
+    for (float y = 172; y < 25000; y += 12) lines.push_back(placed_line(y, {{72, "Other"}, {200, "Peru"}, {330, "same"}}));
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+
+    // Lines of a figure, of another table, of a picture that was recognised.
+    lines = trials();
+    for (Line& l : lines) l.figure = 1;
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+    lines = trials();
+    for (Line& l : lines) l.ocr = Line::Ocr::Picture;
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+    lines = trials();
+    for (Line& l : lines) l.cells = {l.text, "", ""};
+    CHECK_EQ(stored_tables(lines), std::size_t{0});
+}
+
 TEST(stream_a_line_with_nothing_in_the_first_column_is_the_rest_of_the_row_above) {
     // Rows set apart (16 points) whose cells wrap (12 points): the line under CAN_FD_CONT holds the
     // rest of the name and of the description.
@@ -1035,6 +1610,36 @@ TEST(section_numbers_are_parsed) {
     CHECK(!parse_section_number("Section describes the bus", rest));
     CHECK(!parse_section_number("The quick brown fox", rest));
     CHECK(!parse_section_number("5.", rest));
+}
+
+TEST(a_bar_may_stand_between_a_section_number_and_its_title) {
+    std::string_view rest;
+    auto n = parse_section_number("1 | INTRODUCTION", rest);
+    CHECK(n && n->parts == std::vector<int>({1}) && n->text == "1" && rest == "INTRODUCTION");
+    n = parse_section_number("2.3 | Statistical analysis", rest);
+    CHECK(n && n->parts == std::vector<int>({2, 3}) && n->text == "2.3" && rest == "Statistical analysis");
+    // Two bars: a row of a table drawn with characters. A bar with nothing after it: no title.
+    n = parse_section_number("1 | Fuse | 32 A", rest);
+    CHECK(n && rest == "| Fuse | 32 A");
+    n = parse_section_number("1 |", rest);
+    CHECK(n && rest == "|");
+
+    // An article whose headings are set like this, in the size and weight of the text.
+    std::vector<Line> lines;
+    float y = 100;
+    const auto add = [&](std::string text) {
+        lines.push_back(make_line(0, std::move(text), y));
+        y += 13;
+    };
+    for (const char* heading : {"1 | INTRODUCTION", "2 | METHODS", "2.1 | Patients", "3 | RESULTS"}) {
+        add(heading);
+        for (int k = 0; k < 6; ++k) add("Body text line that reaches the right margin of the page, as most lines do here.");
+    }
+    for (const char* row : {"1 | Fuse | 32 A", "2 | Relay | 40 A", "3 | Cable | 50 A"}) add(row);
+    const HeadingResult result = detect_headings(lines, {}, {});
+    const std::vector<std::string> expected = {"1 | INTRODUCTION", "2 | METHODS", "2.1 | Patients", "3 | RESULTS"};
+    REQUIRE(titles(result.headings) == expected);
+    CHECK_EQ(result.headings[2].level, 2);
 }
 
 TEST(numbering_sequence_rules) {
@@ -1412,6 +2017,93 @@ TEST(headings_in_unstyled_text_need_a_short_line) {
     CHECK_EQ(result.headings[0].line_count, std::size_t{1});   // body lines are not pulled into the title
 }
 
+namespace {
+
+// An article, line by line: sections with text below their heading, and a list of references.
+struct Article {
+    std::vector<Line> lines;
+    float y = 100;
+
+    void add(std::string text, float size = 10, bool bold = false) {
+        lines.push_back(make_line(0, std::move(text), y, size, bold));
+        y += 1.4f * size;
+    }
+    void section(std::string heading, float size = 10, bool bold = false) {
+        add(std::move(heading), size, bold);
+        for (int k = 0; k < 6; ++k) add("Body text line that reaches the right margin of the page, as most lines do here.");
+    }
+    void references(std::string title, float size = 10, bool bold = false, bool bold_entries = false) {
+        add(std::move(title), size, bold);
+        for (int k = 1; k <= 9; ++k) {
+            add(std::to_string(k) + ". Smith J, Jones K. A paper about topic " + std::to_string(k), 10, bold_entries);
+            add("in a journal with its year");
+        }
+    }
+    std::vector<std::string> headings() const { return titles(detect_headings(lines, {}, {}).headings); }
+};
+
+}  // namespace
+
+TEST(the_entries_of_a_list_of_references_are_no_headings) {
+    // Everything in one style: the numbers of the list make the longer run.
+    for (const char* title : {"References", "REFERENCES:", "Bibliography", "Literature Cited", "References and Notes"}) {
+        Article a;
+        for (const char* heading : {"1 Introduction", "2 Methods", "3 Results", "4 Discussion"}) a.section(heading);
+        a.references(title);
+        CHECK(a.headings() == std::vector<std::string>({"1 Introduction", "2 Methods", "3 Results", "4 Discussion"}));
+    }
+    Article numbered;
+    for (const char* heading : {"1 Introduction", "2 Methods", "3 Results"}) numbered.section(heading);
+    numbered.references("4 References");
+    CHECK(numbered.headings() == std::vector<std::string>({"1 Introduction", "2 Methods", "3 Results", "4 References"}));
+
+    // Headings without numbers, and entries whose first line (the authors) is bold.
+    Article bold;
+    for (const char* heading : {"Introduction", "Methods", "Results"}) bold.section(heading, 14, true);
+    bold.references("References", 14, true, true);
+    CHECK(bold.headings() == std::vector<std::string>({"Introduction", "Methods", "Results", "References"}));
+}
+
+TEST(headings_after_a_list_of_references_are_kept) {
+    // Set like the headings before the list; and an appendix, in whatever style.
+    Article styled;
+    for (const char* heading : {"1 Scope", "2 Supply"}) styled.section(heading, 14, true);
+    styled.references("References", 12, true);
+    styled.section("3 Revision history", 14, true);
+    styled.section("Appendix A Tables", 13, true);
+    CHECK(styled.headings() ==
+          std::vector<std::string>({"1 Scope", "2 Supply", "3 Revision history", "Appendix A Tables"}));
+
+    // Everything in one style: the title of the list has a number, and the next one follows the list.
+    Article plain;
+    for (const char* heading : {"1 Scope", "2 Supply", "3 References"}) plain.section(heading);
+    plain.section("4 Security");
+    plain.section("5 Contact");
+    CHECK(plain.headings() ==
+          std::vector<std::string>({"1 Scope", "2 Supply", "3 References", "4 Security", "5 Contact"}));
+
+    // Set like the title of the list: the numbered parts of a supplement.
+    Article supplement;
+    for (const char* heading : {"Introduction", "Methods", "Results"}) supplement.section(heading, 14, true);
+    supplement.references("References", 14, true);
+    for (const char* heading : {"1 More tables", "2 More figures", "3 More tests"}) supplement.section(heading, 14, true);
+    CHECK(supplement.headings() == std::vector<std::string>({"Introduction", "Methods", "Results", "References",
+                                                             "1 More tables", "2 More figures", "3 More tests"}));
+
+    // No entry of a list has a number of two parts.
+    Article deeper;
+    for (const char* heading : {"1 Scope", "2 Supply"}) deeper.section(heading);
+    deeper.references("3 References");
+    deeper.section("3.1 Further reading");
+    CHECK(deeper.headings() == std::vector<std::string>({"1 Scope", "2 Supply", "3 References", "3.1 Further reading"}));
+
+    // "References" at the start of a manual: the documents it refers to, not a list at the end.
+    Article manual;
+    manual.section("References");
+    for (const char* heading : {"1 Scope", "2 Supply", "3 Limits"}) manual.section(heading);
+    CHECK(manual.headings() == std::vector<std::string>({"1 Scope", "2 Supply", "3 Limits"}));
+}
+
 TEST(a_table_of_contents_is_not_a_run_of_headings) {
     std::vector<Line> lines;
     float y = 100;
@@ -1655,6 +2347,60 @@ TEST(headings_from_bookmarks_are_located_in_the_text) {
     CHECK_EQ(result.headings[2].line_index, std::size_t{6});
 }
 
+TEST(a_bookmark_with_codes_of_html_finds_its_heading) {
+    // Some publishers leave the codes of their web page in the bookmarks. The page shows the letters.
+    std::vector<Line> lines;
+    const auto section = [&](const char* title) {
+        const float y = 100 + 60 * static_cast<float>(lines.size() / 2);
+        lines.push_back(make_line(0, title, y, 14, true));
+        lines.push_back(make_line(0, "Text of this section.", y + 20));
+    };
+    section("1 THE ROLE OF γδ T CELLS");
+    section("2 Growth of Δ-cells – a review");
+    section("3 Effects on β2 receptors");
+    section("4 How to write &gamma; on a web page");
+    std::vector<OutlineEntry> outline;
+    outline.push_back({"1 The Role of &gamma;&delta; T Cells", 1, 0, {}, {}});
+    outline.push_back({"2 Growth of &Delta;&hyphen;cells &ndash; a review", 1, 0, {}, {}});
+    outline.push_back({"3 Effects on &#946;2&#x20;receptors", 1, 0, {}, {}});
+    outline.push_back({"4 How to write &gamma; on a web page", 1, 0, {}, {}});
+    outline.push_back({"5 Not on the page: &gamma; &unknown;", 1, 0, {}, {}});
+    const HeadingResult result = detect_headings(lines, outline, std::vector<Affine>(1));
+    CHECK_EQ(result.bookmarks_located, std::size_t{4});
+    REQUIRE(result.headings.size() == 5);
+    CHECK(titles(result.headings) == (std::vector<std::string>{"1 THE ROLE OF γδ T CELLS", "2 Growth of Δ-cells – a review",
+                                                               "3 Effects on β2 receptors", "4 How to write &gamma; on a web page",
+                                                               "5 Not on the page: &gamma; &unknown;"}));
+}
+
+TEST(a_bookmark_finds_a_title_that_wraps_over_many_lines) {
+    std::vector<Line> lines;
+    const char* rows[] = {"4 Comparison of the", "mode of action of", "these cells in different", "locations in mice", "and humans"};
+    for (int k = 0; k < 5; ++k) lines.push_back(make_line(0, rows[k], 100 + 16.0f * static_cast<float>(k), 13, true));
+    for (int k = 0; k < 12; ++k) lines.push_back(make_line(0, "A line of the text of this section, in the size of the body.", 190 + 14.0f * static_cast<float>(k)));
+    const std::string title = "4 Comparison of the mode of action of these cells in different locations in mice and humans";
+    const HeadingResult result = detect_headings(lines, std::vector<OutlineEntry>(1, {title, 1, 0, {}, {}}), std::vector<Affine>(1),
+                                                 {.mode = HeadingMode::Bookmarks});
+    REQUIRE(result.bookmarks_located == 1);
+    CHECK_EQ(result.headings[0].line_count, std::size_t{5});
+    CHECK_EQ(result.headings[0].title, title);
+    // The same words in small print are the citation of the article ("(2024) Comparison of ..."), not its title.
+    for (int k = 0; k < 5; ++k) lines[static_cast<std::size_t>(k)].size = 7;
+    CHECK_EQ(detect_headings(lines, std::vector<OutlineEntry>(1, {title, 1, 0, {}, {}}), std::vector<Affine>(1),
+                             {.mode = HeadingMode::Bookmarks}).bookmarks_located, std::size_t{0});
+}
+
+TEST(a_title_with_codes_of_html_is_taken_from_the_page) {
+    BundleInfo info;
+    info.source_file = "article.pdf";
+    info.meta.title = "Mouse and Human &gamma;&delta; T Cells";
+    CHECK_EQ(document_title(info), std::string("Mouse and Human &gamma;&delta; T Cells"));   // nothing on the page says better
+    info.printed_title = "Mouse and Human γδ T Cells";
+    CHECK_EQ(document_title(info), std::string("Mouse and Human γδ T Cells"));
+    info.printed_title = "Review";
+    CHECK_EQ(document_title(info), std::string("Mouse and Human &gamma;&delta; T Cells"));
+}
+
 TEST(a_bookmark_that_is_not_in_the_text_is_placed_by_its_position) {
     std::vector<Line> lines;
     lines.push_back(make_line(0, "1 Overview", 100, 16, true));
@@ -1683,6 +2429,49 @@ TEST(a_bookmark_that_is_not_in_the_text_is_placed_by_its_position) {
     REQUIRE(sections.size() == 3);
     REQUIRE(sections[1].paragraphs.size() == 1);
     CHECK_EQ(sections[1].paragraphs[0].text, std::string("Text below the figure, which belongs to the figure."));
+}
+
+TEST(a_bookmark_of_a_figure_or_a_table_starts_no_section) {
+    // The text after a figure goes on with the section the figure stands in.
+    const auto run = [](std::vector<std::string> marked, HeadingMode mode) {
+        std::vector<Line> lines = {make_line(0, "Fig. 9 Overview", 100), make_line(1, "-", 80)};   // first a list of the figures
+        std::vector<OutlineEntry> outline;
+        float y = 100;
+        for (const std::string& title : marked) {
+            if (title.starts_with("Fig. 7")) {
+                lines.push_back(make_line(1, "Fig. 7 | Flow of work. Each box is a step.", y));
+            } else if (title.starts_with("TABLE 2")) {   // over two lines
+                lines.push_back(make_line(1, title.substr(0, 20), y - 12, 12, true));
+                lines.push_back(make_line(1, title.substr(21), y, 12, true));
+            } else if (!title.starts_with("Fig. 9")) {   // that one is a picture
+                lines.push_back(make_line(1, title, y, 12, true));
+            }
+            lines.push_back(make_line(1, "Text of the section, which goes on here.", y + 20));
+            outline.push_back({title, 1, 1, {}, {}});
+            y += 60;
+        }
+        HeadingOptions options;
+        options.mode = mode;
+        const HeadingResult result = detect_headings(lines, outline, std::vector<Affine>(2), options);
+        return std::pair{titles(result.headings), result.captions};
+    };
+    using Titles = std::vector<std::string>;
+    const Titles article = {"Methods", "Figure 1 Map of the area.", "Results", "TABLE 2: Values with their limits", "Discussion", "Summary"};
+    CHECK(run(article, HeadingMode::Auto) == (std::pair{Titles{"Methods", "Results", "Discussion", "Summary"}, std::size_t{2}}));
+    CHECK(run(article, HeadingMode::Bookmarks) == (std::pair{article, std::size_t{0}}));   // asked for: every bookmark
+    CHECK(run({"Table", "Table 1 People", "Results", "Sources"}, HeadingMode::Auto) ==
+          (std::pair{Titles{"Table", "Results", "Sources"}, std::size_t{1}}));
+    // In a document that is a list of tables, the captions are its structure.
+    const Titles tables = {"Notes", "Table 1 People", "Table 2 Homes", "Sources"};
+    CHECK(run(tables, HeadingMode::Auto) == (std::pair{tables, std::size_t{0}}));
+    // The line in the text goes on behind the title that the bookmark gives, or holds only its beginning.
+    for (const char* title : {"Fig. 7 Flow of work", "Fig. 7 Flow of work. Each box is a step. Arrows show the way"}) {
+        CHECK(run({"Methods", title, "Results", "Discussion"}, HeadingMode::Auto) ==
+              (std::pair{Titles{"Methods", "Results", "Discussion"}, std::size_t{1}}));
+    }
+    // A caption that is not in the text would be lost.
+    const Titles picture = {"Methods", "Fig. 9 Overview", "Results", "Discussion"};
+    CHECK(run(picture, HeadingMode::Auto) == (std::pair{picture, std::size_t{0}}));
 }
 
 TEST(two_bookmarks_never_share_one_line) {
@@ -1745,6 +2534,143 @@ TEST(paragraphs_follow_spacing_pages_and_lists) {
     const auto dehyphenated = build_paragraphs(lines, 1.3f, joined);
     REQUIRE(dehyphenated.size() == 5);
     CHECK_EQ(dehyphenated[4].text, std::string("An interrupt and RS-485 stay intact."));
+}
+
+TEST(paragraphs_begin_where_the_first_line_is_set_in) {
+    // No space between the paragraphs: only the first line of each stands further right (most journals, many books).
+    const auto page = [](std::initializer_list<std::pair<const char*, float>> text) {
+        std::vector<Line> lines;
+        for (const auto& [words, x0] : text) {
+            lines.push_back(make_line(0, words, 100.0f + 13.0f * static_cast<float>(lines.size()), 10, false, x0));
+        }
+        return lines;
+    };
+    const auto paragraphs = build_paragraphs(page({{"The first paragraph begins at the edge", 72},
+                                                   {"and ends here.", 72},
+                                                   {"The second one is set in and has a", 84},
+                                                   {"full stop. It ends with a note.12,13", 72},
+                                                   {"A paragraph of one line.", 84},
+                                                   {"The last one follows it (as the", 84},
+                                                   {"others do).", 72}}),
+                                             1.3f);
+    REQUIRE(paragraphs.size() == 4);
+    CHECK_EQ(paragraphs[0].text, std::string("The first paragraph begins at the edge and ends here."));
+    CHECK_EQ(paragraphs[1].text, std::string("The second one is set in and has a full stop. It ends with a note.12,13"));
+    CHECK_EQ(paragraphs[2].text, std::string("A paragraph of one line."));
+    CHECK_EQ(paragraphs[3].text, std::string("The last one follows it (as the others do)."));
+
+    // The lines of a list are set in for another reason. They do not hide the paragraphs, and an item stays whole.
+    const auto list = build_paragraphs(page({{"The first paragraph ends here. 7", 72},
+                                             {"The second one is set in and goes", 84},
+                                             {"on for two lines.", 72},
+                                             {"1. An item.", 72},
+                                             {"It has a second line.", 84},
+                                             {"2. An item that goes on in", 72},
+                                             {"the second line", 84},
+                                             {"3. An item that goes on in", 72},
+                                             {"the second line.", 84}}),
+                                       1.3f);
+    REQUIRE(list.size() == 5);
+    CHECK_EQ(list[1].text, std::string("The second one is set in and goes on for two lines."));
+    CHECK_EQ(list[2].text, std::string("1. An item. It has a second line."));
+
+    // A set-in line in the middle of a sentence is no paragraph there either.
+    const auto formula = build_paragraphs(page({{"The first paragraph ends here.", 72},
+                                                {"The second one is set in", 84},
+                                                {"and holds a sum: it is", 72},
+                                                {"s = a + b", 84},
+                                                {"where a is a number.", 72},
+                                                {"The third one is set in", 84},
+                                                {"as well.", 72}}),
+                                          1.3f);
+    REQUIRE(formula.size() == 3);
+    CHECK_EQ(formula[1].text, std::string("The second one is set in and holds a sum: it is s = a + b where a is a number."));
+
+    // Not certain, so the text stays in one piece: the sentence goes on; what follows a colon; entries whose later
+    // lines are set in; a line that is hardly set in, or far away.
+    CHECK_EQ(build_paragraphs(page({{"The text goes round a", 72}, {"small picture at the", 84}, {"left.", 72}}), 1.3f).size(), std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"The sum is defined as:", 72}, {"s = a + b", 84}, {"where a is a number.", 72}}), 1.3f).size(), std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"Adams B. On pumps. Oxford.", 72}, {"2010.", 84}, {"Brown C. On valves. Berlin.", 72}, {"2011.", 84}}), 1.3f).size(),
+             std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"Adams B. On pumps. 2010.", 72}, {"https://doi.org/10.1/a", 84}, {"Brown C. On valves. 2011.", 72},
+                                    {"https://doi.org/10.1/b", 84}}), 1.3f).size(), std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"The newest one is", 72}, {"version 3.14", 72}, {"beside a small", 84}, {"picture.", 72}}), 1.3f).size(),
+             std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"Adams B. On pumps. Oxford.", 72}, {"Reprint 2010", 84}, {"Brown C. A long title about", 72}, {"valves. 2011.", 84},
+                                    {"Clark D. A long title about", 72}, {"gears. 2012.", 84}}), 1.3f).size(), std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"Bit 4 SRST: Software Reset.", 72}, {"Clears the queue.", 84}}), 1.3f).size(), std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"One line. And", 72}, {"one more.", 72}, {"Hardly set in, and", 75}, {"it goes on.", 72}}), 1.3f).size(), std::size_t{1});
+    CHECK_EQ(build_paragraphs(page({{"One line. And", 72}, {"one more.", 72}, {"Set in the middle", 172}, {"it goes on.", 72}}), 1.3f).size(), std::size_t{1});
+}
+
+namespace {
+
+WholeWords whole_words(std::initializer_list<const char*> lines) {
+    WholeWords words;
+    for (const char* line : lines) words.add(line);
+    return words;
+}
+
+}  // namespace
+
+TEST(a_word_broken_at_a_line_end_is_known_when_it_stands_whole_elsewhere) {
+    const WholeWords words = whole_words({"Every interrupt has a number. The inter-", "rupt controller reads it."});
+    CHECK(words.is_broken("The inter-", "rupt controller"));
+    CHECK(words.is_broken("Inter-", "rupt"));                // at the start of a sentence
+    CHECK(words.is_broken("a non-inter-", "rupt-driven loop"));
+    CHECK(!words.is_broken("The soft-", "ware reads it"));   // "software" stands nowhere: not certain
+    CHECK(!words.is_broken("All inter-", "rupts"));          // nor does "interrupts"
+    CHECK(!words.is_broken("The inter", "rupt"));            // no hyphen
+    CHECK(!words.is_broken("The inter -", "rupt"));
+    CHECK(!words.is_broken("The inter-", "\"rupt\""));
+    CHECK(!words.is_broken("-", "interrupt"));
+    CHECK(!words.is_broken("", ""));
+}
+
+TEST(a_hyphen_that_the_document_writes_inside_a_line_stays) {
+    // Both forms are in use: the end of the line does not tell which of them was broken.
+    CHECK(whole_words({"wellbeing of the staff"}).is_broken("their well-", "being"));
+    CHECK(!whole_words({"wellbeing of the staff", "a well-being programme"}).is_broken("their well-", "being"));
+    // Names in capitals and numbers keep theirs: "RS-" / "485", "GPIO-" / "Port".
+    const WholeWords names = whole_words({"RS485, GPIOPort, x86"});
+    CHECK(!names.is_broken("RS-", "485"));
+    CHECK(!names.is_broken("GPIO-", "Port"));
+}
+
+TEST(half_a_word_does_not_count_as_a_whole_word) {
+    // "reform" stands here only at the end of a line, as the first half of "reformulate" - "re-form" is another word.
+    CHECK(!whole_words({"they had to reform-", "ulate it"}).is_broken("the crystals re-", "form at night"));
+    CHECK(whole_words({"the reform-based plan"}).is_broken("the re-", "form"));   // a whole word, inside a line
+}
+
+TEST(a_word_with_letters_beyond_ascii_is_joined_as_well) {
+    const WholeWords words = whole_words({"Die L\xC3\xB6sung ist \xE2\x80\x9Enat\xC3\xBCrlich\xE2\x80\x9C."});
+    CHECK(words.is_broken("die L\xC3\xB6-", "sung"));
+    CHECK(words.is_broken("nat\xC3\xBC-", "rlich"));   // the quotation marks are no part of the word
+    CHECK(!words.is_broken("die Be-", "sung"));
+}
+
+TEST(paragraphs_join_a_word_that_is_only_broken_at_the_end_of_a_line) {
+    std::vector<Line> lines;
+    lines.push_back(make_line(0, "The inter-", 100));
+    lines.push_back(make_line(0, "rupt and the soft-", 113));
+    lines.push_back(make_line(0, "ware: one interrupt each.", 126));
+    WholeWords words;
+    for (const Line& l : lines) words.add(l.text);
+    SectionOptions options;
+    options.words = &words;
+    auto paragraphs = build_paragraphs(lines, 1.3f, options);
+    REQUIRE(paragraphs.size() == 1);
+    CHECK_EQ(paragraphs[0].text, std::string("The interrupt and the soft-ware: one interrupt each."));
+
+    // Over a page break the word stays in two parts, each on its page, and the hyphen tells that it goes on.
+    lines[1].page = lines[2].page = 1;
+    lines[1].baseline = 90;
+    lines[2].baseline = 103;
+    paragraphs = build_paragraphs(lines, 1.3f, options);
+    REQUIRE(paragraphs.size() == 1);
+    CHECK_EQ(paragraphs[0].text, std::string("The inter-rupt and the soft-ware: one interrupt each."));
+    CHECK(paragraphs[0].page_starts == (std::vector<std::pair<std::size_t, int>>{{10, 1}}));
 }
 
 TEST(a_change_of_font_size_starts_a_new_paragraph) {
@@ -2004,6 +2930,89 @@ TEST(a_table_stored_cell_by_cell_is_rebuilt_from_the_positions) {
     REQUIRE(parts.size() >= 2);
     CHECK_EQ(parts[0].text, std::string("Field | Description | Access | Reset\n"
                                         "haltreq | Writing 0 clears the halt request bit. | WARZ | -"));
+}
+
+TEST(table_cells_join_a_word_that_is_only_broken_at_the_end_of_a_line) {
+    const WholeWords words = whole_words({"an interrupt"});
+    std::string cell = "Clears the inter-";
+    join_cell_line(cell, "rupt and the soft-", false, &words);
+    join_cell_line(cell, "ware flag", false, &words);
+    CHECK_EQ(cell, std::string("Clears the interrupt and the soft-ware flag"));
+
+    // A table drawn with lines.
+    std::vector<Line> ruled = {placed_line(114, {{56, "Name"}, {136, "Meaning"}}),
+                               placed_line(134, {{56, "IRQ"}, {136, "The"}, {160, "inter-"}}),
+                               placed_line(148, {{136, "rupt"}, {165, "flag"}})};
+    std::int32_t id = kLatticeTableId;
+    LatticeOptions lattice;
+    lattice.words = &words;
+    CHECK_EQ(find_lattice_tables(ruled, grid_rules({50, 130, 230}, {100, 120, 160}), id, lattice).tables, std::size_t{1});
+    CHECK(ruled[1].cells == (std::vector<std::string>{"IRQ", "The interrupt flag"}));
+
+    // A table stored cell by cell.
+    std::vector<Line> stored = {placed_line(100, {{72, "Name"}, {200, "Meaning"}, {330, "Reset"}}),
+                                text_in(72, 112, "IRQ"),
+                                placed_line(112, {{200, "The"}, {222, "inter-"}}),
+                                placed_line(124, {{200, "rupt"}, {226, "flag"}}),
+                                text_in(330, 112, "0"),
+                                placed_line(136, {{72, "MUX"}, {200, "Pins"}, {330, "1"}}),
+                                placed_line(148, {{72, "ODT"}, {200, "Pads"}, {330, "0"}})};
+    CHECK_EQ(find_stored_tables(stored, id, &words), std::size_t{1});
+    CHECK(stored[1].cells == (std::vector<std::string>{"IRQ", "The interrupt flag", "0"}));
+
+    // Tables set by their text alone: the rest of a cell below its row, and the beginning of a cell above it.
+    const std::vector<Line> wrapped = {row_line({{"Bit", 72}, {"Description", 150}, {"Reset", 400}}, 100),
+                                       row_line({{"0", 72}, {"Set by the inter-", 150}, {"0", 400}}, 113),
+                                       row_line({{"rupt controller.", 150}}, 126)};
+    const std::vector<const Line*> rows = {&wrapped[0], &wrapped[1], &wrapped[2]};
+    CHECK_EQ(rows_text(rows, std::vector<std::uint8_t>{0, 0, 1}, &words),
+             std::string("Bit | Description | Reset\n0 | Set by the interrupt controller. | 0"));
+
+    SectionOptions options;
+    options.words = &words;
+    std::vector<Line> stream = {placed_line(100, {{72, "Offset"}, {130, "Name"}, {230, "Mode"}, {300, "Access"}, {380, "Description"}}),
+              placed_line(120, {{72, "0x000"}, {130, "Control"}, {230, "CTRL"}, {300, "RW"}, {380, "Enables"}, {421, "it"}}),
+              placed_line(142, {{130, "Status"}, {380, "Clears"}, {416, "inter-"}}),
+              placed_line(150, {{72, "0x018"}, {230, "CFCS"}, {300, "RW"}, {380, "rupt"}, {405, "and"}}),
+              placed_line(158, {{130, "register"}, {380, "event"}, {410, "flags"}}),
+              placed_line(180, {{72, "0x01C"}, {130, "Receive"}, {230, "RXD"}, {300, "RO"}, {380, "Reads"}, {414, "data"}})};
+    for (Line& l : stream) l.table = true;
+    stream[2].continues = 2;
+    stream[4].continues = 1;
+    auto paragraphs = build_paragraphs(stream, 1.2f, options);
+    REQUIRE(paragraphs.size() == 1);
+    CHECK(paragraphs[0].text.contains("\n0x018 | Status register | CFCS | RW | Clears interrupt and event flags\n"));
+
+    // A table whose rows are put together from the positions.
+    stream = {row_line({{"Field", 72}, {"Description", 150}, {"Access", 400}, {"Reset", 460}}, 100),
+              row_line({{"haltreq", 72}, {"Writing 0 clears the inter-", 150}}, 113),
+              row_line({{"rupt request bit.", 150}}, 126),
+              row_line({{"WARZ", 400}, {"-", 460}}, 113),
+              row_line({{"resumereq", 72}, {"Writing 1 resumes", 150}}, 145),
+              row_line({{"the selected harts.", 150}}, 158),
+              row_line({{"W1", 400}, {"-", 460}}, 145)};
+    paragraphs = build_paragraphs(stream, 1.3f, options);
+    REQUIRE(paragraphs.size() == 1);
+    CHECK(paragraphs[0].text.contains("\nhaltreq | Writing 0 clears the interrupt request bit. | WARZ | -\n"));
+
+    // The same under a header printed in pieces, with a paragraph right above it.
+    stream = {make_line(0, "The inter-", 64),
+              make_line(0, "rupt costs of the group by channel and by reference, all of them in thousands:", 77),
+              make_line(0, "Revenue Channel", 93, 10, false, 58), make_line(0, "Ref", 93, 10, false, 150),
+              make_line(0, "Gross", 88, 10, false, 248), make_line(0, "Revenue", 99, 10, false, 248),
+              make_line(0, "Cost", 93, 10, false, 312), make_line(0, "Net", 93, 10, false, 430),
+              row_line({{"Cloud SaaS", 58}, {"IFRS-A", 150}, {"$4,385.00", 248}}, 121.8f),
+              row_line({{"per inter-", 312}}, 116.6f), row_line({{"rupt", 312}}, 127),
+              row_line({{"$2,251.50", 430}}, 121.8f),
+              row_line({{"Licensing", 58}, {"IFRS-B", 150}, {"$3,759.40", 248}}, 148.8f),
+              row_line({{"none", 312}}, 148.8f), row_line({{"$1,930.45", 430}}, 148.8f)};
+    paragraphs = build_paragraphs(stream, 1.3f, options);
+    REQUIRE(paragraphs.size() == 2);
+    CHECK_EQ(paragraphs[0].text,
+             std::string("The interrupt costs of the group by channel and by reference, all of them in thousands:"));
+    CHECK_EQ(paragraphs[1].text, std::string("Revenue Channel | Ref | Gross Revenue | Cost | Net\n"
+                                             "Cloud SaaS | IFRS-A | $4,385.00 | per interrupt | $2,251.50\n"
+                                             "Licensing | IFRS-B | $3,759.40 | none | $1,930.45"));
 }
 
 TEST(a_cell_set_tight_against_the_next_column_is_split_there) {
@@ -2405,6 +3414,70 @@ TEST(figures_are_drawings_with_a_caption_or_many_shapes_and_little_text) {
     // A caption "Table 1" next to it makes it a table.
     lines.push_back(make_line(0, "Table 1. Limits", 270, 9, false, 80));
     CHECK(find_figures(0, 612, 792, {}, paths, {}, lines, false).empty());
+}
+
+// The groups by the rule itself: every box is compared with every other one.
+static std::vector<std::size_t> group_boxes_slowly(const std::vector<Box>& boxes, float gap) {
+    std::vector<std::size_t> group(boxes.size());
+    for (std::size_t i = 0; i < boxes.size(); ++i) group[i] = i;
+    for (std::size_t a = 0; a < boxes.size(); ++a) {
+        for (std::size_t b = 0; b < a; ++b) {
+            const Box &A = boxes[a], &B = boxes[b];
+            if (A.x0 - gap > B.x1 || B.x0 - gap > A.x1 || A.y0 - gap > B.y1 || B.y0 - gap > A.y1) continue;
+            const std::size_t from = std::max(group[a], group[b]), to = std::min(group[a], group[b]);
+            for (std::size_t& g : group) g = g == from ? to : g;
+        }
+    }
+    return group;
+}
+
+TEST(boxes_are_grouped_as_if_each_was_compared_with_every_other_one) {
+    std::mt19937 random(1);
+    const auto between = [&](float low, float high) {
+        return std::uniform_real_distribution<float>(low, high)(random);
+    };
+    int several = 0;   // cases with more than one group, and with a group of many
+    for (int round = 0; round < 3000; ++round) {
+        const std::size_t count = 1 + random() % 60;
+        const float page = between(20, 600), largest = between(1, page);
+        const float beyond = round % 5 == 0 ? page / 4 : 0;   // some shapes lie outside their page
+        std::vector<Box> boxes;
+        for (std::size_t i = 0; i < count; ++i) {
+            Box b;
+            b.x0 = between(-beyond, page + beyond);
+            b.y0 = between(-beyond, page + beyond);
+            b.x1 = b.x0 + (random() % 4 == 0 ? 0 : between(0, random() % 3 == 0 ? largest : 5));
+            b.y1 = b.y0 + (random() % 4 == 0 ? 0 : between(0, random() % 3 == 0 ? largest : 5));
+            if (round % 2 == 0) {   // whole points: many boxes lie exactly `gap` apart, or on the same line
+                b = {std::round(b.x0), std::round(b.y0), std::round(b.x1), std::round(b.y1)};
+            }
+            // Cut at the edges of the page, as the reader does: a shape outside the page is turned inside out.
+            boxes.push_back({std::max(b.x0, 0.0f), std::max(b.y0, 0.0f), std::min(b.x1, page), std::min(b.y1, page)});
+        }
+        const float gap = round % 3 == 0 ? 0.0f : 8.0f;
+        const std::vector<std::size_t> expected = group_boxes_slowly(boxes, gap);
+        REQUIRE(group_boxes(boxes, gap) == expected);
+        const std::size_t groups = std::set<std::size_t>(expected.begin(), expected.end()).size();
+        several += groups > 1 && groups < count;
+    }
+    CHECK(several > 1000);
+    CHECK(group_boxes({}, 8).empty());
+}
+
+TEST(a_plot_with_very_many_points_is_grouped_fast) {
+    // A flat plot in its frame, and one box beside it. (A page of a real article has 343,587 shapes.)
+    std::mt19937 random(2);
+    std::uniform_real_distribution<float> x_of(100, 400), y_of(100, 140);
+    std::vector<Box> boxes = {{100, 100, 401, 141}, {500, 100, 510, 141}};
+    for (int i = 0; i < 200000; ++i) {
+        const float x = x_of(random), y = y_of(random);
+        boxes.push_back({x, y, x + 1, y + 1});
+    }
+    const auto start = std::chrono::steady_clock::now();
+    const std::vector<std::size_t> group = group_boxes(boxes, 8);
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
+    CHECK_EQ(std::ranges::count(group, std::size_t{0}), 200001);
+    CHECK_EQ(group[1], std::size_t{1});
 }
 
 TEST(a_ruled_table_a_listing_a_frame_and_a_logo_are_no_figures) {
@@ -2929,6 +4002,29 @@ TEST(the_title_printed_on_the_first_page) {
     CHECK_EQ(document_title(info), std::filesystem::path(info.source_file).stem().string());
 }
 
+TEST(the_notes_count_the_paragraphs_put_together_at_a_page_break) {
+    std::vector<Section> sections = build_sections(std::vector<Line>{make_line(0, "Text.", 100)}, {});
+    BundleInfo info = example_info();
+    const fs::path dir = fresh_temp_dir("joined_note");
+    REQUIRE(write_bundle(dir / "none", sections, info).has_value());
+    CHECK(!read_file(dir / "none/document.md").contains("cuts in the middle of a sentence"));
+    info.order.joined = 2;
+    REQUIRE(write_bundle(dir / "two", sections, info).has_value());
+    CHECK(read_file(dir / "two/document.md").contains("* 2 paragraphs that the end of a column or a page cuts in the middle of a sentence are read"));
+}
+
+TEST(the_notes_count_the_headings_that_the_bookmarks_leave_out) {
+    std::vector<Section> sections = build_sections(std::vector<Line>{make_line(0, "Text.", 100)}, {});
+    BundleInfo info = example_info();
+    info.heading_source = HeadingSource::Bookmark;
+    const fs::path dir = fresh_temp_dir("styles_note");
+    REQUIRE(write_bundle(dir / "none", sections, info).has_value());
+    CHECK(!read_file(dir / "none/document.md").contains("missing in the bookmarks"));
+    info.headings_from_styles = 5;
+    REQUIRE(write_bundle(dir / "five", sections, info).has_value());
+    CHECK(read_file(dir / "five/document.md").contains("* 5 more headings are missing in the bookmarks. They are set in the same style"));
+}
+
 TEST(a_paragraph_over_a_page_break_carries_the_page_mark_inside) {
     // A paragraph that runs on onto the next page: the text of that page is
     // cited with its own page, so the page mark stands where it begins.
@@ -3188,6 +4284,462 @@ TEST(bundle_writer_protects_existing_folders) {
     std::ofstream(other / "notes.txt") << "keep me";
     CHECK(!write_bundle(other, sections, example_info(), force).has_value());   // never someone else's
     CHECK(fs::exists(other / "notes.txt"));
+}
+
+// ---- the Markdown form --------------------------------------------------------
+
+namespace {
+
+Section md_section(std::string title, int level, int page, std::vector<Paragraph> paragraphs,
+                   HeadingSource source = HeadingSource::Bookmark) {
+    Section s;
+    s.title = std::move(title);
+    s.level = level;
+    s.source = source;
+    s.page_start = s.page_end = s.span_page_end = page;
+    s.paragraphs = std::move(paragraphs);
+    return s;
+}
+
+Paragraph md_text(int page, std::string text) { return {page, ParagraphKind::Text, std::move(text)}; }
+Paragraph md_rows(int page, std::string text) { return {page, ParagraphKind::Rows, std::move(text)}; }
+
+// A document whose pages nobody counted: so none is missed when it has no text.
+BundleInfo md_info() {
+    BundleInfo info = example_info();
+    info.meta.page_count = 0;
+    return info;
+}
+
+// The Markdown file without its first two blocks (the title and the paragraph that says what the file is).
+std::string md_body(std::vector<Section> sections, const BundleInfo& info = md_info(), std::string_view figures = "x_figures") {
+    for (std::size_t i = 0; i < sections.size(); ++i) sections[i].order = i;
+    const std::string md = markdown_text(sections, info, figures);
+    const std::size_t intro = md.find("made by HTPD.");
+    const std::size_t end = md.find("\n\n", intro);
+    return intro == std::string::npos || end == std::string::npos ? md : md.substr(end + 2);
+}
+
+// One paragraph, table or listing on page 1 of a section without a heading.
+std::string md_block(Paragraph p) {
+    std::string body = md_body({md_section("Page 1", 1, 0, {md_text(0, "Before."), std::move(p)}, HeadingSource::None)});
+    const std::string before = "[p 1] Before.\n\n";
+    return body.starts_with(before) ? body.substr(before.size()) : body;
+}
+
+}  // namespace
+
+TEST(markdown_has_the_text_with_its_headings_and_a_mark_where_a_page_starts) {
+    const std::string md = markdown_text(example_sections(), example_info(), "x_figures");
+    CHECK_EQ(md, std::string(
+        "# Example \"Manual\"\n\n"
+        "Text of \"example.pdf\" (4 pages), made by HTPD. [p N] marks the start of page N. Give the page of every fact. "
+        "If the answer is not in this text, say so.\n\n"
+        "[p 1] Cover text\n\n"                       // no heading "Front matter": it is not in the document
+        "[p 2]\n# 1 Intro\nIntro body.\n\n"          // the page starts with the heading: the mark stands before it
+        "## 1.1 Scope\n[p 3] Scope body on the next page.\n\n"
+        "[p 4]\n# 2 Limits [draft]\n\\# not a Markdown heading\n"));
+}
+
+TEST(markdown_writes_the_title_once) {
+    BundleInfo info = md_info();
+    info.meta.title = "The Pump Manual";
+    const auto whole = [&](std::vector<Section> sections) { return markdown_text(sections, info, ""); };
+    // The first heading is the title: its text follows the first paragraph.
+    std::string md = whole({md_section("THE PUMP MANUAL", 1, 0, {md_text(0, "Release 2")}), md_section("1 Safety", 2, 0, {})});
+    CHECK(md.starts_with("# The Pump Manual\n\nText of "));
+    CHECK(md.ends_with("say so.\n\n[p 1] Release 2\n\n## 1 Safety\n"));
+    // Also when a line stands above the title on the first page.
+    md = whole({md_section("Front matter", 1, 0, {md_text(0, "ACME")}, HeadingSource::None),
+                md_section("The Pump Manual", 1, 0, {md_text(0, "Release 2")})});
+    CHECK(md.ends_with("say so.\n\n[p 1] ACME\n\nRelease 2\n"));
+    // Another first heading is written, and so is the title when it comes again later.
+    md = whole({md_section("Preface", 1, 0, {md_text(0, "Hello.")}), md_section("The Pump Manual", 1, 1, {md_text(1, "Text.")})});
+    CHECK(md.ends_with("[p 1]\n# Preface\nHello.\n\n[p 2]\n# The Pump Manual\nText.\n"));
+}
+
+TEST(markdown_headings_are_those_of_the_document) {
+    // At most six signs; no heading for what the converter named itself: pages, parts of long text.
+    CHECK_EQ(md_body({md_section("Deep", 7, 0, {md_text(0, "a")})}), std::string("[p 1]\n###### Deep\na\n"));
+    CHECK_EQ(md_body({md_section("Page 1", 1, 0, {md_text(0, "a")}, HeadingSource::None),
+                      md_section("Page 2", 1, 1, {md_text(1, "b")}, HeadingSource::None)}),
+             std::string("[p 1] a\n\n[p 2] b\n"));
+    std::vector<Section> parts = {md_section("2 Registers", 1, 0, {md_text(0, "a")}),
+                                  md_section("2 Registers - pages 2-3", 2, 1, {md_text(1, "b")}, HeadingSource::Pages),
+                                  md_section("2 Registers - page 4: Timer; Port B", 2, 3, {md_text(3, "c")}, HeadingSource::Pages)};
+    parts[1].parent = parts[2].parent = 0;
+    // The topics that the running header gave a part stand nowhere else: they are its heading.
+    CHECK_EQ(md_body(parts), std::string("[p 1]\n# 2 Registers\na\n\n[p 2] b\n\n[p 4]\n## Timer; Port B\nc\n"));
+    // A chapter whose title is the running header is a chapter.
+    CHECK_EQ(md_body({md_section("Pumps", 1, 0, {md_text(0, "a")}, HeadingSource::RunningTitle)}), std::string("[p 1]\n# Pumps\na\n"));
+}
+
+TEST(markdown_a_heading_that_its_text_repeats_stands_once) {
+    // A title over several lines that the page also has as text: the words stand right above.
+    CHECK_EQ(md_body({md_section("Changes in the burden: a study", 2, 0,
+                                 {md_text(0, "Changes in the bur-den: A study"), md_text(0, "First Author")})}),
+             std::string("[p 1]\n## Changes in the burden: a study\nFirst Author\n"));
+    // Text that only begins with the words of the heading stays whole.
+    CHECK_EQ(md_body({md_section("Methods", 2, 0, {md_text(0, "Methods Data were collected.")})}),
+             std::string("[p 1]\n## Methods\nMethods Data were collected.\n"));
+}
+
+TEST(markdown_marks_the_start_of_every_page_once) {
+    // Text that runs on over a page break stays one paragraph: the new page starts a line in it.
+    Paragraph over = md_text(0, "The fault opens the contactor and the fan runs on.");
+    over.page_starts = {{26, 1}, {38, 2}};
+    CHECK_EQ(md_body({md_section("1 Faults", 1, 0, {over, md_text(2, "Next.")})}),
+             std::string("[p 1]\n# 1 Faults\nThe fault opens the contac\n[p 2] tor and the\n[p 3] fan runs on.\n\nNext.\n"));
+    // Before a listing the mark stands alone; in a list item it follows the sign.
+    CHECK_EQ(md_body({md_section("Page 1", 1, 0, {{0, ParagraphKind::Code, "mov r0, r1\nret"}, md_text(1, "\u2022 one"),
+                                                  md_text(2, "2. two"), md_text(3, "(b) three")}, HeadingSource::None)}),
+             std::string("[p 1]\n```\nmov r0, r1\nret\n```\n\n- [p 2] one\n\n2. [p 3] two\n\n[p 4] (b) three\n"));
+    // Several headings on one page need one mark; a heading at the end of a page belongs to that page.
+    CHECK_EQ(md_body({md_section("3 Use", 1, 4, {}), md_section("3.1 Start", 2, 4, {md_text(4, "a")}),
+                      md_section("3.2 Stop", 2, 4, {md_text(5, "b")})}),
+             std::string("[p 5]\n# 3 Use\n\n## 3.1 Start\na\n\n## 3.2 Stop\n[p 6] b\n"));
+}
+
+TEST(markdown_text_that_looks_like_a_sign_of_the_file_gets_a_backslash) {
+    const std::string own = "[p 12] is what we call it";
+    CHECK_EQ(md_block(md_text(0, own)), "\\" + own + "\n");
+    CHECK_EQ(md_block(md_text(0, "[p 12, OCR] too")), std::string("\\[p 12, OCR] too\n"));
+    CHECK_EQ(md_block(md_text(0, "[p. 12] and [p N] are text")), std::string("[p. 12] and [p N] are text\n"));
+    for (const char* text : {"# five", "> 5 V", "```", "<b> x", "[a]: b", "---", "\\x"}) {
+        CHECK_EQ(md_block(md_text(0, text)), "\\" + std::string(text) + "\n");
+    }
+    // Behind a page mark nothing is taken for structure. Inside the text nothing is escaped, ever.
+    CHECK_EQ(md_body({md_section("Page 1", 1, 0, {md_text(0, "# 5 of a_b_c *x* <T> [y] `z`")}, HeadingSource::None)}),
+             std::string("[p 1] # 5 of a_b_c *x* <T> [y] `z`\n"));
+}
+
+TEST(markdown_lists_have_one_sign_and_their_depth) {
+    const auto list = [](std::vector<std::string> texts) {
+        std::vector<Paragraph> paragraphs = {md_text(0, "Before.")};
+        for (std::string& t : texts) paragraphs.push_back(md_text(0, std::move(t)));
+        return md_body({md_section("Page 1", 1, 0, std::move(paragraphs), HeadingSource::None)}).substr(std::string("[p 1] Before.\n\n").size());
+    };
+    // Every bullet becomes "- "; another bullet right after an item is one level deeper.
+    CHECK_EQ(list({"\u2022 a", "\u25E6 a1", "\u25AA a11", "\u25E6 a2", "\u2022 b", "After."}),
+             std::string("- a\n  - a1\n    - a11\n  - a2\n- b\n\nAfter.\n"));
+    // Text between two items does not change their depth, but a new sign after it starts a new list.
+    CHECK_EQ(list({"\u2022 a", "\u25E6 a1", "More of a1.", "\u25E6 a2", "\u2022 b"}),
+             std::string("- a\n  - a1\n\nMore of a1.\n\n  - a2\n- b\n"));
+    CHECK_EQ(list({"\u2022 a", "Text.", "\u25AA b", "\u25AA c"}), std::string("- a\n\nText.\n\n- b\n- c\n"));
+    // A dash, a middle dot or a square is a bullet only in a list: alone it is text.
+    CHECK_EQ(list({"\u2013 a", "\u2013 b"}), std::string("- a\n- b\n"));
+    CHECK_EQ(list({"\u2014 Bell and Strecker, 1976."}), std::string("\u2014 Bell and Strecker, 1976.\n"));
+    CHECK_EQ(list({"\u00B7 (CW - 1)"}), std::string("\u00B7 (CW - 1)\n"));
+    // An asterisk is the sign of a note as often as a bullet: it stays. So do numbers.
+    CHECK_EQ(list({"* p < 0.05", "- c", "1. one", "2. two", "a) x", "b) y"}),
+             std::string("* p < 0.05\n\n- c\n\n1. one\n2. two\n\na) x\n\nb) y\n"));
+    // An item that begins like a heading or a quotation stays text.
+    CHECK_EQ(list({"\u2022 > 10 V", "\u2022 # 3"}), std::string("- \\> 10 V\n- \\# 3\n"));
+}
+
+TEST(markdown_tables_are_tables_with_the_fewest_signs) {
+    CHECK_EQ(md_block(md_rows(0, "Parameter | Min | Typ | Max | Unit\nSupply | 3.0 | 3.3 | 3.6 | V\nCurrent | 0 |  | 200 | A")),
+             std::string("Parameter | Min | Typ | Max | Unit\n-|-|-|-|-\nSupply | 3.0 | 3.3 | 3.6 | V\nCurrent | 0 | | 200 | A\n"));
+    // An empty first cell needs a bar in front of it. Empty cells at the end of a row are not written (Markdown adds
+    // them), except in the first row, which tells the number of columns. The model trims the blanks of a row.
+    CHECK_EQ(md_block(md_rows(0, "| Q1 | Q2\nNorth | 10 |\n | 5 | 6\nSouth |  | ")),
+             std::string("| | Q1 | Q2\n-|-|-\nNorth | 10\n| | 5 | 6\nSouth\n"));
+    CHECK_EQ(md_block(md_rows(0, "Region [=] | Area [=] | Sales [>>] |  | \n |  | Q1 | Q2 | Q3")),
+             std::string("Region [=] | Area [=] | Sales [>>] | | |\n-|-|-|-|-\n| | | Q1 | Q2 | Q3\n"));
+    // A row that starts like a heading, a list, a quotation, a listing or a rule is still a row.
+    CHECK_EQ(md_block(md_rows(0, "# | Name\n- | none\n1. | one\n2) two | \n+ | plus\n* see 3 | note\n2020. May | y\n> 5 | x\n``` | y\n<b> | z\n--- | \n-5 | a\n1.5 | b\n**p | c")),
+             std::string("| # | Name\n-|-\n| - | none\n| 1. | one\n| 2) two\n| + | plus\n| * see 3 | note\n| 2020. May | y\n| > 5 | x\n| ``` | y\n"
+                         "| <b> | z\n| ---\n-5 | a\n1.5 | b\n**p | c\n"));
+    // A bar inside a cell gets a backslash (and so do backslashes right before it).
+    CHECK_EQ(md_block(md_rows(0, "Field | Bits\nuimm[5:4|8] | a\\|b")), std::string("Field | Bits\n-|-\nuimm[5:4\\|8] | a\\\\\\|b\n"));
+    // A row without any text is nothing.
+    CHECK_EQ(md_block(md_rows(0, "A | B | C\n |  | \n1 | 2 | 3")), std::string("A | B | C\n-|-|-\n1 | 2 | 3\n"));
+}
+
+TEST(markdown_rows_without_sure_columns_are_no_table) {
+    // One row alone has no column names: it is a line.
+    CHECK_EQ(md_block(md_rows(0, "www.example.com | Rev. 3.0 | iii")), std::string("www.example.com | Rev. 3.0 | iii\n"));
+    CHECK_EQ(md_block(md_rows(0, "# 5 | b")), std::string("\\# 5 | b\n"));
+    // Rows with different numbers of cells: the converter was not sure of the columns. A Markdown table would put the
+    // cells under the wrong names, so the lines stand as they are in a block.
+    CHECK_EQ(md_block(md_rows(0, "31 | 26 25 | 0\nopcode 0xa | D[1|0]\n6 bits | 5 bits |  | x")),
+             std::string("```\n31 | 26 25 | 0\nopcode 0xa | D[1|0]\n6 bits | 5 bits | | x\n```\n"));
+}
+
+TEST(markdown_a_table_over_a_page_break_is_one_table) {
+    // The page mark stands in the first cell of the first row of the new page. The head that is printed again there is
+    // left out: it is the first row of the same table.
+    Paragraph table = md_rows(1, "Part | Name | Qty\nP1 | Fan | 4\nPart | Name | Qty\nP2 | Fuse | 2\n | Relay | 1");
+    table.page_starts = {{31, 2}, {63, 3}};
+    CHECK_EQ(table.text.substr(31, 4), std::string("Part"));
+    CHECK_EQ(table.text.substr(63, 4), std::string(" | R"));
+    CHECK_EQ(md_body({md_section("Parts", 1, 1, {table, md_text(3, "End.")})}),
+             std::string("[p 2]\n# Parts\nPart | Name | Qty\n-|-|-\nP1 | Fan | 4\n[p 3] P2 | Fuse | 2\n[p 4] | Relay | 1\n\nEnd.\n"));
+    // A table that starts a page: the mark stands in its first cell.
+    CHECK_EQ(md_body({md_section("Page 1", 1, 0, {md_rows(0, " | B\n1 | 2")}, HeadingSource::None)}), std::string("[p 1] | B\n-|-\n1 | 2\n"));
+    // Rows without sure columns are no table over the page break either: a block for each page.
+    Paragraph odd = md_rows(1, "31 | 0\na | b | c\n7 | 0\nd | e | f");
+    odd.page_starts = {{17, 2}};
+    CHECK_EQ(md_body({md_section("Page 2", 1, 1, {odd}, HeadingSource::None)}),
+             std::string("[p 2]\n```\n31 | 0\na | b | c\n```\n\n[p 3]\n```\n7 | 0\nd | e | f\n```\n"));
+}
+
+TEST(markdown_listings_keep_their_lines) {
+    CHECK_EQ(md_block({0, ParagraphKind::Code, "start:\n    mov r0, #0   ; x|y"}), std::string("```\nstart:\n    mov r0, #0   ; x|y\n```\n"));
+    CHECK_EQ(md_block({0, ParagraphKind::Code, "echo ```\n# x"}), std::string("````\necho ```\n# x\n````\n"));
+}
+
+TEST(markdown_figures_are_a_link_and_their_caption_is_not_repeated) {
+    BundleInfo info = md_info();
+    const auto figure = [&](int id, int page, std::string caption, int same_as = 0) {
+        FigureFile f;
+        f.id = id;
+        f.page = page;
+        f.caption = std::move(caption);
+        f.same_as = same_as;
+        info.figures.push_back(std::move(f));
+    };
+    figure(1, 0, "Figure 1. Power path");
+    figure(2, 0, "");
+    figure(3, 0, "", 2);                                 // the same picture as F2
+    figure(4, 0, "A pump with [two] valves");            // from the tags of the PDF: it is nowhere in the text
+    const std::vector<Section> sections = {md_section(
+        "1 Power", 1, 0, {{0, ParagraphKind::Figure, "1"}, md_text(0, "Figure 1. Power path"), {0, ParagraphKind::Figure, "2"},
+                          {0, ParagraphKind::Figure, "3"}, {1, ParagraphKind::Figure, "4"}})};
+    CHECK_EQ(md_body(sections, info, "pump_figures"),
+             std::string("[p 1]\n# 1 Power\n![F1](pump_figures/F1.png)\n\nFigure 1. Power path\n\n![F2](pump_figures/F2.png)\n\n"
+                         "![F3](pump_figures/F2.png)\n\n[p 2] ![F4: A pump with \\[two\\] valves](pump_figures/F4.png)\n"));
+    // A name with a space or a bracket needs the pointed brackets of Markdown.
+    CHECK(md_body(sections, info, "my pump_figures").contains("![F1](<my pump_figures/F1.png>)\n"));
+    CHECK(md_body(sections, info, "pump(1)_figures").contains("![F1](<pump(1)_figures/F1.png>)\n"));
+}
+
+TEST(markdown_says_at_the_end_what_the_reader_must_know) {
+    // Nothing to say: nothing is said (example_sections has text on every page, no header, no OCR).
+    CHECK(markdown_text(example_sections(), example_info(), "").ends_with("not a Markdown heading\n"));
+
+    BundleInfo info = example_info();
+    info.meta.page_count = 9;
+    info.ocr.engine = "tesseract 5";
+    info.ocr.words_dropped = 3;
+    info.skipped_rotated = 12;
+    info.unread = 1;
+    info.unmapped = 2;
+    info.furniture.removed_lines = 40;
+    const auto pattern = [&](std::string sample, bool top, std::size_t variants) {
+        FurniturePattern p;
+        p.sample = std::move(sample);
+        p.pages = 8;
+        p.top = top;
+        p.variants = variants;
+        info.furniture.patterns.push_back(std::move(p));
+    };
+    pattern("ACME Pump Manual Rev 1.2 \"draft\"", true, 1);
+    pattern("12", false, 1);                             // only a page number
+    pattern("3 Registers", true, 14);                    // the title of the chapter: a heading of the text
+    pattern("ACME Confidential Page 2", false, 2);
+    std::vector<Section> sections = {md_section("1 Use", 1, 1, {md_text(1, "a"), md_text(4, "b")})};
+    sections[0].ocr_pages = {4};
+    CHECK_EQ(md_body(sections, info),
+             std::string("[p 2]\n# 1 Use\na\n\n[p 5, OCR] b\n\n"
+                         "[Not in this text: the header and footer of the pages (\"ACME Pump Manual Rev 1.2 'draft'\", \"ACME Confidential "
+                         "Page 2\"); 12 characters of rotated text; 1 character without a code in the PDF; 3 words OCR was not sure of. "
+                         "Pages without text: 1, 3-4, 6-9. Pages marked OCR hold words read from pictures: some may be misread. "
+                         "2 characters may be wrong: the PDF does not say what they mean.]\n"));
+}
+
+TEST(markdown_never_replaces_the_file_of_somebody_else) {
+    const fs::path dir = fresh_temp_dir("md_protect");
+    const fs::path file = dir / "new folder" / "pump.md";
+    const std::vector<Section> sections = example_sections();
+    WriteOptions force;
+    force.force = true;
+    const auto written = write_markdown_file(file, sections, example_info());
+    REQUIRE(written.has_value());
+    CHECK_EQ(written->files, std::size_t{1});
+    CHECK_EQ(read_file(file), markdown_text(sections, example_info(), "pump_figures"));
+    CHECK_EQ(written->bytes, static_cast<std::uintmax_t>(read_file(file).size()));
+    CHECK(!fs::exists(file.string() + ".part"));
+    CHECK(!fs::exists(dir / "new folder" / "pump_figures"));                     // no pictures, no folder
+
+    CHECK(!write_markdown_file(file, sections, example_info()).has_value());      // it is there already
+    CHECK(write_markdown_file(file, sections, example_info(), force).has_value());
+    for (const char* text : {"# My notes\n\nText of my own.\n", "", "Text of \"a.pdf\" (1 page), made by HTPD. [p N] marks the start of page N."}) {
+        const fs::path notes = dir / "notes.md";
+        { std::ofstream(notes) << text; }
+        CHECK(!write_markdown_file(notes, sections, example_info(), force).has_value());
+        CHECK_EQ(read_file(notes), std::string(text));
+    }
+    CHECK(!write_markdown_file(dir, sections, example_info(), force).has_value());   // a folder
+}
+
+TEST(markdown_pictures_stand_in_a_folder_beside_the_file) {
+    const fs::path dir = fresh_temp_dir("md_pictures");
+    fs::create_directories(dir / "pump_figures");
+    { std::ofstream(dir / "pump_figures" / "mine.png") << "my picture"; }
+    BundleInfo info = example_info();
+    std::vector<Section> sections = example_sections();
+    for (int id = 1; id <= 3; ++id) {
+        FigureFile f;
+        f.id = id;
+        f.png = id == 3 ? "" : "picture " + std::to_string(id);
+        f.same_as = id == 3 ? 1 : 0;
+        info.figures.push_back(std::move(f));
+        sections[0].paragraphs.push_back({0, ParagraphKind::Figure, std::to_string(id)});
+    }
+    const fs::path file = dir / "pump.md";
+    const auto written = write_markdown_file(file, sections, info);
+    REQUIRE(written.has_value());
+    CHECK_EQ(written->files, std::size_t{3});
+    CHECK(read_file(file).contains("![F2](pump_figures/F2.png)\n\n![F3](pump_figures/F1.png)\n"));
+    CHECK_EQ(read_file(dir / "pump_figures" / "F2.png"), std::string("picture 2"));
+    CHECK(!fs::exists(dir / "pump_figures" / "F3.png"));      // the same picture is stored once
+
+    // Again, with one picture: those of the conversion before are gone, what is not ours stays.
+    WriteOptions force;
+    force.force = true;
+    info.figures.resize(1);
+    CHECK(!write_markdown_file(file, sections, info).has_value());
+    REQUIRE(write_markdown_file(file, sections, info, force).has_value());
+    CHECK(fs::exists(dir / "pump_figures" / "F1.png") && !fs::exists(dir / "pump_figures" / "F2.png"));
+    CHECK_EQ(read_file(dir / "pump_figures" / "mine.png"), std::string("my picture"));
+    // Without pictures the folder goes, too - when nothing else is in it.
+    info.figures.clear();
+    REQUIRE(write_markdown_file(file, sections, info, force).has_value());
+    CHECK(!fs::exists(dir / "pump_figures" / "F1.png") && fs::exists(dir / "pump_figures" / "mine.png"));
+    fs::remove(dir / "pump_figures" / "mine.png");
+    REQUIRE(write_markdown_file(file, sections, info, force).has_value());
+    CHECK(!fs::exists(dir / "pump_figures"));
+
+    // Pictures that are there without their file belong to somebody.
+    fs::create_directories(dir / "fan_figures");
+    { std::ofstream(dir / "fan_figures" / "F1.png") << "old"; }
+    info.figures.resize(1);
+    info.figures[0].png = "new";
+    CHECK(!write_markdown_file(dir / "fan.md", sections, info).has_value());
+    CHECK_EQ(read_file(dir / "fan_figures" / "F1.png"), std::string("old"));
+    CHECK(!fs::exists(dir / "fan.md"));
+}
+
+// ---- lists of contents the document prints itself -----------------------------
+
+namespace {
+
+const std::string kDots = " . . . . . . . . . . . . . . . . . . . . ";
+
+// A manual of 12 pages: its contents (`list`) on page 2, the chapters from page 5 on. The printed numbers begin there: page
+// 5 of the PDF is "page 1".
+std::vector<Section> manual_with_contents(std::vector<Paragraph> list) {
+    std::vector<Section> s = {
+        md_section("Contents", 1, 1, std::move(list)),
+        md_section("Preface", 1, 2, {md_text(2, "Hello.")}),
+        md_section("Chapter 1. Introduction", 1, 4, {md_text(4, "First.")}),
+        md_section("1.1. Scope", 2, 4, {md_text(4, "Scope of it.")}),
+        md_section("Chapter 2. Pump Control (PC)", 1, 6, {md_text(6, "Figure 1. Wiring of the pump. The two wires cross.")}),
+        md_section("2.1. Start", 2, 7, {md_text(7, "Start it."), md_rows(7, "Table 1: | Levels\nA | 1"), md_text(7, "Table 2. Colours")}),
+        md_section("2.2. Stop", 2, 9, {md_text(9, "Stop it.")}),
+        md_section("A.1. Tools", 1, 11, {md_text(11, "Tools.")}),
+    };
+    for (std::size_t i = 0; i < s.size(); ++i) s[i].order = i;
+    return s;
+}
+
+std::string contents_page(std::vector<Paragraph> list) {
+    const std::string md = md_body(manual_with_contents(std::move(list)));
+    return md.substr(0, md.find("[p 3]\n# Preface"));
+}
+
+const std::string kAllLeftOut = "[p 2]\n# Contents\n[Contents of the document on page 2 left out: the same titles are the headings below.]\n\n";
+
+}  // namespace
+
+TEST(contents_a_printed_list_is_left_out_when_its_titles_are_the_headings) {
+    // Entries joined to paragraphs, as the text of a page is; the preface has a Roman number.
+    CHECK_EQ(contents_page({md_text(1, "Preface" + kDots + "iii 1. Introduction" + kDots + "1 1.1. Scope" + kDots + "1"),
+                            md_text(1, "2. Pump control (PC)" + kDots + "3 2.1. Start" + kDots + "4 2.2. Stop" + kDots + "6 A.1. Tools" + kDots + "8")}),
+             kAllLeftOut);
+    // Rows of a table, with or without dots; a number may stand in a cell of its own.
+    CHECK_EQ(contents_page({md_rows(1, "1. | Introduction | 1\n1.1. Scope" + kDots + " | 1\n2. | Pump Control (PC) | 3\n| 2.1. Start | 4\n2.2. | Stop" +
+                                       kDots + "6 |\nA.1. | Tools | 8")}),
+             kAllLeftOut);
+    // One entry in each paragraph, lines of underscores, dots without spaces, a listing in a monospace font.
+    CHECK_EQ(contents_page({md_text(1, "1. Introduction 1"), md_text(1, "1.1. Scope 1"), md_text(1, "2. Pump Control (PC) 3"),
+                            md_text(1, "2.1. Start 4"), md_text(1, "2.2. Stop 6")}), kAllLeftOut);
+    CHECK_EQ(contents_page({md_text(1, "1. Introduction ________ 1"), md_text(1, "1.1. Scope......1 2. PUMP CONTROL (PC).....3"),
+                            {1, ParagraphKind::Code, "2.1. Start ........ 4\n  2.2. Stop ....... 6\n\n"}}), kAllLeftOut);
+    // A list at the end of the document stands behind its headings.
+    std::vector<Section> behind = manual_with_contents({});
+    behind.push_back(md_section("Contents", 1, 12, {md_text(12, "1. Introduction 1 1.1. Scope 1 2. Pump Control (PC) 3 2.1. Start 4 2.2. Stop 6")}));
+    CHECK(md_body(behind).ends_with("[p 13]\n# Contents\n[Contents of the document on page 13 left out: the same titles are the headings above.]\n"));
+    // The rest of the text is as it was.
+    const std::vector<Paragraph> list = {md_text(1, "1. Introduction 1 1.1. Scope 1 2. Pump Control (PC) 3 2.1. Start 4 2.2. Stop 6")};
+    const std::string with = md_body(manual_with_contents(list)), without = md_body(manual_with_contents({}));
+    CHECK_EQ(with.substr(with.find("[p 3]")), without.substr(without.find("[p 3]")));
+}
+
+TEST(contents_entries_that_stand_nowhere_else_stay) {
+    // "1.2. Limits" is no heading of the text, "2.3. Test" is one on another page than the list says.
+    // The Roman number of the preface agrees with no other entry and is not the page itself.
+    std::vector<Section> s = manual_with_contents({md_text(1, "Contents of this manual"), md_text(1, "Preface" + kDots + "v 1. Introduction" + kDots +
+                                                           "1 1.1. Scope" + kDots + "1 1.2. Limits" + kDots + "2 2. Pump Control (PC)" + kDots + "3"),
+                                                   md_rows(1, "2.1. Start | 4\n2.2. Stop | 6\n2.3. Test | 7\nA.1. Tools | 8\nIndex | 9")});
+    s.push_back(md_section("2.3. Test", 2, 4, {}));
+    const std::string md = md_body(s);
+    CHECK(md.starts_with("[p 2]\n# Contents\nContents of this manual\n\n[Contents of the document on page 2 left out: the same titles are the "
+                         "headings below; its other entries:]\n\nPreface v 1.2. Limits 2\n\n2.3. Test | 7\n-|-\nIndex | 9\n\n[p 3]\n# Preface"));
+    // What is left between two entries that are gone: words stay, without their dots; a section number alone says nothing.
+    CHECK(contents_page({md_text(1, "9.9 Introduction" + kDots + "1 1.1. Scope" + kDots + "1 1.2. Limits" + kDots + "1.3. Sizes" + kDots +
+                                    "2. Pump Control (PC)" + kDots + "3 2.1. Start" + kDots + "4 2.2. Stop" + kDots + "6")})
+              .ends_with("; its other entries:]\n\n1.2. Limits 1.3. Sizes\n\n"));
+}
+
+TEST(contents_lists_of_figures_and_tables_are_left_out_too) {
+    std::vector<Section> s = manual_with_contents({md_text(1, "1. Introduction 1 1.1. Scope 1 2. Pump Control (PC) 3 2.1. Start 4 2.2. Stop 6"),
+                                                   md_text(2, "Figure 1. Wiring of the pump" + kDots + "3"),
+                                                   md_text(2, "Table 1. Levels" + kDots + "4 Table 2. Colours" + kDots + "4 Table 3. Sizes" + kDots + "4")});
+    std::string md = md_body(s);
+    // The caption may go on in the text; a caption that the text does not have stays in the list.
+    CHECK(md.starts_with("[p 2]\n# Contents\n[Contents of the document on pages 2-3 left out: the same titles are the headings and captions "
+                         "below; its other entries:]\n\n[p 3] Table 3. Sizes 4\n\n# Preface"));
+    // "Table 4 Sizes" is not "Table 4 Size of the pump", although page 4 of the manual has a "Table".
+    s[1].paragraphs = {md_text(2, "Table 4 Sizes" + kDots + "4")};
+    s[5].paragraphs.push_back(md_text(7, "Table 4 Size of the pump"));
+    CHECK(md_body(s).contains("\nTable 4 Sizes 4\n") || md_body(s).contains("\nTable 4 Sizes" + kDots + "4\n"));
+    // A list of tables alone, whose entries do not say the word "Table".
+    s = manual_with_contents({});
+    s[5].paragraphs = {md_text(7, "Table 2.1. Levels"), md_text(7, "Table 2.2. Colours of the pump"), md_text(8, "Table 2.3. Sizes"),
+                       md_text(8, "Table 2.4. Weights"), md_text(9, "Table 2.5. Prices")};
+    s[0].paragraphs = {md_rows(1, "2.1. Levels" + kDots + "| 4\n2.2. Colours of the pump" + kDots + "| 4\n2.3. Sizes" + kDots + "| 5\n2.4. Weights" +
+                                  kDots + "| 5\n2.5. Prices" + kDots + "| 6")};
+    CHECK(md_body(s).starts_with("[p 2]\n# Contents\n[List of figures or tables on page 2 left out: the same titles are the captions below.]\n\n[p 3]"));
+}
+
+TEST(contents_a_table_of_names_and_numbers_is_no_list_of_contents) {
+    // Registers and their addresses: every name is a heading of the text, but the numbers are no pages.
+    const std::string offsets = "Register | Offset\nScope | 0\nStart | 4\nStop | 8\nTools | 12\nIntroduction | 16\nPump Control (PC) | 20";
+    CHECK(contents_page({md_rows(1, offsets)}).contains("Register | Offset\n-|-\nScope | 0\nStart | 4\nStop | 8\nTools | 12\n"));
+    // Too few entries to be certain of.
+    CHECK(contents_page({md_text(1, "1. Introduction 1"), md_text(1, "1.1. Scope 1"), md_text(1, "2.1. Start 4"), md_text(1, "2.2. Stop 6")})
+              .contains("1. Introduction 1\n\n1.1. Scope 1\n\n2.1. Start 4\n\n2.2. Stop 6\n"));
+    // Less than half of the list stands in the text: the list says more than the headings, so all of it stays - without the dots.
+    std::string list = "1. Introduction" + kDots + "1 1.1. Scope" + kDots + "1 2. Pump Control (PC)" + kDots + "3 2.1. Start" + kDots + "4 2.2. Stop" + kDots + "6";
+    std::string kept = "1. Introduction 1 1.1. Scope 1 2. Pump Control (PC) 3 2.1. Start 4 2.2. Stop 6";
+    for (int i = 1; i <= 6; ++i) {
+        list += std::format(" 3.{}. Part {}{}{}", i, i, kDots, i + 6);
+        kept += std::format(" 3.{}. Part {} {}", i, i, i + 6);
+    }
+    CHECK_EQ(contents_page({md_text(1, list)}), "[p 2]\n# Contents\n" + kept + "\n\n");
+}
+
+TEST(contents_dots_are_one_space_in_a_list_and_stay_everywhere_else) {
+    // An index at the end of a manual: its entries are no headings.
+    CHECK_EQ(md_block(md_rows(0, "lv.add.b.......187\nlv.add.h.......188\nlv.and . . . . . | 190")),
+             std::string("```\nlv.add.b 187\nlv.add.h 188\nlv.and | 190\n```\n"));
+    // Ranges of bits, sums that go on, a line to fill in, two dots of a range: nothing of this is a list.
+    for (const char* text : {"31 . . . . 26 25 . . . . 21 20 . . . . 16 15 . . . . 11 10 . . . . 0", "x = 1, 2, 3, ........", "Name ........ Date ........ 2 copies",
+                             "0..15 and 0...15 and wait ..... then 3"}) {
+        CHECK_EQ(md_block(md_text(0, text)), std::string(text) + "\n");
+    }
 }
 
 // ---- reading order (S4) --------------------------------------------------------------
@@ -3660,14 +5212,368 @@ TEST(reader_turns_pages_whose_text_runs_sideways) {
     CHECK_EQ(lines_of(3).size(), std::size_t{4});
 }
 
+TEST(reader_leaves_out_what_a_cropped_picture_cuts_away) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "hidden_text.pdf");
+    REQUIRE(doc.has_value());
+    const auto lines_of = [](const PageText& page) { return texts(build_lines(page)); };
+    using Lines = std::vector<std::string>;
+
+    // Page 1: a cropped figure that still holds the whole page of an older version. A label that the crop cuts
+    // only in part stays whole. So does text that no crop cuts away: under a frame of the page itself, over the
+    // edge of the page and below it.
+    const auto first = doc->read_page(0);
+    REQUIRE(first.has_value());
+    CHECK(lines_of(*first) == Lines({"Materials 2024", "The limit is 32 A.", "Corrosion rate",
+                                     "A label that the crop cuts in two parts", "Figure 1. The corrosion rate.",
+                                     "Inside the frame.", "Cut away by the frame.",
+                                     "This line runs over the right edge of the page.", "draft_5275.indd 1"}));
+    CHECK_EQ(first->skipped_hidden, std::size_t{28 + 36 + 36});
+
+    // Page 2 shows no text at all: there the text itself lies in the wrong place, and it is kept.
+    const auto second = doc->read_page(1);
+    REQUIRE(second.has_value());
+    CHECK(lines_of(*second) == Lines({"The text layer of this page lies above its frame."}));
+    CHECK_EQ(second->skipped_hidden, std::size_t{0});
+
+    // Page 3: a font that says that its letters lie far away, where they do not.
+    const auto third = doc->read_page(2);
+    REQUIRE(third.has_value());
+    CHECK_EQ(std::ranges::count(third->glyphs, U'A', &Glyph::cp), 4);   // "A line above." and "AAA"
+    CHECK_EQ(third->skipped_hidden, std::size_t{0});
+
+    // Pages 4 and 5: turned by /Rotate. The form that holds the whole page is no cropped picture.
+    const auto fourth = doc->read_page(3);
+    REQUIRE(fourth.has_value());
+    CHECK(lines_of(*fourth) == Lines({"A wide page.", "On the right side of a wide page."}));
+    CHECK_EQ(fourth->skipped_hidden, std::size_t{23});   // "An older version beside it."
+    const auto fifth = doc->read_page(4);
+    REQUIRE(fifth.has_value());
+    CHECK(lines_of(*fifth) == Lines({"The interval is 60 seconds, and the box records", "all channels."}));
+    CHECK_EQ(fifth->skipped_hidden, std::size_t{0});
+}
+
+TEST(reader_keeps_the_space_behind_a_letter_that_leans_over_it) {
+    // "of study" in italics, without a space character: the f leans over the gap. Three times the next shape
+    // follows as close, and there is no space: in Hindi, behind an accent set by itself, and where it is set back
+    // to the left (an index below an index).
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "leaning_letters.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(0);
+    REQUIRE(page.has_value());
+    CHECK(texts(build_lines(*page)) ==
+          std::vector<std::string>({"of study", "\u0915\u0916\u0917\u0918\u091A\u091B\u091C", "Jo\u00B4zef", "gfz"}));
+}
+
+TEST(signs_a_sign_is_written_only_when_the_picture_is_certain) {
+    // Said to be a "6", and it shows a plus-minus sign.
+    CHECK(signs::judge({{U'\u00B1', 0.81f}, {U'\u2021', 0.18f}, {U'6', 0.01f}}, U'6').sign == U'\u00B1');
+    CHECK(signs::judge({{U'\u00B1', 0.79f}, {U'\u2021', 0.20f}, {U'6', 0.01f}}, U'6').sign == 0);
+    CHECK(signs::judge({{U'\u00B1', 0.90f}, {U'6', 0.10f}}, U'6').sign == 0);   // it can still be a 6
+    // Without a code there is nothing to doubt: a little less is enough.
+    CHECK(signs::judge({{U'\u00B1', 0.61f}, {U'\u2021', 0.39f}}, 0).sign == U'\u00B1');
+    CHECK(signs::judge({{U'\u00B1', 0.59f}, {U'\u2021', 0.41f}}, 0).sign == 0);
+    // Only signs are written, no letters and nothing that the network does not know.
+    CHECK(signs::judge({{U'a', 0.99f}, {U'6', 0.01f}}, U'6').sign == 0);
+    CHECK(signs::judge({{0, 0.99f}, {U'6', 0.01f}}, U'6').sign == 0);
+    // A character that the network has never seen: the PDF is believed.
+    CHECK(signs::judge({{U'\u00B1', 0.99f}, {U'6', 0.01f}}, U'\u20B9').sign == 0);
+}
+
+TEST(signs_characters_that_look_alike_are_never_taken_for_each_other) {
+    CHECK(signs::judge({{U'\u2212', 0.97f}, {U'-', 0.03f}}, U'-').sign == 0);
+    CHECK(signs::judge({{U'\u00D7', 0.99f}, {U'x', 0.01f}}, U'x').sign == 0);
+    CHECK(signs::judge({{U'\u03C4', 0.99f}, {U't', 0.01f}}, U't').sign == 0);
+    // One code for characters that are drawn the same: a micro sign is a mu, a dot of mathematics a middle dot.
+    CHECK(signs::judge({{U'\u03BC', 0.99f}, {U'\u00B7', 0.01f}}, U'\u00B5').sign == 0);
+    CHECK(signs::judge({{U'\u03BC', 0.01f}, {U'\u00B7', 0.99f}}, U'\u22C5').sign == 0);
+    CHECK(signs::judge({{U'\u03BC', 0.01f}, {U'\u00B1', 0.99f}}, U'\u00B5').sign == U'\u00B1');
+}
+
+TEST(signs_no_character_is_changed_into_one_that_is_drawn_like_it) {
+    constexpr std::pair<char32_t, char32_t> kPairs[] = {
+        {U'1', U'['}, {U'l', U']'}, {U'O', U'°'}, {U'Q', U'°'}, {U'—', U'−'}, {U'_', U'~'}, {U'’', U'′'}, {U',', U'′'},
+        {U'”', U'″'}, {U'.', U'•'}, {U'C', U'('}, {U'X', U'×'}, {U'X', U'χ'}, {U'K', U'κ'}, {U'‹', U'<'}, {U'<', U'⟨'},
+        {U'>', U'⟩'}, {U'›', U'>'}, {U'v', U'υ'}, {U'w', U'ω'}, {U'Y', U'γ'}, {U'n', U'η'}, {U'Φ', U'φ'}, {U'Θ', U'θ'},
+        {U'ε', U'∈'}, {U'B', U'β'}};
+    for (const auto& [said, seen] : kPairs) {
+        CHECK_EQ(static_cast<unsigned>(signs::judge({{said, 0.005f}, {seen, 0.995f}}, said).sign), 0u);
+        CHECK(signs::judge({{U'5', 0.005f}, {said, 0.0f}, {seen, 0.995f}}, U'5').sign != 0);   // ... but any other is
+    }
+}
+TEST(signs_a_dash_or_a_prime_need_not_be_told_from_its_family) {
+    // "59-UTR" is 5'-UTR: a prime for certain, or an apostrophe.
+    CHECK(signs::judge({{U'\u2019', 0.46f}, {U'\u2032', 0.40f}, {U'\'', 0.13f}, {U'9', 0.01f}}, U'9').sign == U'\u2032');
+    CHECK(signs::judge({{U'\u2212', 0.65f}, {U'\u2014', 0.28f}, {U'-', 0.06f}, {U'e', 0.01f}}, U'e').sign == U'\u2212');
+    // The sign itself must have a good part of it.
+    CHECK(signs::judge({{U'\u2019', 0.79f}, {U'\u2032', 0.20f}, {U'9', 0.01f}}, U'9').sign == 0);
+}
+
+TEST(signs_a_greek_letter_on_the_key_of_the_font_symbol_needs_less) {
+    // Such codes come from the font Symbol: it has a delta where other fonts have a "d", a nu for "n" (it looks like
+    // a "v"), a kappa for "k".
+    CHECK(signs::judge({{U'\u03B4', 0.29f}, {U'\u00F4', 0.40f}, {U'\u00F2', 0.30f}, {U'd', 0.01f}}, U'd').sign == U'\u03B4');
+    CHECK(signs::judge({{U'v', 0.88f}, {U'\u03C5', 0.11f}, {U'n', 0.01f}}, U'n').sign == U'\u03BD');
+    CHECK(signs::judge({{U'\u03BA', 0.93f}, {U'x', 0.06f}, {U'k', 0.01f}}, U'k').sign == U'\u03BA');
+    CHECK(signs::judge({{U'\u03B4', 0.24f}, {U'\u00F4', 0.45f}, {U'\u00F2', 0.30f}, {U'd', 0.01f}}, U'd').sign == 0);
+    CHECK(signs::judge({{U'\u03B4', 0.40f}, {U'\u00F4', 0.57f}, {U'd', 0.03f}}, U'd').sign == 0);   // it can be a "d"
+    CHECK(signs::judge({{U'\u03B4', 0.29f}, {U'\u00F4', 0.70f}, {U'8', 0.01f}}, U'8').sign == 0);
+    // Only for letters: in Symbol the code of a pound sign is "less or equal".
+    CHECK(signs::judge({{U'\u2264', 0.70f}, {U'\u00F4', 0.29f}, {U'\u00A3', 0.01f}}, U'\u00A3').sign == 0);
+}
+
+TEST(signs_a_small_capital_is_the_letter_that_the_pdf_says) {
+    // In small capitals an "e" is drawn as a small "E", which looks like an epsilon.
+    const signs::Reading e = signs::judge({{U'E', 0.60f}, {U'\u03B5', 0.39f}, {U'e', 0.01f}}, U'e');
+    CHECK(e.sign == 0);
+    CHECK(e.letter);
+}
+
+TEST(signs_a_letter_that_is_what_the_pdf_says_is_told) {
+    CHECK(signs::judge({{U'g', 0.51f}, {U'9', 0.49f}}, U'g').letter);
+    CHECK(!signs::judge({{U'g', 0.20f}, {U'q', 0.80f}}, U'g').letter);
+    // One that a sign looks like proves nothing: a circle is an "o" or a degree sign.
+    CHECK(!signs::judge({{U'o', 0.99f}, {U'g', 0.01f}}, U'o').letter);
+    // Without a code: any clear letter.
+    CHECK(signs::judge({{U'g', 0.51f}, {U'\u00B1', 0.49f}}, 0).letter);
+    CHECK(!signs::judge({{U'o', 0.99f}, {U'g', 0.01f}}, 0).letter);
+    CHECK(!signs::judge({{U'g', 0.49f}, {U'q', 0.26f}, {U'\u00B1', 0.25f}}, 0).letter);
+}
+
+TEST(signs_the_network_knows_every_sign_that_may_be_written) {
+    const signs::Likely likely = signs::look(signs::Picture{});
+    float sum = 0;
+    for (const auto& [character, p] : likely) sum += p;
+    CHECK(std::fabs(sum - 1.0f) < 1e-4f);
+    for (const char32_t sign : signs::kSigns) {
+        CHECK(std::ranges::any_of(likely, [&](const auto& l) { return l.first == sign; }));
+    }
+}
+
+TEST(reader_reads_signs_that_the_pdf_stores_wrongly) {
+    // A plus-minus sign as "6", a mu as "m", a minus sign as "2", a degree sign without a code; "less or equal" and
+    // "greater or equal" under the same broken code: each is read from its shape. A 6, 2 or m of the text stays.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(0);
+    REQUIRE(page.has_value());
+    const std::vector<std::string> lines = texts(build_lines(*page));
+    REQUIRE(lines.size() == 4);
+    CHECK_EQ(lines[0], "5.0 \u00B1 0.3 \u03BCm at 20 \u00B0C");
+    CHECK_EQ(lines[1], "p \u2264 0.05, q \u2265 0.1, from \u22128 to 26 m");
+    const SignChanges changes{{{U'6', U'\u00B1'}, 1}, {{U'm', U'\u03BC'}, 1}, {{U'2', U'\u2212'}, 1},
+                              {{U'\0', U'\u00B0'}, 1}, {{U'\0', U'\u2264'}, 1}, {{U'\0', U'\u2265'}, 1}};
+    CHECK(page->signs == changes);
+}
+
+TEST(reader_changes_nothing_in_a_font_of_text) {
+    // A plus-minus sign that the PDF calls "6" stays where its font has a digit that is right, also on a page that
+    // does not show that digit; Greek letters that it calls Latin ones stay where the page shows 20 of them.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto first = doc->read_page(0), second = doc->read_page(1), third = doc->read_page(2);
+    REQUIRE(first.has_value() && second.has_value() && third.has_value());
+    CHECK_EQ(texts(build_lines(*first)).at(2), "67");
+    CHECK_EQ(texts(build_lines(*second)).at(0), "abcdefghiklmnopqrstu");
+    CHECK_EQ(texts(build_lines(*third)).at(0), "6");
+}
+
+TEST(reader_counts_characters_without_a_code_that_it_cannot_read) {
+    // The "k" of "week" has no code, and it is no sign. The space without a code shows nothing: it is not counted.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(0);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(3), "one wee later");
+    CHECK_EQ(page->unread, std::size_t{1});
+}
+
+TEST(reader_believes_a_font_that_shows_a_word) {
+    // "toxic" in a decorative font: its "t" looks like a dagger, and a sign looks like each other letter too, so no
+    // letter proves that this is a font of text. The word does.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(0);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(0), "toxic");
+}
+
+TEST(reader_takes_signs_side_by_side_for_no_word) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(1);
+    REQUIRE(page.has_value());
+    const std::vector<std::string> lines = texts(build_lines(*page));
+    REQUIRE(lines.size() == 4);
+    CHECK_EQ(lines[1], "\u00B1\u00B1\u00B1");            // the same letter three times: "666"
+    CHECK_EQ(lines[2], "\u00B1m\u00D7");                 // of two fonts
+    CHECK_EQ(lines[3], "\u00B1\u00B0\u00D7\u00B0\u00B1");   // with characters between them that have no code
+}
+
+TEST(reader_learns_nothing_from_a_sign_that_is_not_drawn) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(1);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(0), "6 or \u00B1");
+}
+
+TEST(reader_reads_a_private_code_only_as_the_font_symbol_has_it) {
+    // Word writes the characters of Symbol as U+F000 and their code. 20 of them on a page are no text either.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(2);
+    REQUIRE(page.has_value());
+    const std::vector<std::string> lines = texts(build_lines(*page));
+    REQUIRE(lines.size() == 2);
+    CHECK_EQ(lines[0], "αβχδεφγηικλμνπθρστυω");
+    // A picture of another sign, a part of a bracket, and a sign under a code that has nothing to do with Symbol.
+    CHECK_EQ(lines[1], "\uF0B1 \u00B1 \uF8EB \uE03D");
+}
+
+TEST(reader_leaves_a_glyph_that_stands_for_two_characters) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(3);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(0), "a 6\u0338 b");
+}
+
+TEST(reader_finds_the_picture_of_a_sign_however_it_is_drawn) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(4);
+    REQUIRE(page.has_value());
+    const std::vector<std::string> lines = texts(build_lines(*page));
+    REQUIRE(lines.size() == 4);
+    CHECK_EQ(lines[0], "o\u2264");   // one code, but another shape
+    CHECK_EQ(lines[1], "\u2265");    // stored as U+0085: no code
+    CHECK_EQ(lines[2], "\u00B1");    // at double size
+    CHECK_EQ(lines[3], "6 6");       // a picture of 8 million points is not made
+}
+
+TEST(reader_takes_twenty_characters_for_text_not_less) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto less = doc->read_page(5), twenty = doc->read_page(6);
+    REQUIRE(less.has_value() && twenty.has_value());
+    // An iota can be an "i", a tau a "t": they look alike.
+    CHECK_EQ(texts(build_lines(*less)).at(0), "α β χ δ ε φ γ η i κ λ μ ν π θ ρ σ t υ");
+    CHECK_EQ(texts(build_lines(*twenty)).at(0), "a b c d e f g h i k l m n p q r s t u w");
+}
+
+TEST(reader_stops_to_look_for_signs_on_a_page_made_to_be_slow) {
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "sign_fonts.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(7);
+    REQUIRE(page.has_value());
+    const std::size_t read = page->signs.at({U'\0', U'°'});
+    CHECK(read > 1900);
+    CHECK(page->unread > 0);
+    CHECK_EQ(read + page->unread, std::size_t{2100});
+}
+
+TEST(reader_reads_a_sign_only_where_it_sees_all_of_it) {
+    // An equals sign from a font that says nothing about its characters, and a dash of two font sizes: no minus sign.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(3);
+    REQUIRE(page.has_value());
+    const std::vector<std::string> lines = texts(build_lines(*page));
+    REQUIRE(lines.size() == 6);
+    CHECK_EQ(lines[0], "a = b");
+    CHECK_EQ(lines[1], "c d");
+    CHECK_EQ(page->unmapped, std::size_t{0});   // the equals sign has its right code now
+    CHECK_EQ(page->unread, std::size_t{1});     // the dash; not the hyphen at the end of a line, which PDFium gives a code of its own
+    CHECK_EQ(lines[4], "for exam-");
+    // An equals sign of two font sizes is none: the picture shows a part of it.
+    const auto fifth = doc->read_page(4);
+    REQUIRE(fifth.has_value());
+    CHECK_EQ(texts(build_lines(*fifth)).at(2), "e f");
+}
+
+TEST(reader_takes_a_private_code_for_no_code) {
+    // Fonts of signs use codes that mean nothing outside of them (U+F0B1 for a plus-minus sign). A character with such
+    // a code that is no sign stays in the text as it is, so it is not counted as missing.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(4);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(1), "c \u00B1 d \uF0A7");
+    CHECK(page->signs == (SignChanges{{{U'\0', U'\u00B1'}, 1}, {{U'6', U'\u00B1'}, 1}, {{U'3', U'\u00D7'}, 1}}));
+    CHECK_EQ(page->unread, std::size_t{1});   // the long equals sign of line 3
+}
+
+TEST(reader_judges_each_sign_by_its_own_picture) {
+    // "Less or equal" and "greater or equal" of one font, both stored as "5" and equally large.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(3);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(2), "p \u2264 1, q \u2265 2");
+    // Two signs side by side: the second is no part of the first.
+    const auto fifth = doc->read_page(4);
+    REQUIRE(fifth.has_value());
+    CHECK_EQ(texts(build_lines(*fifth)).at(0), "a \u00B1\u00D7 b");
+}
+
+TEST(reader_changes_no_sign_that_has_a_text_of_its_own_or_is_left_out) {
+    // A plus-minus sign for which the PDF gives the text "6" (/ActualText); another one in rotated text, which is not
+    // in the text of the page: neither is counted.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(3);
+    REQUIRE(page.has_value());
+    CHECK_EQ(texts(build_lines(*page)).at(3), "5 6");
+    CHECK(!page->signs.contains({U'6', U'\u00B1'}));
+    CHECK_EQ(page->skipped_rotated, std::size_t{1});
+}
+
+TEST(reader_gives_the_characters_of_a_page_with_their_pictures) {
+    // For the training of the network: what the PDF says, unchanged, with a picture for the first character of a kind
+    // and for each one without a code.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf");
+    REQUIRE(doc.has_value());
+    const auto characters = doc->drawn_characters(0);
+    REQUIRE(characters.has_value());
+    std::u32string codes;
+    std::string with_picture;
+    for (const DrawnCharacter& c : *characters) {
+        codes += c.code == 0 ? U'?' : c.code;
+        with_picture += c.picture.has_value() ? 'x' : '.';
+    }
+    CHECK(codes == U"5.060.3mmat20?Cp?0.05,q?0.1,from28to26m67onewee??later");
+    CHECK_EQ(with_picture.substr(0, 14), "xxxx..xxxxxx.x");
+    CHECK_EQ(with_picture.substr(codes.find(U"??"), 2), "x.");   // the "k", and a space: nothing to see
+    CHECK_EQ(with_picture[codes.find(U"p?") + 1], 'x');
+    CHECK_EQ(with_picture[codes.find(U"q?") + 1], 'x');   // another sign without a code, in the same box
+    CHECK_EQ(characters->at(0).font, "Times-Roman");
+    CHECK_EQ(characters->at(3).font, "Symbol");
+    const auto plus_minus = signs::read(characters->at(3).picture.value_or(signs::Picture{}), U'6');
+    CHECK(plus_minus.sign == U'\u00B1');
+    const auto fourth = doc->drawn_characters(3);
+    REQUIRE(fourth.has_value());
+    CHECK(std::ranges::contains(*fourth, U'-', &DrawnCharacter::code));   // the hyphen at the end of a line
+}
+
 TEST(reader_gives_the_size_of_a_rotated_page_as_shown) {
-    // lowlevel.pdf page 2 has /Rotate 90 on a portrait page: shown landscape.
+    // lowlevel.pdf page 2 is 792 points wide and 612 high, with /Rotate 90: shown upright, 612 wide and 792 high.
     const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "lowlevel.pdf");
     REQUIRE(doc.has_value());
     const auto page = doc->read_page(1);
     REQUIRE(page.has_value());
-    CHECK(std::fabs(page->width - 792.0f) < 0.5f && std::fabs(page->height - 612.0f) < 0.5f);
+    CHECK(std::fabs(page->width - 612.0f) < 0.5f && std::fabs(page->height - 792.0f) < 0.5f);
     CHECK_EQ(page->turned, 0);
+}
+
+TEST(a_picture_at_the_right_side_of_a_turned_page_is_whole) {
+    // turned_page.pdf is stored 612 points wide and shown 792 wide; the picture goes from 500 to 740.
+    const auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "turned_page.pdf");
+    REQUIRE(doc.has_value());
+    const auto page = doc->read_page(0);
+    REQUIRE(page.has_value());
+    CHECK(std::fabs(page->width - 792.0f) < 0.5f && std::fabs(page->height - 612.0f) < 0.5f);
+    REQUIRE(page->images.size() == 1);
+    CHECK(std::fabs(page->images[0].x0 - 500.0f) < 0.5f && std::fabs(page->images[0].x1 - 740.0f) < 0.5f);
 }
 
 TEST(reader_gives_upright_text_in_reading_order) {
@@ -3829,6 +5735,69 @@ TEST(end_to_end_single_file) {
     CHECK(!convert(options).has_value());
 }
 
+TEST(end_to_end_markdown) {
+    ConvertOptions options;
+    options.input = fs::path(HTPD_TEST_DATA) / "sample.pdf";
+    options.markdown = true;
+    const fs::path dir = fresh_temp_dir("e2e_markdown");
+    options.output_dir = dir / "sample.md";
+    const auto report = convert(options);
+    if (!report) std::fprintf(stderr, "    %s\n", report.error().message.c_str());
+    REQUIRE(report.has_value());
+    CHECK_EQ(report->files, std::size_t{1});
+    const std::string f = read_file(options.output_dir);
+    CHECK(f.starts_with("# ACME DC Charger Controller Reference Manual\n\nText of \"sample.pdf\" (5 pages), made by HTPD. [p N] marks "));
+    CHECK(f.contains("say so.\n\n[p 1] ACME DC Charger Controller\n\nReference Manual\n\nDocument ACME-RM-042, Rev 1.2\n\n[p 2]\n# Revision history\n"));
+    CHECK(f.contains("\n\n### 2.1.1 Limits\nParameter | Min | Typ | Max | Unit\n-|-|-|-|-\nLogic supply voltage | 3.0 | 3.3 | 3.6 | V\n"));
+    CHECK(f.contains("\nOutput current | 0 | | 200 | A\n\n## 2.2 Contactor\n"));
+    CHECK(f.contains("\n\n## 1.2 Terms\n- EVSE: electric vehicle supply equipment.\n- CCS: combined charging system.\n\nThe term inter-rupt "));
+    CHECK(f.contains("\n\n[p 5]\n# Appendix A Register map\n\n## A.1 Status register\nBit | Name | Access | Reset | Description\n"));
+    CHECK(f.ends_with("\n\n[Not in this text: the header and footer of the pages (\"ACME DC Charger Controller Reference Manual Rev 1.2\", "
+                      "\"ACME Confidential Page 2\").]\n"));
+    for (const char* own : {"[S1]", "<!--", "Path:", "# Contents", "Front matter", "sha256"}) CHECK(!f.contains(own));
+
+    // The name when none is given: that of the PDF. The form is one of three.
+    CHECK(!convert(options).has_value());   // it is there: --force
+    options.force = true;
+    CHECK(convert(options).has_value());
+    options.single_file = true;
+    CHECK(!convert(options).has_value());
+}
+
+TEST(end_to_end_markdown_figures_and_a_table_over_pages) {
+    ConvertOptions options;
+    options.input = fs::path(HTPD_TEST_DATA) / "figures.pdf";
+    options.output_dir = fresh_temp_dir("e2e_markdown_figures") / "charger.md";
+    options.markdown = true;
+    options.ocr = OcrMode::Off;
+    const auto report = convert(options);
+    REQUIRE(report.has_value());
+    CHECK_EQ(report->files, std::size_t{3});
+    std::string f = read_file(options.output_dir);
+    CHECK(f.contains("from the grid to the battery.\n\n![F1](charger_figures/F1.png)\n"));
+    CHECK(f.contains("\nFigure 1. Power path of the charger\n"));
+    CHECK(f.contains("![F3](charger_figures/F2.png)"));
+    CHECK(read_file(options.output_dir.parent_path() / "charger_figures" / "F1.png").starts_with("\x89PNG"));
+    options.figures = false;
+    options.force = true;
+    REQUIRE(convert(options).has_value());
+    f = read_file(options.output_dir);
+    CHECK(!f.contains("![F") && f.contains("\nFigure 1. Power path of the charger\n"));
+    CHECK(!fs::exists(options.output_dir.parent_path() / "charger_figures"));
+
+    // The parts of a table over a page break are one table here, unless it is asked for otherwise.
+    options.input = fs::path(HTPD_TEST_DATA) / "multipage_table.pdf";
+    options.output_dir = fresh_temp_dir("e2e_markdown_pages") / "parts.md";
+    REQUIRE(convert(options).has_value());
+    f = read_file(options.output_dir);
+    CHECK(f.contains("Part | Name | Qty | Price\n-|-|-|-\n"));
+    CHECK(f.contains("\n[p 2] P00") && f.contains("\n[p 4] P01"));
+    CHECK_EQ(f.find("Part | Name", f.find("Part | Name") + 1), f.find("Part | Name | Qty | Price\n-|-|-|-\nX1 | Gasket"));   // the head once, then the spare parts
+    options.table_pages = TablePages::Split;
+    REQUIRE(convert(options).has_value());
+    CHECK(read_file(options.output_dir).contains("\n\n[p 2] Part | Name | Qty | Price\n-|-|-|-\nP00"));
+}
+
 TEST(reader_reads_links_to_other_places_of_the_document) {
     auto doc = PdfDocument::open(fs::path(HTPD_TEST_DATA) / "links.pdf");
     REQUIRE(doc.has_value());
@@ -3879,6 +5848,52 @@ TEST(links_lead_from_section_to_section) {
     CHECK(sections[1].links.empty());
     REQUIRE(sections[2].links.size() == 1);
     CHECK_EQ(sections[2].links[0].target, std::size_t{0});
+}
+
+TEST(end_to_end_signs_read_from_their_shape_are_listed_in_the_notes) {
+    ConvertOptions options;
+    options.input = fs::path(HTPD_TEST_DATA) / "wrong_signs.pdf";
+    options.output_dir = fresh_temp_dir("wrong_signs");
+    const auto report = convert(options);
+    REQUIRE(report.has_value());
+    CHECK_EQ(report->signs, std::size_t{7});   // from page 2 on "Symbol" is the name of a font of text
+    CHECK_EQ(report->unread, std::size_t{3});
+    const std::string document = read_file(options.output_dir / "document.md");
+    CHECK(document.contains("5.0 \u00B1 0.3 \u03BCm at 20 \u00B0C"));
+    CHECK(document.contains("* 7 signs were read from their shape, because the PDF gives them the code of another "
+                            "character or none: `2` as `\u2212` (1), `6` as `\u00B1` (1), `m` as `\u03BC` (1), "
+                            "without a code `=` (1), `\u00B0` (1), `\u2264` (1), `\u2265` (1).\n"));
+    CHECK(document.contains("* 3 characters have no code in the PDF and could not be read: they are missing in the text.\n"));
+}
+
+TEST(end_to_end_hidden_text_is_left_out_and_counted) {
+    ConvertOptions options;
+    options.input = fs::path(HTPD_TEST_DATA) / "hidden_text.pdf";
+    options.output_dir = fresh_temp_dir("hidden_text");
+    const auto report = convert(options);
+    REQUIRE(report.has_value());
+    CHECK_EQ(report->skipped_hidden, std::size_t{100 + 23});
+    CHECK(read_file(options.output_dir / "document.md").contains("* Skipped 123 characters of hidden text ("));
+    const std::string text = all_section_text(options.output_dir);
+    CHECK(text.contains("The limit is 32 A.") && !text.contains("40 A"));
+    const auto inspected = inspect(options.input);
+    REQUIRE(inspected.has_value());
+    CHECK_EQ(inspected->skipped_hidden, std::size_t{100 + 23});
+}
+
+TEST(end_to_end_awkward_font_names_give_valid_text) {
+    // font_names.pdf: one font name is Shift-JIS, the other is cut in the notes in the middle of a character.
+    ConvertOptions options;
+    options.input = fs::path(HTPD_TEST_DATA) / "font_names.pdf";
+    options.output_dir = fresh_temp_dir("font_names");
+    REQUIRE(convert(options).has_value());
+    const std::string notes = read_file(options.output_dir / "document.md");
+    CHECK(notes.contains("body: \u660E\u671D\u660E\u671D"));   // a name that is valid text stays as it is
+    CHECK(notes.contains("heading 1: "));
+    std::istringstream in(notes);
+    for (std::string line; std::getline(in, line);) CHECK_EQ(line, text::sanitize_utf8(line));
+    CHECK(!notes.contains("\u671D\uFFFD"));                     // cut between two characters
+    CHECK(notes.contains("* Made by: Microsoft Word" + std::string(45, '.') + ", read as "));
 }
 
 TEST(end_to_end_figures_are_stored_with_their_caption) {
@@ -3949,6 +5964,18 @@ TEST(end_to_end_a_ruled_table_is_read_from_its_lines) {
     REQUIRE(plain.has_value());
     CHECK_EQ(plain->lattice.tables, std::size_t{0});
     CHECK(!all_section_text(options.output_dir).contains("[=]"));
+}
+
+TEST(end_to_end_words_broken_at_line_ends_are_written_whole_when_the_document_has_them) {
+    ConvertOptions options;
+    options.input = fs::path(HTPD_TEST_DATA) / "broken_words.pdf";
+    options.output_dir = fresh_temp_dir("e2e_broken_words");
+    REQUIRE(convert(options).has_value());
+    const std::string text = all_section_text(options.output_dir);
+    CHECK(text.contains("answers every interrupt of the timer. The interrupt with the lowest number comes first"));
+    CHECK(text.contains("and the soft-ware clears its flag."));      // "software" stands nowhere whole
+    CHECK(text.contains("IRQ | Flag of the interrupt line\n"));      // a table drawn with lines
+    CHECK(text.contains("IE | Enables the interrupt again | 0\n"));  // a table stored cell by cell
 }
 
 TEST(end_to_end_a_table_over_a_page_break_is_one_block_with_a_page_mark_when_asked) {
@@ -4516,6 +6543,123 @@ void add_body(std::vector<Line>& lines, int page, float& y, int count = 5) {
 
 }  // namespace
 
+TEST(order_a_paragraph_is_read_to_its_end_before_what_stands_at_the_page_break) {
+    // Body text under blue headings: the sheet knows both.
+    std::vector<Line> known;
+    for (int p = 0; p < 4; ++p) {
+        float y = 100;
+        known.push_back(coloured(make_line(p, "Heading " + std::string(1, static_cast<char>('A' + p)), y), 0x1A33B3));
+        y += 16;
+        add_body(known, p, y);
+    }
+    const StyleSheet sheet = sheet_of(known, 4);
+    REQUIRE(sheet.role_of(known[0]) == Role::Heading && sheet.role_of(known[1]) == Role::Body);
+
+    Line row = make_line(1, "Current 32 A", 80, 8);
+    row.gaps = {7, 10};
+    const std::vector<Line> stored = {
+        make_line(0, "The paragraph before this one ends here.", 100),
+        make_line(0, "The current of the charger is measured", 114, 10, false, 84),
+        make_line(0, "by the controller, which compares its value", 128),
+        make_line(0, "7 A footnote in small type.", 700, 7),
+        make_line(1, "Table 1. The limits of the charger", 60, 8),
+        row,
+        make_line(1, "with the limit of the table and switches off", 130),
+        make_line(1, "the contactor when it is too high.", 144),
+        make_line(1, "The next paragraph begins here, set in", 158, 10, false, 84),
+        make_line(1, "at its first line.", 172),
+    };
+    const auto read = [&](std::vector<Line> lines, std::size_t joined) {
+        CHECK_EQ(join_over_breaks(lines, sheet, 1.4f), joined);
+        return line_texts(lines);
+    };
+    std::vector<std::string> wanted;
+    for (const std::size_t i : {0, 3, 1, 2, 6, 7, 4, 5, 8, 9}) wanted.push_back(stored[i].text);
+    CHECK(read(stored, 1) == wanted);
+
+    std::vector<Line> large = stored;   // a caption as large as the text
+    large[4] = make_line(1, "Table 1. The limits of the charger and", 60);
+    large[5] = make_line(1, "of its cables, all of them.", 74);
+    wanted[6] = large[4].text;
+    wanted[7] = large[5].text;
+    CHECK(read(large, 1) == wanted);
+
+    // A line full of links has the letters of a heading: in the middle of a sentence it belongs to the paragraph.
+    std::vector<Line> links = stored;
+    links[7] = coloured(links[7], 0x1A33B3);
+    links.insert(links.begin() + 2, make_line(0, "in the plug and in the cable, and then", 128));
+    links[1] = coloured(links[1], 0x1A33B3);
+    links[3].baseline = 142;
+    wanted.clear();
+    for (const std::size_t i : {0, 4, 1, 2, 3, 7, 8, 5, 6, 9, 10}) wanted.push_back(links[i].text);
+    CHECK(read(links, 1) == wanted);
+    links[7].text += ".";   // after the end of a sentence it is a heading
+    wanted.clear();
+    for (const std::size_t i : {0, 4, 1, 2, 3, 7, 5, 6, 8, 9, 10}) wanted.push_back(links[i].text);
+    CHECK(read(links, 1) == wanted);
+
+    links = stored;                                                       // small print is not followed
+    links[8] = make_line(1, "a the values at 25 degrees and", 158, 7);
+    links[7].text = "the contactor when it is too high";
+    wanted.clear();
+    for (const std::size_t i : {0, 3, 1, 2, 6, 7, 4, 5, 8, 9}) wanted.push_back(links[i].text);
+    CHECK(read(links, 1) == wanted);
+
+    // Where the sentence is not certain to go on there, everything stays as the PDF has it.
+    const auto stays = [&](std::size_t line, const char* text) {
+        std::vector<Line> lines = stored;
+        lines[line] = make_line(lines[line].page, text, lines[line].baseline, lines[line].size, false, lines[line].x0);
+        return read(lines, 0) == line_texts(lines);
+    };
+    CHECK(stays(2, "by the controller. It compares its value."));       // a full stop
+    CHECK(stays(2, "by the controller and its"));                       // "with" had room in the line
+    CHECK(stays(2, "contr.oller.compares.its.value.exactly.so"));       // no text: names in a list
+    CHECK(stays(6, "With the limit of the table it switches off"));     // another sentence
+    CHECK(stays(6, "#define LIMIT_OF_TABLE 32 with a comment"));
+    std::vector<Line> lines = stored;
+    lines[3] = coloured(make_line(1, "Heading E", 40), 0x1A33B3);        // a heading between
+    CHECK(read(lines, 0) == line_texts(lines));
+    lines = stored;
+    lines[3] = make_line(0, "limit_of_table, limit_of_charger", 142, 8);   // right below the text: its next line
+    CHECK(read(lines, 0) == line_texts(lines));
+    lines = stored;
+    lines[5].baseline = 118;                                              // right above the text: a listing goes on
+    CHECK(read(lines, 0) == line_texts(lines));
+    lines = stored;
+    lines[1].baseline = 107;
+    lines[2].baseline = 160;                                              // a line that stands alone is no paragraph
+    CHECK(read(lines, 0) == line_texts(lines));
+    lines = stored;
+    lines[0].baseline = 60;
+    lines[1] = make_line(0, "Notes of the table", 114, 10, false, 84);   // short lines, and full ones on the next page
+    lines[2] = make_line(0, "4 Depends on the charger", 128);
+    CHECK(read(lines, 0) == line_texts(lines));
+    lines = stored;
+    for (std::size_t i = 4; i < lines.size(); ++i) lines[i].page = 2;     // a page lies between
+    CHECK(read(lines, 0) == line_texts(lines));
+    // A paragraph that came over a page break already: the note below it stays, or it would cut the paragraph there.
+    lines = stored;
+    lines[0] = make_line(0, "The paragraph before this one goes on to the", 100);
+    for (Line& l : lines) l.page += 1;
+    lines[0].page = 0;
+    lines[1].x0 = 72;
+    wanted.clear();
+    for (const std::size_t i : {0, 1, 2, 3, 6, 7, 4, 5, 8, 9}) wanted.push_back(lines[i].text);
+    CHECK(read(lines, 1) == wanted);
+}
+
+TEST(styles_a_size_beyond_all_paper_is_no_small_print) {
+    std::vector<Line> lines;
+    for (int p = 0; p < 4; ++p) {
+        lines.push_back(make_line(p, "A line of a damaged PDF", 100, 9e7f));   // 90 million points
+        float y = 130;
+        add_body(lines, p, y);
+    }
+    const StyleSheet sheet = sheet_of(lines, 4);
+    REQUIRE(sheet.body >= 0);
+    CHECK_EQ(std::ranges::max(sheet.styles, {}, &Style::size2).size2, 4095);
+}
+
 TEST(styles_a_heading_that_differs_only_by_colour_is_found) {
     std::vector<Line> lines;
     const char* heads[] = {"Overview", "Operation", "Maintenance", "Warranty", "Transport", "Storage", "Disposal", "Contact"};
@@ -4545,6 +6689,27 @@ TEST(styles_a_heading_that_differs_only_by_colour_is_found) {
     CHECK_EQ(detect_headings(lines, {}, {}).headings.size(), std::size_t{0});
 }
 
+TEST(styles_a_piece_of_a_reference_is_no_heading) {
+    // Links stand out in the list of references like headings: blue lines, alone before other lines.
+    std::vector<Line> lines;
+    const char* blue[] = {"Overview", "10.1001/jama.2021.36] [Medline: 34851400]", "Maintenance [draft]",
+                          "Health Office. URL: https://example.org/files/report", "Transport",
+                          "2020;4:21 [Full text] [doi: 10.22454/126466]", "Disposal", "DOI: 10.1186/s12909-021-02719"};
+    for (int p = 0; p < 4; ++p) {
+        float y = 100;
+        for (int k = 0; k < 2; ++k) {
+            lines.push_back(coloured(make_line(p, blue[p * 2 + k], y), 0x1A33B3));
+            y += 16;
+            add_body(lines, p, y);
+        }
+    }
+    const StyleSheet sheet = sheet_of(lines, 4);
+    HeadingOptions with;
+    with.styles = &sheet;
+    CHECK(titles(detect_headings(lines, {}, {}, with).headings) ==
+          (std::vector<std::string>{"Overview", "Maintenance [draft]", "Transport", "Disposal"}));
+}
+
 TEST(styles_a_heading_that_differs_only_by_weight_is_found) {
     std::vector<Line> lines;
     const char* heads[] = {"Overview", "Operation", "Maintenance", "Warranty"};
@@ -4559,6 +6724,118 @@ TEST(styles_a_heading_that_differs_only_by_weight_is_found) {
     with.styles = &sheet;
     CHECK_EQ(detect_headings(lines, {}, {}, with).headings.size(), std::size_t{4});
     CHECK_EQ(detect_headings(lines, {}, {}).headings.size(), std::size_t{0});
+}
+
+TEST(styles_a_whole_line_of_emphasis_inside_a_sentence_is_no_heading) {
+    // A name in bold fills a line of its own by chance: the sentence goes on from the line above and into the one below.
+    const auto pages = [](float gap, const char* above) {
+        std::vector<Line> lines;
+        for (int p = 0; p < 4; ++p) {
+            float y = 100;
+            for (int k = 0; k < 2; ++k) {
+                add_body(lines, p, y, 9);
+                lines.push_back(make_line(p, above, y));
+                y += gap;
+                lines.push_back(make_line(p, "The Standards for Reporting Diagnostic Studies", y, 10, true));
+                y += 14;
+                lines.push_back(make_line(p, "and was approved by the committee of the hospital.", y));
+                y += 26;
+            }
+        }
+        return lines;
+    };
+    const auto level = [&](const std::vector<Line>& lines) { return sheet_of(lines, 4).heading_level(lines[10]); };
+    CHECK_EQ(level(pages(14, "This study followed all the steps that are part of")), 0);
+    // The same lines are headings where the sentence above is over, or where they stand apart.
+    CHECK_EQ(level(pages(14, "This study followed all the steps.")), 1);
+    CHECK_EQ(level(pages(14, "This study followed all the steps.⁽¹⁷⁾")), 1);
+    CHECK_EQ(level(pages(26, "This study followed all the steps that are part of")), 1);
+}
+
+TEST(styles_a_heading_before_small_print_is_a_heading_too) {
+    // An article: the abstract and the references are set smaller than the text, and their headings look like all others.
+    const auto pages = [](int rows) {
+        std::vector<Line> lines;
+        const char* heads[] = {"ABSTRACT", "KEYWORDS", "INTRODUCTION", "METHODS", "RESULTS", "DISCUSSION", "REFERENCES", "CONTRIBUTIONS"};
+        for (int p = 0; p < 4; ++p) {
+            float y = 100;
+            for (int k = 0; k < 2; ++k) {
+                lines.push_back(make_line(p, heads[p * 2 + k], y, 10, true));
+                y += 16;
+                if (p == 1 || p == 2) {
+                    add_body(lines, p, y, 14);
+                    continue;
+                }
+                for (int i = 0; i < rows; ++i, y += 10) {
+                    lines.push_back(make_line(p, "Small print number " + std::to_string(i) + " of an abstract or a list of references", y, 8));
+                }
+                y += 12;
+            }
+        }
+        return lines;
+    };
+    const std::vector<Line> article = pages(10);
+    const StyleSheet sheet = sheet_of(article, 4);
+    CHECK(sheet.role_of(article[1]) != Role::Body);
+    CHECK_EQ(sheet.heading_level(article[0]), 1);
+    // Single small lines are no text that a heading leads to: labels in a figure, the names below a title.
+    const std::vector<Line> labels = pages(1);
+    CHECK_EQ(sheet_of(labels, 4).heading_level(labels[0]), 0);
+}
+
+TEST(styles_headings_that_the_bookmarks_leave_out_are_added) {
+    const auto pages = [](std::initializer_list<const char*> heads) {
+        std::vector<Line> lines;
+        int k = 0;
+        for (const char* head : heads) {
+            float y = 100 + 300 * static_cast<float>(k % 2);
+            lines.push_back(make_line(k / 2, head, y, 10, true));
+            y += 16;
+            add_body(lines, k++ / 2, y, 8);
+        }
+        return lines;
+    };
+    const auto found = [](const std::vector<Line>& lines, std::initializer_list<std::pair<const char*, int>> bookmarks) {
+        std::vector<OutlineEntry> outline;
+        for (const auto& [title, page] : bookmarks) outline.push_back({title, 2, page, {}, {}});
+        const StyleSheet sheet = sheet_of(lines, 4);
+        HeadingOptions with;
+        with.styles = &sheet;
+        return detect_headings(lines, outline, std::vector<Affine>(4), with).headings;
+    };
+    // The bookmarks name three of the eight headings. The others look the same.
+    const std::vector<Line> lines = pages({"Introduction", "Methods", "Design", "Setting", "Analysis", "Results", "Harms", "Discussion"});
+    const std::vector<Heading> all = found(lines, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}});
+    CHECK(titles(all) == (std::vector<std::string>{"Introduction", "Methods", "Design", "Setting", "Analysis", "Results", "Harms", "Discussion"}));
+    CHECK(std::ranges::all_of(all, [](const Heading& h) { return h.level == 2; }));
+    // Two are too few to know the style by. One of the three stands in another style here.
+    std::vector<Line> mixed = lines;
+    mixed[0].size = 14;
+    CHECK_EQ(found(mixed, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}}).size(), std::size_t{3});
+    // A heading directly above the next one ("Methods", "Design") is one, but "CHAPTER" and "TWO" on two lines above the
+    // title of the chapter are its number.
+    REQUIRE(lines[9].text == "Methods" && lines[18].text == "Design");
+    std::vector<Line> direct = lines;
+    direct.erase(direct.begin() + 10, direct.begin() + 18);
+    CHECK(titles(found(direct, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}})) == titles(all));
+    std::vector<Line> chapters = lines;
+    const float y = lines[18].baseline;
+    chapters.insert(chapters.begin() + 18, {make_line(1, "CHAPTER", y - 60, 8), make_line(1, "TWO", y - 40, 10, true)});
+    CHECK(titles(found(chapters, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}})) == titles(all));
+    // A heading of two lines of which a bookmark names the second: this line belongs to one heading only.
+    std::vector<Line> two = lines;
+    two.insert(two.begin() + 18, make_line(1, "Rules of the", y - 14, 10, true));
+    const std::vector<Heading> once = found(two, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}});
+    REQUIRE(once.size() >= 3);
+    for (std::size_t i = 1; i < once.size(); ++i) CHECK(once[i - 1].line_index + once[i - 1].line_count <= once[i].line_index);
+    // A word that comes again and again is a label, and so is what stands above the first of these headings.
+    const std::vector<Line> labels = pages({"Original article", "Introduction", "Note", "Design", "Note", "Analysis", "Note", "Results"});
+    CHECK(titles(found(labels, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}})) ==
+          (std::vector<std::string>{"Introduction", "Design", "Analysis", "Results"}));
+    // The printed table of contents is no section: its title is left out of the bookmarks on purpose.
+    const std::vector<Line> printed = pages({"Introduction", "Contents", "Design", "Table of Contents", "Analysis", "Results"});
+    CHECK(titles(found(printed, {{"Introduction", 0}, {"Design", 1}, {"Analysis", 2}})) ==
+          (std::vector<std::string>{"Introduction", "Design", "Analysis", "Results"}));
 }
 
 TEST(styles_two_heading_levels_of_one_size_keep_the_order_they_come_in) {

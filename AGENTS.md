@@ -4,6 +4,10 @@ Read these before you change anything:
 
 * `README.md` - what HTPD is, quick start, how to use it with an AI.
 * `docs/CONVERTER.md` - the converter: build, use, limits.
+* `docs/INTERNALS.md` - the steps of the converter and their rules, what was
+  tested.
+* `docs/ASK.md` - `htpd ask` and `htpd mcp`: how a PDF is asked, the file of
+  the search network.
 * `docs/FORMAT.md` - the file format. It is the contract between the
   converter and the reader.
 * `docs/READER.md` - the reader: how it finds the answer, its rules, how it
@@ -11,12 +15,12 @@ Read these before you change anything:
 * `docs/BACKGROUND.md` - why the project is the way it is: the idea and the
   decisions.
 
-Working on the converter series? `docs/ROADMAP.md` holds the plan, the
-rules for each part, the check to run and the log: do the first open part.
+`docs/ROADMAP.md` says what is planned, `docs/DEVELOPMENT.md` how a change is
+checked. What a user notices goes into `CHANGELOG.md`.
 
-What is true: these five files and this one. If anything else (notes kept
-by a tool, a generated summary, your own notes) says something different,
-these files win - fix the other thing, or ask.
+What is true: these files and this one. If anything else (notes kept by a
+tool, a generated summary, your own notes) says something different, these
+files win - fix the other thing, or ask.
 
 ## Build and test
 
@@ -50,7 +54,8 @@ same for `eval/tests` and `model/tests`). Tests must not need the internet.
 6. No new library without asking. The converter is C++ with PDFium only (it
    may run the Tesseract program for OCR when it is installed; it never
    needs it). The reader uses the Python standard library only (PyYAML when
-   it is installed); training the re-ranker uses numpy.
+   it is installed); training the re-ranker uses numpy, training the search
+   network uses PyTorch. Neither is ever needed to use HTPD.
 7. Never lose text and never make text up. When a case is not certain,
    keep the text as it stands.
 8. The output format is a contract. When a change alters what is written
@@ -82,8 +87,9 @@ same for `eval/tests` and `model/tests`). Tests must not need the internet.
 * Python is not part of the converter's build.
   `tests/data/make_test_pdfs.py` needs only `reportlab`, and it only makes
   the test PDFs again.
-* `--headings auto` means: use the bookmarks, and add the numbered
-  headings found in the text below them. It does not "pick the best mode".
+* `--headings auto` means: use the bookmarks, and add the headings they
+  leave out (numbered ones below them, and those set in the same style). It
+  does not "pick the best mode".
 * `src/layout.cpp` does not work out columns. It keeps the order in which
   the PDF stores the text. Only a page stored from bottom to top, or in no
   order at all, is sorted. `src/order.cpp` (XY-cut) then changes the order of
@@ -102,18 +108,21 @@ same for `eval/tests` and `model/tests`). Tests must not need the internet.
 | Step | File |
 |---|---|
 | 1. Read the PDF | `src/pdf_reader_pdfium.cpp` |
+| 1a. Signs with a wrong code or none, read from their shape (`src/signs_net.cpp` is made by `model/train_signs.py`) | `src/signs.cpp` |
 | 1b. OCR of scanned pages and pictures (runs the Tesseract program, when installed) | `src/ocr.cpp` |
 | 1c. Figures: find them, draw them, pack them as PNG | `src/figures.cpp`, `src/png.cpp` |
 | 2. Characters to lines | `src/layout.cpp` |
 | 2b. Style sheet and producer (styles, roles; used by 3 and 4) | `src/styles.cpp` |
 | 3. Headers and footers | `src/furniture.cpp` |
+| 3a. Words that stand whole (for words broken at the end of a line) | `src/words.cpp` |
 | 3b. Columns of tables set tight | `src/columns.cpp` |
 | 3c. Reading order of pages with columns, boxes, margin notes | `src/order.cpp` |
 | 4. Headings (bookmarks, a printed table of contents, the text) | `src/headings.cpp` |
 | 4b. Structure for few headings, parts of long text | `src/structure.cpp` |
 | 5. Sections, paragraphs, tables, code | `src/sections.cpp` |
 | 6. Links between sections | `src/links.cpp` |
-| 7. Write the bundle | `src/bundle_writer.cpp` |
+| 7. Write the bundle or the single file | `src/bundle_writer.cpp` |
+| 7. Write the Markdown form (`--md`): leave out printed lists of contents, write the text | `src/contents.cpp`, `src/markdown_writer.cpp` |
 
 `src/converter.cpp` runs the steps. `cli/main.cpp` is the command-line
 tool. The public header is `include/htpd/converter.hpp`.

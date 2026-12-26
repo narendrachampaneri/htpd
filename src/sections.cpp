@@ -82,9 +82,63 @@ bool starts_list_item(std::string_view s) {
     return close == ')' || (close == '.' && !letter);
 }
 
+// True when a sentence ends with the line. A quotation mark or a bracket may stand behind the full stop, and the numbers
+// of notes ("... is not known.12,13").
+bool ends_sentence(std::string_view s) {
+    bool notes = false;
+    for (bool again = true; again;) {
+        again = false;
+        for (const std::string_view sign : {"\"", "'", ")", "]", "[", ",", "-", "\u2013", "\u201D", "\u2019", "\u00BB"}) {
+            if (!s.ends_with(sign)) continue;
+            s.remove_suffix(sign.size());
+            again = true;
+        }
+        if (!s.empty() && is_digit(s.back())) {
+            s.remove_suffix(1);
+            again = notes = true;
+        }
+    }
+    if (notes && s.ends_with(' ')) s.remove_suffix(1);
+    if (notes && s.size() > 1 && (is_digit(s[s.size() - 2]) || s[s.size() - 2] == '.' || s[s.size() - 2] == ' ')) {
+        return false;   // "version 3.14", "Limits ..... 14"
+    }
+    return std::ranges::any_of(std::initializer_list<std::string_view>{".", "!", "?", "\u0964", "\u3002"},
+                               [&](std::string_view stop) { return s.ends_with(stop); });
+}
+
+// 1 when a line begins further right than the line right above it, -1 when it goes back to the left, else 0. Only a step
+// of the size that sets a line in counts: less is chance, more is another place on the page. The items of a list have
+// their own steps (the lines below "1. The first" stand under its words); they tell nothing.
+int side_step(const Line& above, const Line& line, float line_pitch) {
+    const float size = std::max(line.size, 1.0f);
+    const float down = line.baseline - above.baseline, right = line.x0 - above.x0;
+    if (line.page != above.page || down <= 0 || down > line_pitch * 1.35f * size) return 0;
+    if (std::fabs(right) < 0.6f * size || std::fabs(right) > 4.0f * size) return 0;
+    if (starts_list_item(right > 0 ? above.text : line.text)) return 0;
+    return right > 0 ? 1 : -1;
+}
+
+// Where lines step to the right, they begin a paragraph (its first line is set in) or go on an entry (all its lines but
+// the first are set in: a list of literature, the bits of a register). What comes before and after the set-in line tells
+// which: the text of a paragraph goes on at the edge in the middle of a sentence; an entry goes on at the set-in line, and
+// the line at the edge begins the next one.
+bool first_lines_are_set_in(std::span<const Line> lines, std::span<const ParagraphKind> kinds, float line_pitch) {
+    std::size_t paragraphs = 0, entries = 0;
+    for (std::size_t i = 1; i < lines.size(); ++i) {
+        if (kinds[i] != ParagraphKind::Text || kinds[i - 1] != ParagraphKind::Text) continue;
+        const int step = side_step(lines[i - 1], lines[i], line_pitch);
+        const std::string_view before = lines[i - 1].text;
+        const bool ended = ends_sentence(before) || before.substr(before.find_last_of(' ') + 1).contains("://");   // many entries end so
+        if (step < 0 && !ended) ++paragraphs;
+        if ((step < 0 && ended) || (step > 0 && !ended)) ++entries;
+    }
+    return paragraphs > 2 * entries;
+}
+
 // Appends the next line of a paragraph. A term broken at a hyphen at the end
-// of a line ("inter-" / "rupt", "RS-" / "485") continues without a space.
-void join_line(std::string& paragraph, std::string_view line, bool dehyphenate) {
+// of a line ("inter-" / "rupt", "RS-" / "485") continues without a space, and
+// without the hyphen when `words` tells that it only stands for the line break.
+void join_line(std::string& paragraph, std::string_view line, bool dehyphenate, const WholeWords* words = nullptr) {
     if (paragraph.empty() || line.empty()) {
         paragraph += line;
         return;
@@ -92,7 +146,9 @@ void join_line(std::string& paragraph, std::string_view line, bool dehyphenate) 
     const std::size_t n = paragraph.size();
     const bool broken_at_hyphen = n > 1 && paragraph[n - 1] == '-' && is_alnum(paragraph[n - 2]) &&
                                   is_alnum(line.front());
-    if (broken_at_hyphen) {
+    if (words != nullptr && words->is_broken(paragraph, line)) {
+        paragraph.pop_back();
+    } else if (broken_at_hyphen) {
         const bool plain_word = is_lower(paragraph[n - 2]) && is_lower(line.front());
         if (dehyphenate && plain_word) paragraph.pop_back();
     } else {
@@ -196,7 +252,7 @@ std::string rows_text(std::span<const Line* const> rows) {
     return rows_text(rows, {});
 }
 
-std::string rows_text(std::span<const Line* const> rows, std::span<const std::uint8_t> rest) {
+std::string rows_text(std::span<const Line* const> rows, std::span<const std::uint8_t> rest, const WholeWords* words) {
     const auto is_rest = [&](std::size_t i) { return i < rest.size() && rest[i] != 0; };
     // When anything is not certain: every line as it stands, one per line.
     const auto plain = [&] {
@@ -298,13 +354,13 @@ std::string rows_text(std::span<const Line* const> rows, std::span<const std::ui
             while (c + 1 < columns && piece.x0 >= left[c + 1] - kSlack) ++c;
             const bool clear_right = c + 1 == columns || piece.x1 <= left[c + 1] + kSlack;
             if (c == 0 || !clear_right) return plain();
-            join_cell_line(above ? placed_rows[target][c] : before[target][c], piece.text, false);
+            join_cell_line(above ? placed_rows[target][c] : before[target][c], piece.text, false, words);
         }
     }
     for (std::size_t r = 0; r < placed_rows.size(); ++r) {
         for (std::size_t c = 0; c < columns; ++c) {
             if (before[r][c].empty()) continue;
-            if (!placed_rows[r][c].empty()) join_cell_line(before[r][c], placed_rows[r][c], false);
+            if (!placed_rows[r][c].empty()) join_cell_line(before[r][c], placed_rows[r][c], false, words);
             placed_rows[r][c] = std::move(before[r][c]);
         }
     }
@@ -376,7 +432,8 @@ std::vector<Cell> split_at_columns(const Line& line, const Cell& cell, std::span
 // rebuild: the lines already read row by row), and the rows in `out`. Every
 // piece of text is kept.
 std::optional<std::size_t> rebuild_table(std::span<const Line> lines, std::size_t header_begin, std::size_t header_end,
-                                         std::span<const ParagraphKind> kinds, float line_pitch, std::string& out) {
+                                         std::span<const ParagraphKind> kinds, float line_pitch,
+                                         const WholeWords* words, std::string& out) {
     // The header: the lines [header_begin, header_end) - one row, or a header
     // printed in pieces ("Gross" over "Revenue"). The rows follow.
     const bool band_header = header_end > header_begin + 1;
@@ -863,7 +920,7 @@ std::optional<std::size_t> rebuild_table(std::span<const Line> lines, std::size_
                     if (k == 0 && before != nullptr) {
                         const bool fills = before->size() == 1 &&
                                            before->front()->x1 - before->front()->x0 >= 0.85f * widest[c];
-                        join_cell_line(cell, l[k]->text, fills);
+                        join_cell_line(cell, l[k]->text, fills, words);
                     } else {
                         join_line(cell, l[k]->text, false);
                     }
@@ -1232,7 +1289,7 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
         }
         code.clear();
         if (!rows.empty()) {
-            current.text = rows_text(rows, rest);
+            current.text = rows_text(rows, rest, options.words);
             float left = rows.front()->x0;
             for (const Line* l : rows) left = std::min(left, l->x0);
             current.table = table_geometry(*rows.front(), *rows.back(), left, current.text);
@@ -1277,6 +1334,15 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
                next.x0 >= term.x0 + 0.8f * size && next.x0 <= term.x0 + 6.0f * size;
     };
 
+    // Paragraphs with no space between them: the first line of each is set in, as most journals and many books print it.
+    const bool set_in = first_lines_are_set_in(lines, kinds, line_pitch);
+    bool began_set_in = false;   // `current` began with such a line
+    const auto is_set_in = [&](const Line& line) {
+        if (!set_in || !ends_sentence(previous->text)) return false;
+        const bool after_one_line = began_set_in && text_lines.size() == 1 && std::fabs(line.x0 - previous->x0) < 0.3f * line.size;
+        return after_one_line || side_step(*previous, line, line_pitch) > 0;
+    };
+
     for (std::size_t index = 0; index < lines.size(); ++index) {
         const Line& line = lines[index];
         if (line.figure > 0) {   // a figure: a block of its own between the paragraphs
@@ -1296,15 +1362,16 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
                                     ? header_above(lines, text_lines, index, line_pitch)
                                     : std::nullopt;
             if (header) {
-                if (const auto end = rebuild_table(lines, header->first, header->second, kinds, line_pitch, rebuilt)) {
+                if (const auto end = rebuild_table(lines, header->first, header->second, kinds, line_pitch, options.words, rebuilt)) {
                     std::vector<std::size_t> kept(text_lines.begin(), text_lines.end());
                     std::erase_if(kept, [&](std::size_t i) { return i >= header->first; });
                     current.text.clear();
                     current.page_starts.clear();
                     for (std::size_t k = 0; k < kept.size(); ++k) {
                         const Line& kept_line = lines[kept[k]];
-                        join_line(current.text, kept_line.text, options.dehyphenate);
-                        if (k > 0 && kept_line.page != lines[kept[k - 1]].page) {
+                        const bool new_page = k > 0 && kept_line.page != lines[kept[k - 1]].page;
+                        join_line(current.text, kept_line.text, options.dehyphenate, new_page ? nullptr : options.words);
+                        if (new_page) {
                             current.page_starts.emplace_back(current.text.size() - kept_line.text.size(), kept_line.page);
                         }
                     }
@@ -1317,7 +1384,7 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
                     continue;
                 }
             }
-            if (const auto end = rebuild_table(lines, index, index + 1, kinds, line_pitch, rebuilt)) {
+            if (const auto end = rebuild_table(lines, index, index + 1, kinds, line_pitch, options.words, rebuilt)) {
                 flush();
                 Paragraph rebuilt_table{line.page, ParagraphKind::Rows, std::move(rebuilt), {}};
                 rebuilt_table.table = table_geometry(lines.subspan(index, *end - index), rebuilt_table.text);
@@ -1343,6 +1410,7 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
         }
 
         bool start_new = previous == nullptr || is_empty() || kind != current.kind;
+        bool first_line = false;   // of a paragraph, known by being set in
         if (!start_new && kind == ParagraphKind::Rows) {
             start_new = line.page != previous->page;
         } else if (!start_new && kind == ParagraphKind::Code) {
@@ -1372,12 +1440,14 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
                 // previous line ended a sentence.
                 start_new = text::ends_with_sentence_punct(previous->text);
             } else {
-                start_new = step > line_pitch * 1.35f * size;
+                start_new = first_line = is_set_in(line);
+                if (step > line_pitch * 1.35f * size) start_new = true;
             }
         }
 
         if (start_new) {
             flush();
+            began_set_in = first_line;
             current.page = line.page;
             current.kind = kind;
             term_indent = kind == ParagraphKind::Text && starts_term(index) ? lines[index + 1].x0 : 0;
@@ -1391,7 +1461,8 @@ std::vector<Paragraph> build_paragraphs_impl(std::span<const Line> lines, float 
             last_row = &line;
         } else {
             const bool new_page = previous != nullptr && !current.text.empty() && line.page != previous->page;
-            join_line(current.text, line.text, options.dehyphenate);
+            // Over a page break a word stays in two parts: the page mark stands between them.
+            join_line(current.text, line.text, options.dehyphenate, new_page ? nullptr : options.words);
             if (new_page) current.page_starts.emplace_back(current.text.size() - line.text.size(), line.page);
             text_lines.push_back(index);
         }

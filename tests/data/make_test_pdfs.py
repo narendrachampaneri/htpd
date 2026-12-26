@@ -294,7 +294,7 @@ def links(path):
     c.save()
 
 
-def raw_pdf(path, objects):
+def raw_pdf(path, objects, trailer=b''):
     """Writes a PDF file from the bodies of its objects (object 1 is the catalog)."""
     out = bytearray(b'%PDF-1.4\n')
     offsets = []
@@ -305,7 +305,7 @@ def raw_pdf(path, objects):
     out += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objects) + 1)
     for offset in offsets:
         out += b'%010d 00000 n \n' % offset
-    out += b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(objects) + 1, xref)
+    out += b'trailer\n<< /Size %d /Root 1 0 R%s >>\nstartxref\n%d\n%%%%EOF\n' % (len(objects) + 1, trailer, xref)
     with open(path, 'wb') as f:
         f.write(out)
 
@@ -356,6 +356,313 @@ def fonts(path):
         listing_font, listing_descriptor, note_font, note_descriptor,
         b'<< /Length %d >>\nstream\n' % len(stream) + stream + b'endstream',
     ])
+
+
+def font_names(path):
+    """Two fonts whose names are awkward, one page of text (written by hand: the names must be exact bytes).
+
+      F1 body     a Japanese name in UTF-8, 42 bytes: byte 40, where the notes cut a name, is inside a character.
+      F2 heading  the name of a Japanese font as an old program stores it: in Shift-JIS, which is not UTF-8.
+
+    The name of the program that made the file is cut in the notes as well: byte 60 is inside its copyright sign.
+    """
+    def name(raw):
+        return ''.join('#%02X' % b for b in raw).encode('ascii')
+
+    def font(raw):
+        return b'<< /Type /Font /Subtype /Type1 /BaseFont /' + name(raw) + b' /Encoding /WinAnsiEncoding >>'
+
+    content = ''
+    for number, title in enumerate(['Scope', 'Supply', 'Limits']):
+        y = 720 - 90 * number
+        content += 'BT /F2 16 Tf 72 %d Td (%d %s) Tj ET\n' % (y, number + 1, title)
+        for k, words in enumerate(['The controller supervises the power stage and the vehicle interface.',
+                                   'It samples the bus voltage and the output current every ten milliseconds.']):
+            content += 'BT /F1 10 Tf 72 %d Td (%s) Tj ET\n' % (y - 24 - 13 * k, words)
+    stream = content.encode('ascii')
+    raw_pdf(path, [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 6 0 R '
+        b'/Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> >>',
+        font(('\u660e\u671d' * 7).encode('utf-8')),
+        font('\uff2d\uff33 \u30b4\u30b7\u30c3\u30af'.encode('shift_jis')),
+        b'<< /Length %d >>\nstream\n' % len(stream) + stream + b'endstream',
+        b'<< /Producer (' + b'Microsoft Word'.ljust(59, b'.') + b'\xa92018) >>',
+    ], b' /Info 7 0 R')
+
+
+def hidden_text(path):
+    """Text that nobody can see: the rest of a picture that was cropped (written by hand: the frames must be exact).
+
+      page 1  a cropped figure: the form Fig shows a part of the form Old, which holds the whole page of an
+              older version in twice the size - with a header at the height of the real one, text beside the
+              real text, a label that shows in the figure and one that the crop cuts in part.
+              Text that a frame of the page itself cuts away, that runs off the page or stands below it
+              stays: nothing says that it was left out on purpose.
+      page 2  no text but what the crop of a picture cuts away: a text layer in the wrong place
+      page 3  a cropped picture in whose font the letters have a wrong box, far away: they can be seen
+      page 4  a portrait page with /Rotate 90, shown as a wide page: a cropped picture at its right side
+      page 5  the whole of such a page is one form: its last line runs off the page
+    """
+    def text(size, x, y, words, turned=False):
+        return 'BT /F1 %d Tf %s %d %d Tm (%s) Tj ET\n' % (size, '0 1 -1 0' if turned else '1 0 0 1', x, y, words)
+
+    def stream(content, extra=b''):
+        data = content.encode('ascii')
+        return b'<< ' + extra + b'/Length %d >>\nstream\n' % len(data) + data + b'endstream'
+
+    objects = [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'',   # the pages, written last
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+        b'<< /Type /Font /Subtype /Type3 /FontBBox [0 0 600 700] /FontMatrix [0.001 0 0 0.001 0 0] '
+        b'/CharProcs << /A 5 0 R >> /Encoding << /Type /Encoding /Differences [65 /A] >> '
+        b'/FirstChar 65 /LastChar 65 /Widths [600] >>',
+        stream('600 0 90000 90000 91000 91000 d1\n0 0 500 700 re f\n'),
+    ]
+    pages = []
+
+    def add(body):
+        objects.append(body)
+        return len(objects)
+
+    def resources(picture):
+        return (b'/Resources << /Font << /F1 3 0 R /F2 4 0 R >> ' +
+                (b'/XObject << /P %d 0 R >> ' % picture if picture else b'') + b'>> ')
+
+    def form(width, height, content, picture=None):
+        return add(stream(content, b'/Type /XObject /Subtype /Form /BBox [0 0 %d %d] ' % (width, height) +
+                          resources(picture)))
+
+    def page(content, picture, extra=b'/MediaBox [0 0 612 792] '):
+        contents = add(stream(content))
+        pages.append(add(b'<< /Type /Page /Parent 2 0 R /Contents %d 0 R ' % contents + extra +
+                         resources(picture) + b'>>'))
+
+    # A point (x, y) of Old lies at (x / 2 + 36, y / 2 + 150) of the page.
+    old = form(1224, 1584,
+               text(16, 200, 1220, 'Materials 2024, x FOR PEER REVIEW') +
+               text(20, 72, 1100, 'An older version says that the limit is 40 A.') +
+               text(20, 328, 500, 'Corrosion rate') +
+               text(20, 828, 400, 'A label that the crop cuts in two parts') +
+               text(20, 72, 260, 'More of the older version below the figure.'))
+    figure = form(468, 200, 'q 0.5 0 0 0.5 -36 -150 cm /P Do Q\n', old)
+    page(text(8, 72, 760, 'Materials 2024') +
+         text(10, 72, 700, 'The limit is 32 A.') +
+         'q 1 0 0 1 72 300 cm /P Do Q\n' +
+         text(10, 72, 280, 'Figure 1. The corrosion rate.') +
+         'q 72 200 300 40 re W n\n' + text(10, 72, 215, 'Inside the frame.') +
+         text(10, 72, 150, 'Cut away by the frame.') + 'Q\n' +
+         text(10, 450, 100, 'This line runs over the right edge of the page.') +
+         text(8, 72, -20, 'draft_5275.indd 1'), figure)
+    page('q 1 0 0 1 72 300 cm /P Do Q\n',
+         form(100, 100, text(10, 0, 300, 'The text layer of this page lies above its frame.')))
+    page(text(10, 72, 700, 'A line above.') + 'q 1 0 0 1 72 300 cm /P Do Q\n',
+         form(200, 100, 'BT /F2 10 Tf 20 50 Td (AAA) Tj ET\n'))
+    # On a turned page the point (x, y) is shown at (y, x) from the top left corner.
+    page(text(10, 100, 72, 'A wide page.', turned=True) + 'q 1 0 0 1 250 560 cm /P Do Q\n',
+         form(200, 200, text(10, 100, 20, 'On the right side of a wide page.', turned=True) +
+              text(10, 100, -300, 'An older version beside it.', turned=True)),
+         b'/MediaBox [0 0 612 792] /Rotate 90 ')
+    page('/P Do\n', form(595, 842, text(10, 550, 72, 'The interval is 60 seconds, and the box records', turned=True) +
+                         text(10, 610, 72, 'all channels.', turned=True)),
+         b'/MediaBox [0 0 595 842] /Rotate 90 ')
+    objects[1] = (b'<< /Type /Pages /Kids [' + b' '.join(b'%d 0 R' % number for number in pages) +
+                  b'] /Count %d >>' % len(pages))
+    raw_pdf(path, objects)
+
+
+def leaning_letters(path):
+    """Shapes that reach out of the way they move the pen, so that the next shape starts right behind them.
+
+    * "of" and "study" in italics: the f leans over the gap, and there is no space character. Two words.
+    * The same shapes, but the font says that they are letters of Hindi. One word.
+    * "Jozef" with an accent set by itself over the o: it moves the pen by almost nothing. One word.
+    * A g with a raised f and a lowered z below it: the z is set back to the left. One sign.
+    """
+    to_unicode = (b'/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapType 2 def '
+                  b'1 begincodespacerange <00> <FF> endcodespacerange 7 beginbfchar '
+                  b'<6F> <0915> <66> <0916> <73> <0917> <74> <0918> <75> <091A> <64> <091B> <79> <091C> '
+                  b'endbfchar endcmap end end')
+    # At 20 points "of" moves the pen by 15.56 (the space of the font would be 5 wide), "Jo" by 18.88.
+    text = b'BT /F1 20 Tf 72 700 Td (of) Tj 20.56 0 Td (study) Tj ET ' \
+           b'BT /F2 20 Tf 72 600 Td (of) Tj 20.56 0 Td (study) Tj ET ' \
+           b'BT /F1 20 Tf 72 500 Td (Jo) Tj /F3 20 Tf 10.2 0 Td (\\264) Tj /F1 20 Tf 8.68 0 Td (zef) Tj ET ' \
+           b'BT /F1 1 Tf 20 0 0 20 72 400 Tm (g) Tj 14 0 0 14 82 403 Tm (f) Tj -0.55 -0.3 Td (z) Tj ET'
+    raw_pdf(path, [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R '
+        b'/Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 8 0 R >> >> >>',
+        b'<< /Length %d >>\nstream\n' % len(text) + text + b'\nendstream',
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic >>',
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /ToUnicode 7 0 R >>',
+        b'<< /Length %d >>\nstream\n' % len(to_unicode) + to_unicode + b'\nendstream',
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding '
+        b'/FirstChar 180 /LastChar 180 /Widths [30] >>'])
+
+
+def bars_font(glyphs):
+    """A TrueType font whose glyphs are made of bars: for each one its bars (left, bottom, right, top), in 1/1000 of
+    the font size. It says nothing about which characters they are."""
+    import struct
+    outlines, starts = b'', [0]
+    for bars in glyphs:
+        if bars:
+            left, bottom, right, top = zip(*bars)
+            corners = [corner for l, b, r, t in bars for corner in ((l, b), (l, t), (r, t), (r, b))]
+            outlines += struct.pack('>5h', len(bars), min(left), min(bottom), max(right), max(top))
+            outlines += b''.join(struct.pack('>H', 4 * k + 3) for k in range(len(bars))) + struct.pack('>H', 0)
+            outlines += b'\1' * len(corners)
+            for axis in (0, 1):   # each corner is stored as its distance from the one before it
+                places = [0] + [corner[axis] for corner in corners]
+                outlines += b''.join(struct.pack('>h', b - a) for a, b in zip(places, places[1:]))
+        starts.append(len(outlines))
+    n = len(glyphs)
+    tables = {
+        b'glyf': outlines,
+        b'head': struct.pack('>IIIIHHQQ4hHHhhh', 0x10000, 0, 0, 0x5F0F3CF5, 0, 1000, 0, 0, 0, 0, 1000, 1000, 0, 8, 2, 1, 0),
+        b'hhea': struct.pack('>I3hH11hH', 0x10000, 800, -200, 0, 1000, *[0] * 11, n),
+        b'hmtx': struct.pack('>HH', 1000, 0) * n,
+        b'loca': b''.join(struct.pack('>I', start) for start in starts),
+        b'maxp': struct.pack('>I14H', 0x10000, n, 64, 16, 0, 0, 1, *[0] * 8)}
+    head = struct.pack('>IHHHH', 0x10000, len(tables), 0, 0, 0)
+    body, at = b'', len(head) + 16 * len(tables)
+    for name, data in tables.items():
+        head += name + struct.pack('>III', 0, at + len(body), len(data))
+        body += data + b'\0' * (-len(data) % 4)
+    return head + body
+
+
+def signs_stream(data):
+    return b'<< /Length %d >>\nstream\n' % len(data) + data + b'\nendstream'
+
+
+def signs_to_unicode(pairs):
+    chars = b' '.join(b'<%02X> <%s>' % (code, (chr(c) if isinstance(c, int) else c).encode('utf-16-be').hex().upper().encode())
+                      for code, c in pairs)
+    return signs_stream(b'/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapType 2 def '
+                        b'1 begincodespacerange <00> <FF> endcodespacerange %d beginbfchar ' % len(pairs) + chars +
+                        b' endbfchar endcmap end end')
+
+
+def signs_line(y, *parts):
+    return b'BT 72 %d Td ' % y + b' '.join(b'/%s 14 Tf (%s) Tj' % p for p in parts) + b' ET '
+
+
+def wrong_signs(path):
+    """Signs that the PDF stores under the code of another character, or under none. They are drawn with the font
+    Symbol, which every PDF program has; the text around them is Times.
+
+    * Page 1, line 1: a plus-minus sign as "6", a mu as "m", a degree sign without a code.
+      Line 2: "less or equal" and "greater or equal", both under U+FFFD; a minus sign as "2". The 2, the 6 and the m
+      of the text are what they say.
+      Line 3: a plus-minus sign as "6", in a font that also has a digit 7 which is right: a font of text.
+      Line 4: the "k" of "week" without a code (not a sign: left out), and a space without a code.
+    * Page 2: Greek letters under Latin ones, 20 different ones: a font of text as well.
+    * Page 3: the plus-minus sign of line 3 again, alone.
+    * Page 4, line 1: an equals sign from a font that says nothing about its characters.
+      Line 2: a dash of two font sizes from the same font: longer than any sign.
+      Line 3: "less or equal" and "greater or equal", both as "5".
+      Line 4: a plus-minus sign as "6", for which the PDF gives the text "6" (/ActualText).
+      Lines 5 and 6: a word that is broken with a hyphen. Beside them a plus-minus sign as "6", turned by 90 degrees.
+    * Page 5, line 1: a plus-minus sign and a multiplication sign side by side, as "6" and "3".
+      Line 2: a plus-minus sign and a club, both under private codes (U+F0B1, U+F0A7).
+      Line 3: an equals sign of two font sizes from the font that says nothing: longer than any sign.
+    """
+    stream, to_unicode, line = signs_stream, signs_to_unicode, signs_line
+    greek = b'abcdefghiklmnopqrstu'   # 20 letters
+    page_1 = line(700, (b'T', b'5.0 '), (b'S', b'\\261'), (b'T', b' 0.3 '), (b'S', b'm'), (b'T', b'm at 20 '), (b'S', b'\\260'),
+                (b'T', b'C')) + \
+        line(660, (b'T', b'p '), (b'S', b'\\243'), (b'T', b' 0.05, q '), (b'S', b'\\263'), (b'T', b' 0.1, from '), (b'S', b'-'),
+             (b'T', b'8 to 26 m')) + \
+        line(620, (b'D', b'\\2617')) + line(580, (b'T', b'one wee'), (b'K', b'k '), (b'T', b' later'))
+    page_4 = line(700, (b'T', b'a '), (b'B', b'\\000\\001'), (b'T', b' b')) + \
+        line(660, (b'T', b'c '), (b'B', b'\\000\\002'), (b'T', b' d')) + \
+        line(620, (b'T', b'p '), (b'F', b'\\243'), (b'T', b' 1, q '), (b'F', b'\\263'), (b'T', b' 2')) + \
+        line(580, (b'T', b'5 ')) + b'/Span << /ActualText (6) >> BDC ' + b'BT 90 580 Td /S 14 Tf (\\261) Tj ET EMC ' + \
+        line(540, (b'T', b'for exam-')) + line(524, (b'T', b'ple')) + b'BT 0 1 -1 0 300 540 Tm /S 14 Tf (\\261) Tj ET'
+    page_5 = line(700, (b'T', b'a '), (b'S', b'\\261\\264'), (b'T', b' b')) + \
+        line(660, (b'T', b'c '), (b'P', b'\\261'), (b'T', b' d '), (b'P', b'\\247')) + \
+        line(620, (b'T', b'e '), (b'B', b'\\000\\003'), (b'T', b' f'))
+    contents = [page_1, line(700, (b'G', greek)), line(700, (b'D', b'\\261')), page_4, page_5]
+    bars = bars_font([[], [(50, 200, 550, 260), (50, 400, 550, 460)], [(50, 300, 2050, 360)],
+                      [(50, 200, 2050, 260), (50, 400, 2050, 460)]])
+    raw_pdf(path, [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [4 0 R 5 0 R 6 0 R 7 0 R 8 0 R] /Count 5 >>',
+        b'<< /Font << /T 9 0 R /S 10 0 R /D 11 0 R /G 12 0 R /K 13 0 R /F 14 0 R /P 15 0 R /B 16 0 R >> >>'] + [
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents %d 0 R /Resources 3 0 R >>' % n
+        for n in (17, 18, 19, 20, 21)] + [
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /%s >>' % f for f in (
+            b'Times-Roman', b'Symbol /ToUnicode 22 0 R', b'Times-Italic /Encoding /WinAnsiEncoding /ToUnicode 23 0 R',
+            b'Symbol /ToUnicode 24 0 R', b'Times-Bold /ToUnicode 25 0 R', b'Symbol /ToUnicode 26 0 R',
+            b'Symbol /ToUnicode 27 0 R')] + [
+        b'<< /Type /Font /Subtype /Type0 /BaseFont /Bars /Encoding /Identity-H /DescendantFonts [<< /Type /Font '
+        b'/Subtype /CIDFontType2 /BaseFont /Bars /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> '
+        b'/CIDToGIDMap /Identity /W [1 [600 2100 2100]] /FontDescriptor << /Type /FontDescriptor /FontName /Bars /Flags 4 '
+        b'/FontBBox [0 0 2100 1000] /Ascent 800 /Descent -200 /ItalicAngle 0 /CapHeight 700 /StemV 80 /FontFile2 28 0 R >> >>] >>'
+        ] + [stream(c) for c in contents] + [
+        to_unicode([(0xB1, 0x36), (0x6D, 0x6D), (0xB0, 0x01), (0xA3, 0xFFFD), (0xB3, 0xFFFD), (0x2D, 0x32), (0xB4, 0x33)]),
+        to_unicode([(0xB1, 0x36), (0x37, 0x37)]),
+        to_unicode([(c, c) for c in greek]),
+        to_unicode([(0x6B, 0x02), (0x20, 0x03)]),
+        to_unicode([(0xA3, 0x35), (0xB3, 0x35)]),
+        to_unicode([(0xB1, 0xF0B1), (0xA7, 0xF0A7)]),
+        b'<< /Length %d /Length1 %d >>\nstream\n' % (len(bars), len(bars)) + bars + b'\nendstream'])
+
+
+def sign_fonts(path):
+    """Fonts of signs and fonts of text, told apart. S is Symbol with a plus-minus sign as "6" and a multiplication
+    sign as "3"; what is not said to be of S is Times.
+
+    * Page 1: the word "toxic" in a font of which the "t" is a dagger; a sign looks like each other letter too.
+    * Page 2, line 1: a plus-minus sign that is not drawn, and one that is.
+      Line 2: three plus-minus signs side by side: no word, a word has different letters.
+      Line 3: a plus-minus sign, an "m" of Times and a multiplication sign: no word, it is not one font.
+      Line 4: plus-minus, a degree sign without a code, multiplication, the degree sign, plus-minus: no word either.
+    * Page 3, line 1: 20 Greek letters under the private codes that Word gives to the font Symbol (alpha as U+F061).
+      Line 2: a double prime and a plus-minus sign, both as U+F0B1, which is plus-minus in Symbol; the upper part of a
+      tall bracket (U+F8EB) and an equals sign as U+E03D, private codes that say nothing about Symbol.
+    * Page 4: a plus-minus sign that the PDF gives two characters: "6" and a stroke through it (U+0338).
+    * Page 5, line 1: an omicron as "o" and a "less or equal" as "o": one code for two shapes.
+      Line 2: "greater or equal" as U+0085, a code that says nothing. Line 3: a plus-minus sign that is drawn at double
+      size. Line 4: two of them, one string, so far from each other that its picture would have 8 million points.
+    * Pages 6 and 7: 19 and 20 Greek letters as Latin ones, with spaces between them; 20 are a font of text.
+    * Page 8: 2,100 degree signs without a code.
+    """
+    greek = b'abcdefghiklmnpqrstuw'
+    pages = [
+        signs_line(700, (b'W', b'\\206oxic')),
+        b'BT 72 740 Td 3 Tr /S 14 Tf (\\261) Tj 0 Tr /T 14 Tf ( or ) Tj /S 14 Tf (\\261) Tj ET ' +
+        signs_line(700, (b'S', b'\\261\\261\\261')) + signs_line(660, (b'S', b'\\261'), (b'T', b'm'), (b'S', b'\\264')) +
+        signs_line(620, (b'S', b'\\261\\260\\264\\260\\261')),
+        signs_line(700, (b'P', greek)) + signs_line(660, (b'P', b'\\262 \\261 \\346 =')),
+        signs_line(700, (b'T', b'a '), (b'D', b'\\261'), (b'T', b' b')),
+        signs_line(700, (b'S', b'o\\243')) + signs_line(660, (b'S', b'\\263')) +
+        b'q 2 0 0 2 0 0 cm BT 36 290 Td /S 14 Tf (\\261) Tj ET Q '
+        b'BT 72 540 Td /S 14 Tf [(\\261) -2400000 (\\261)] TJ ET',
+        signs_line(700, (b'S', b' '.join(b'%c' % c for c in greek[:19]))),
+        signs_line(700, (b'S', b' '.join(b'%c' % c for c in greek))),
+        b'BT /S 7 Tf 12 TL 40 800 Td ' + b'\n'.join(b'(' + b'\xb0' * 100 + b") '" for _ in range(21)) + b' ET']
+    # What each code of a font draws is fixed; these are the characters that the PDF names for them.
+    signs = [(0xB1, 0x36), (0xB4, 0x33), (0xB0, 0x01), (0xA3, 0x6F), (0xB3, 0x85), (0x20, 0x20)] + [(c, c) for c in b'o' + greek]
+    private = [(c, 0xF000 + c) for c in greek] + [(0xB2, 0xF0B1), (0xB1, 0xF0B1), (0xE6, 0xF8EB), (0x3D, 0xE03D), (0x20, 0x20)]
+    first_page = 3
+    fonts = first_page + 2 * len(pages)
+    raw_pdf(path, [
+        b'<< /Type /Catalog /Pages 2 0 R >>',
+        b'<< /Type /Pages /Kids [' + b' '.join(b'%d 0 R' % (first_page + k) for k in range(len(pages))) +
+        b'] /Count %d >>' % len(pages)] + [
+        b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents %d 0 R /Resources << /Font << /T %d 0 R '
+        b'/W %d 0 R /S %d 0 R /P %d 0 R /D %d 0 R >> >> >>' % (first_page + len(pages) + k, *range(fonts, fonts + 5))
+        for k in range(len(pages))] + [signs_stream(p) for p in pages] + [
+        b'<< /Type /Font /Subtype /Type1 /BaseFont /%s >>' % f for f in (
+            b'Times-Roman', b'Helvetica /Encoding /WinAnsiEncoding /ToUnicode %d 0 R' % (fonts + 5),
+            b'Symbol /ToUnicode %d 0 R' % (fonts + 6), b'Symbol /ToUnicode %d 0 R' % (fonts + 7),
+            b'Symbol /ToUnicode %d 0 R' % (fonts + 8))] + [
+        signs_to_unicode(pairs) for pairs in ([(0x86, 0x74)] + [(c, c) for c in b'oxic'], signs, private, [(0xB1, '6\u0338')])])
 
 
 def ocr(path):
@@ -721,6 +1028,29 @@ def figures(path):
     c.save()
 
 
+def turned_page(path):
+    """A page stored upright (612 wide, 792 high) with /Rotate 90, so that it is shown wide: a picture at its right side,
+    beyond the 612th point."""
+    from PIL import Image, ImageDraw
+    from reportlab.lib.utils import ImageReader
+    picture = Image.new('RGB', (400, 300), 'white')
+    draw = ImageDraw.Draw(picture)
+    draw.rectangle((5, 5, 394, 294), outline='black', width=6)
+    for i in range(7):
+        draw.line((30 + i * 48, 280, 70 + i * 48, 40 + i * 20), fill='red', width=6)
+    c = canvas.Canvas(path, pagesize=(H, W))   # reportlab swaps the two for a turned page
+    c.setTitle('Turned page')
+    c.setPageRotation(90)
+    c.translate(W, 0)
+    c.rotate(90)
+    c.setFont('Helvetica', 10)
+    for i in range(6):
+        c.drawString(60, 520 - 13 * i, 'The curves on the right show the load of the charger over one day.')
+    c.drawImage(ImageReader(picture), 500, 200, 240, 180)
+    c.drawString(500, 185, 'Figure 1: Load of the charger')
+    c.save()
+
+
 def actualtext(path):
     """Text marked with /ActualText: what the glyphs mean (complex scripts, ligatures)."""
     c = canvas.Canvas(path, pagesize=letter)
@@ -880,6 +1210,31 @@ def ruled_tables(path):
                Paragraph('Temperature over a day.', body), chart])
 
 
+def broken_words(path):
+    """Words broken at the end of a line: in a paragraph, in a table drawn with lines and in a table stored cell by
+    cell. "interrupt" also stands whole in the text, "software" does not."""
+    c = canvas.Canvas(path, pagesize=letter)
+    c.setTitle('Broken words')
+    c.setFont('Helvetica-Bold', 16)
+    c.drawString(72, H - 90, '1 Broken words')
+    c.setFont('Helvetica', 10)
+    for i, line in enumerate(['The controller answers every interrupt of the timer. The inter-',
+                              'rupt with the lowest number comes first, and the soft-', 'ware clears its flag.']):
+        c.drawString(72, H - 120 - 13 * i, line)
+    for x in (72, 172, 292):
+        c.line(x, H - 180, x, H - 234)
+    for y in (180, 198, 234):
+        c.line(72, H - y, 292, H - y)
+    for x, y, text in [(78, 193, 'Name'), (178, 193, 'Meaning'), (78, 211, 'IRQ'), (178, 211, 'Flag of the inter-'),
+                       (178, 223, 'rupt line'),
+                       # no lines, each cell with all its lines before the next
+                       (72, 280, 'Field'), (200, 280, 'Meaning'), (360, 280, 'Reset'), (72, 292, 'IE'),
+                       (200, 292, 'Enables the inter-'), (200, 304, 'rupt again'), (360, 292, '0'), (72, 316, 'MUX'),
+                       (200, 316, 'Pins'), (360, 316, '1'), (72, 328, 'ODT'), (200, 328, 'Pads'), (360, 328, '0')]:
+        c.drawString(x, H - y, text)
+    c.save()
+
+
 def multipage_table(path):
     """One table over three pages with its header printed again on each, a second table of the same
     columns on the last page that is no continuation (it starts under a heading and a paragraph), and a
@@ -959,10 +1314,16 @@ if __name__ == '__main__':
     Manual(os.path.join(OUT, 'sample_nobookmarks.pdf'), bookmarks=False).build(manual_story())
     lowlevel(os.path.join(OUT, 'lowlevel.pdf'))
     fonts(os.path.join(OUT, 'fonts.pdf'))
+    font_names(os.path.join(OUT, 'font_names.pdf'))
+    hidden_text(os.path.join(OUT, 'hidden_text.pdf'))
+    leaning_letters(os.path.join(OUT, 'leaning_letters.pdf'))
+    wrong_signs(os.path.join(OUT, 'wrong_signs.pdf'))
+    sign_fonts(os.path.join(OUT, 'sign_fonts.pdf'))
     sideways(os.path.join(OUT, 'sideways.pdf'))
     links(os.path.join(OUT, 'links.pdf'))
     ocr(os.path.join(OUT, 'ocr.pdf'))
     figures(os.path.join(OUT, 'figures.pdf'))
+    turned_page(os.path.join(OUT, 'turned_page.pdf'))
     actualtext(os.path.join(OUT, 'actualtext.pdf'))
     tagged(os.path.join(OUT, 'tagged.pdf'))
     tagged(os.path.join(OUT, 'tagged_bookmarks.pdf'), bookmarks=True)
@@ -972,6 +1333,7 @@ if __name__ == '__main__':
     chrome_template(os.path.join(OUT, 'chrome_template.pdf'))
     tagged_styled(os.path.join(OUT, 'tagged_styled.pdf'))
     ruled_tables(os.path.join(OUT, 'ruled_tables.pdf'))
+    broken_words(os.path.join(OUT, 'broken_words.pdf'))
     multipage_table(os.path.join(OUT, 'multipage_table.pdf'))
     reading_order(os.path.join(OUT, 'reading_order.pdf'))
-    print('wrote sample.pdf, sample_nobookmarks.pdf, lowlevel.pdf, fonts.pdf, sideways.pdf, links.pdf, ocr.pdf, figures.pdf, actualtext.pdf, tagged.pdf, tagged_bookmarks.pdf, tagged_disagree.pdf, styles_weight.pdf, latex_chapters.pdf, chrome_template.pdf, tagged_styled.pdf, ruled_tables.pdf, multipage_table.pdf, reading_order.pdf to', OUT)
+    print('wrote sample.pdf, sample_nobookmarks.pdf, lowlevel.pdf, fonts.pdf, font_names.pdf, hidden_text.pdf, leaning_letters.pdf, sideways.pdf, links.pdf, ocr.pdf, figures.pdf, turned_page.pdf, actualtext.pdf, tagged.pdf, tagged_bookmarks.pdf, tagged_disagree.pdf, styles_weight.pdf, latex_chapters.pdf, chrome_template.pdf, tagged_styled.pdf, ruled_tables.pdf, broken_words.pdf, multipage_table.pdf, reading_order.pdf to', OUT)

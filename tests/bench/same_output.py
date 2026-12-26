@@ -48,10 +48,10 @@ def main() -> int:
         docs += [(s, p) for p in rb.SETS[s]()]
     if args.only:
         docs = [(s, p) for s, p in docs if re.search(args.only, f"{s}/{p.stem}")]
-    extra = args.args.split()
     same = diff = 0
     with tempfile.TemporaryDirectory() as tmp:
         for s, pdf in docs:
+            extra = args.args.split() + rb.SET_ARGS.get(s, [])
             a = convert(args.a, pdf, Path(tmp) / "a.htpd", extra)
             b = convert(args.b, pdf, Path(tmp) / "b.htpd", extra)
             name = f"{s}/{pdf.stem}"

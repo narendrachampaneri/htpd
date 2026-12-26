@@ -8,31 +8,31 @@
     "aaelf64",
     "riscv-priv"
   ],
-  "when": "2026-10-23",
-  "machine": "Linux x86_64, Python 3.13.16",
+  "when": "2026-12-25",
+  "machine": "Linux x86_64, Python 3.13.18",
   "metrics": {
     "questions": 121,
     "answerable": 97,
     "not_in_document": 24,
-    "recall@1": 0.28865979381443296,
-    "recall@5": 0.865979381443299,
-    "recall@10": 0.9587628865979382,
-    "mrr": 0.5137156371692454,
+    "recall@1": 0.38144329896907214,
+    "recall@5": 0.8865979381443299,
+    "recall@10": 0.9484536082474226,
+    "mrr": 0.5755128555890546,
     "page_accuracy": 0.6907216494845361,
     "not_found_accuracy": 0.0,
     "false_not_found": 0.0,
-    "answer_in_text": 0.9381443298969072,
-    "tokens_mean": 2688.1404958677685,
-    "tokens_vs_whole": 0.07040323636442367,
-    "ms_per_question": 0.34803985953440436,
+    "answer_in_text": 0.9278350515463918,
+    "tokens_mean": 2668.2314049586776,
+    "tokens_vs_whole": 0.0699516409448421,
+    "ms_per_question": 0.22382715707697737,
     "by_kind": {
       "1": {
         "n": 72,
-        "recall@5": 0.8888888888888888
+        "recall@5": 0.9027777777777778
       },
       "2": {
         "n": 15,
-        "recall@5": 0.6666666666666666
+        "recall@5": 0.7333333333333333
       },
       "3": {
         "n": 10,
@@ -42,39 +42,30 @@
   },
   "misses": [
     {
-      "id": "elf-010",
-      "rank": 6,
+      "id": "elf-003",
+      "rank": 8,
       "top": [
-        "sections/0027-4-1-2-2-overview-of-plt-entry-code-generation",
-        "sections/0028-5-object-files",
-        "sections/0029-5-1-introduction"
+        "sections/0061-5-7-7-call-and-jump-relocations",
+        "sections/0062-5-7-8-group-relocations",
+        "sections/0015-2-1-2-change-history"
+      ]
+    },
+    {
+      "id": "elf-006",
+      "rank": 39,
+      "top": [
+        "sections/0023-4-1-linux-platform-abi-example-only",
+        "sections/0024-4-1-1-symbol-versioning",
+        "sections/0025-4-1-2-program-linkage-table-plt-sequences-and-usage-models"
       ]
     },
     {
       "id": "elf-012",
-      "rank": 11,
+      "rank": 10,
       "top": [
         "sections/0074-5-7-15-dynamic-relocations",
         "sections/0075-5-7-16-private-and-platform-specific-relocations",
         "sections/0076-5-7-17-unallocated-relocations"
-      ]
-    },
-    {
-      "id": "elf-013",
-      "rank": 8,
-      "top": [
-        "sections/0032-5-2-1-elf-identification",
-        "sections/0033-5-3-sections",
-        "sections/0034-5-3-1-special-section-indexes"
-      ]
-    },
-    {
-      "id": "elf-014",
-      "rank": 7,
-      "top": [
-        "sections/0032-5-2-1-elf-identification",
-        "sections/0033-5-3-sections",
-        "sections/0034-5-3-1-special-section-indexes"
       ]
     },
     {
@@ -87,75 +78,66 @@
       ]
     },
     {
-      "id": "elf-030",
-      "rank": 7,
-      "top": [
-        "sections/0032-5-2-1-elf-identification",
-        "sections/0033-5-3-sections",
-        "sections/0034-5-3-1-special-section-indexes"
-      ]
-    },
-    {
       "id": "elf-032",
-      "rank": 6,
+      "rank": 10,
       "top": [
-        "sections/0072-5-7-13-relocations-for-pauth-abi-extension",
-        "sections/0073-5-7-14-relocations-for-structure-protection-extension",
-        "sections/0074-5-7-15-dynamic-relocations"
+        "sections/0074-5-7-15-dynamic-relocations",
+        "sections/0075-5-7-16-private-and-platform-specific-relocations",
+        "sections/0076-5-7-17-unallocated-relocations"
       ]
     },
     {
       "id": "elf-036",
       "rank": 11,
       "top": [
+        "sections/0069-5-7-11-4-local-exec-thread-local-storage-model",
         "sections/0070-5-7-11-5-thread-local-storage-descriptors",
-        "sections/0071-5-7-12-thread-local-storage-data-relocations",
         "sections/0072-5-7-13-relocations-for-pauth-abi-extension"
       ]
     },
     {
       "id": "priv-003",
-      "rank": 22,
+      "rank": 23,
       "top": [
+        "sections/0189-18-6-3-transformed-instruction-or-pseudoinstruction-for-mtin",
         "sections/0190-18-6-4-trap-return",
-        "sections/0191-chapter-19-risc-v-privileged-instruction-set-listings",
-        "sections/0042-3-1-15-machine-cause-register-mcause"
+        "sections/0191-chapter-19-risc-v-privileged-instruction-set-listings"
+      ]
+    },
+    {
+      "id": "priv-015",
+      "rank": 11,
+      "top": [
+        "sections/0128-10-4-1-addressing-and-memory-protection",
+        "sections/0031-3-1-6-4-endianness-control-in-mstatus-and-mstatush-registers",
+        "sections/0004-preface"
       ]
     },
     {
       "id": "priv-022",
-      "rank": 26,
+      "rank": 21,
       "top": [
-        "sections/0174-18-3-1-hypervisor-virtual-machine-load-and-store-instruction",
-        "sections/0175-18-3-2-hypervisor-memory-management-fence-instructions",
-        "sections/0162-18-2-8-hypervisor-trap-value-register-htval"
+        "sections/0180-18-4-4-machine-second-trap-value-register-mtval2",
+        "sections/0181-18-4-5-machine-trap-instruction-register-mtinst",
+        "sections/0182-18-5-two-stage-address-translation"
       ]
     },
     {
       "id": "priv-023",
-      "rank": 6,
+      "rank": 8,
       "top": [
         "sections/0119-10-1-9-supervisor-trap-value-stval-register",
         "sections/0120-10-1-10-supervisor-environment-configuration-register-senvcf",
-        "sections/0074-4-2-state-enable-0-registers"
-      ]
-    },
-    {
-      "id": "priv-056",
-      "rank": 6,
-      "top": [
-        "sections/0007-1-2-privilege-levels",
-        "sections/0008-1-3-debug-mode",
-        "sections/0009-chapter-2-control-and-status-registers-csrs"
+        "sections/0121-10-1-11-supervisor-address-translation-and-protection-satp-r"
       ]
     },
     {
       "id": "priv-065",
-      "rank": 9,
+      "rank": 10,
       "top": [
-        "sections/0052-3-3-3-wait-for-interrupt",
-        "sections/0053-3-3-4-custom-system-instructions",
-        "sections/0054-3-4-reset"
+        "sections/0068-3-7-1-1-address-matching",
+        "sections/0067-3-7-1-physical-memory-protection-csrs",
+        "sections/0069-3-7-1-2-locking-and-privilege-mode"
       ]
     }
   ]

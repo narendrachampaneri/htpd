@@ -1,0 +1,20 @@
+{"id": "debug-008", "question": "Which Debug Module operations are allowed while ndmreset is asserted?", "answer": "the only supported DM operations are reading/writing dmcontrol and reading ndmresetpending", "kind": 1}
+{"id": "debug-026", "question": "Which debugver value means debug support as described in this document?", "answer": "4 (1.0): Debug support exists as it is described in this document.", "kind": 1}
+{"id": "debug-032", "question": "Which trigger type is mcontrol6?", "answer": "6 (mcontrol6): The trigger is an address/data match trigger.", "kind": 1}
+{"id": "debug-034", "question": "What does info in tinfo contain when the selected trigger does not exist?", "answer": "If the currently selected trigger doesn’t exist, this field contains 1.", "kind": 1}
+{"id": "debug-018", "question": "Does System Bus Access use virtual or physical addresses?", "answer": "The System Bus Access block uses physical addresses.", "kind": 1}
+{"id": "debug-002", "question": "When was version 1.0 of the debug specification revised and ratified?", "answer": "Version 1.0, Revised 2025-02-21: Ratified", "kind": 1}
+{"id": "debug-021", "question": "What does cmderr value 5 mean?", "answer": "5 (bus): The abstract command failed due to a bus error", "kind": 1}
+{"id": "debug-011", "question": "By convention, which external trigger numbers are input-only?", "answer": "triggers 8-11 are input-only", "kind": 1}
+{"id": "debug-001", "question": "Who wrote the RISC-V Debug Specification?", "answer": "Tim Newsome, Paul Donahue", "kind": 1}
+{"id": "debug-049", "question": "What does the PartNumber field of IDCODE identify?", "answer": "PartNumber | Identifies the designer’s part number of this part.", "kind": 2}
+{"id": "debug-041", "question": "What is the DMI address of the abstractcs register?", "answer": "0x16 | Abstract Control and Status (abstractcs)", "kind": 2}
+{"id": "debug-044", "question": "Where is nextdm described and what is its DMI address?", "answer": "0x1d | Next Debug Module (nextdm) | Section 3.14.13", "kind": 2}
+{"id": "debug-042", "question": "Which Debug Module register is at DMI address 0x40?", "answer": "0x40 | Halt Summary 0 (haltsum0)", "kind": 2}
+{"id": "debug-052", "question": "What is the GND pin of the JTAG connector, and is it essential?", "answer": "Essential [=====] | GND | Connected to ground.", "kind": 2}
+{"id": "debug-059", "question": "How many data registers can there be at most, and how many are needed for RV64 harts?", "answer": ["the value in this register must be 12 or smaller", "2 to support RV64 harts"], "kind": 3}
+{"id": "debug-057", "question": "How does a debugger clear havereset, and what does the ackhavereset field do?", "answer": ["The havereset bits for the selected harts can be cleared by writing 1 to ackhavereset in dmcontrol", "1 (ack): Clears havereset for any selected harts."], "kind": 3}
+{"id": "debug-062", "question": "Which register should be read to detect the Debug Module version, and which version value means 1.0?", "answer": ["Read dmstatus, which contains version.", "3 (1.0): There is a Debug Module and it conforms to version 1.0"], "kind": 3}
+{"id": "debug-066", "question": "Can the hart be debugged over Bluetooth?", "answer": "", "kind": 4}
+{"id": "debug-073", "question": "How is ECC configured for the Program Buffer RAM?", "answer": "", "kind": 4}
+{"id": "debug-072", "question": "Which Linux kernel version supports this debug specification?", "answer": "", "kind": 4}

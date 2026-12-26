@@ -1,57 +1,77 @@
-# htpd_reader - the HTPD reader
+# htpd-reader
 
-Python 3.10+, standard library only. Reads HTPD files exactly as `docs/FORMAT.md` describes them.
+Reads HTPD files with Python, and finds the exact lines that answer a question, with their pages. Only the standard
+library, no download of a model, no graphics card.
+
+An HTPD file is a PDF made ready for AI: its exact text with the page of every paragraph, its headings, tables as rows
+and its figures. The free program [HTPD](https://github.com/narendrachampaneri/htpd) makes it:
+`htpd convert manual.pdf --single`.
+
+**Do you only want to ask a PDF?** Then take the program itself. `htpd ask manual.pdf "How hot may it get?"` needs no
+Python, and its neural network finds more answers than this package. This package is for your own Python code and for
+systems without the program.
 
 ## Install
 
-From the root of the repository:
-
 ```sh
-python3 -m pip install -e .        # gives the command htpd-read
-python3 -m pip install pytest      # only to run the tests
-python3 -m pytest                  # all Python tests
+pip install htpd-reader
 ```
 
-It needs nothing but Python; `pip install -e ".[yaml]"` adds PyYAML, which
-reads the fields a little faster.
-
-Without installing: `PYTHONPATH=reader python3 -m htpd_reader ...`.
-Without pytest: `PYTHONPATH=reader:. python3 -m unittest discover -s reader/tests -t .`
+Python 3.10 or newer. `pip install "htpd-reader[yaml]"` adds PyYAML, which reads the fields a little faster.
 
 ## Command line
 
 ```sh
-htpd-read contents manual.htpd [--depth 2]   # the tree with pages
-htpd-read section  manual.htpd 3.1           # one section: ID, file name or number
-htpd-read search   manual.htpd temperature exceeds
 htpd-read ask      manual.htpd "What is the maximum NPU frequency?" [--context]
-htpd-read check    manual.htpd [--pdf manual.pdf]
+htpd-read contents manual.htpd [--depth 2]            # the tree of sections with pages
+htpd-read section  manual.htpd 3.1                    # one section: its number, its label or its ID
+htpd-read search   manual.htpd temperature exceeds    # the sections that hold all the words
+htpd-read figure   manual.htpd F12 -o F12.png         # the picture of a figure
+htpd-read check    manual.htpd [--pdf manual.pdf]     # lists every problem of the file
 ```
 
-Every command takes `--json`. `check` lists every problem and ends with
-exit code 1 when there is an error.
+`ask` prints the exact lines of the file: a row of a table with the row that names its columns, a sentence, a line of
+code, each with its page and section. `--context` adds the sections they come from. When the file cannot answer, it
+prints `Not found in this file.` and why, for example `(the file never mentions HDMI)`.
 
-`ask` answers only from the file: it prints the exact lines (a table row with
-its header row, a sentence, a code line) with their page and section, and
-`--context` adds the sections they come from. When the file cannot answer it
-prints `Not found in this file.` and why - for example when the question
-names a term the file never uses ("the file never mentions PCIe"). Nothing
-is downloaded and no GPU is used. How it works: `docs/READER.md`.
+`--json` gives every result as data. `check` ends with exit code 1 when there is an error.
 
 ## Library
 
 ```python
 from htpd_reader import open_bundle, check
 
-b = open_bundle("manual.htpd")
+b = open_bundle("manual.htpd")         # one file or a folder
 s = b.find("2.1.1")                    # by number, ID or file name
-for block in s.blocks:                 # kind: paragraph, table or code
+for block in s.blocks:                 # kind: paragraph, table, code or figure
     print(block.page, block.kind, block.text)
 print(b.ancestors(s), b.next(s), b.children(s))
-print(check(b))                        # [] for a good bundle
+print(check(b))                        # [] for a good file
 ```
 
-The text of a block is byte for byte the text of the bundle. The only change
-is the rule of FORMAT.md 4.3: a backslash at the very start of a paragraph is
-not part of the text. The tests prove this by writing every block back and
-comparing the bytes.
+The text of a block is byte for byte the text of the file. The only change: a backslash at the very start of a
+paragraph is not part of the text
+([format, section 4.3](https://github.com/narendrachampaneri/htpd/blob/main/docs/FORMAT.md)).
+
+## Server for AI programs (MCP)
+
+```json
+{
+  "mcpServers": {
+    "htpd": { "command": "uvx", "args": ["htpd-reader", "--bundles", "/path/to/folder"] }
+  }
+}
+```
+
+It reads the `.htpd` files of that folder and has the tools `list_bundles`, `contents`, `search`, `open_section`, `ask`,
+`figure` and `check`. The program has a server of its own, `htpd mcp`, that also takes PDFs.
+
+## More
+
+* [How the reader finds an answer, and how it is measured](https://github.com/narendrachampaneri/htpd/blob/main/docs/READER.md)
+* [HTPD on GitHub](https://github.com/narendrachampaneri/htpd): the program, the format, the tests
+* [Questions and errors](https://github.com/narendrachampaneri/htpd/issues)
+
+Apache License 2.0.
+
+<!-- mcp-name: io.github.narendrachampaneri/htpd -->

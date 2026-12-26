@@ -17,6 +17,7 @@ For every PDF it converts with `build/htpd convert --single` and records
     headings    the bookmarks of the PDF (or, without any, a printed table of contents) against
                 `# Contents`: found / missing / extra
     tables      lines of the PDF set in 3 or more columns against the " | " lines of the file
+    articles    headings, paragraphs and table cells against the text of the publisher (articles.py)
     figures     "Figure N" captions of the PDF against the "![F" lines of the file; the count
                 in the conversion notes against the "![F" lines
 
@@ -46,6 +47,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
+import articles  # noqa: E402
 from layout_score import score_layout  # noqa: E402
 from table_score import score_table  # noqa: E402
 SCHEMA = 1
@@ -63,8 +65,12 @@ SETS = {
     "data": lambda: sorted((ROOT / "tests" / "data").glob("*.pdf")),
     "tables": lambda: sorted((ROOT / "build" / "tables").glob("*.pdf")),
     "layouts": lambda: sorted((ROOT / "build" / "layouts").glob("*.pdf")),
+    "articles": lambda: sorted((articles.FOLDER / "dev").glob("*.pdf")),
+    "articles-test": lambda: sorted((articles.FOLDER / "test").glob("*.pdf")),
 }
-PUBLIC = ("data", "eval", "zoo", "tables", "layouts")
+PUBLIC = ("data", "eval", "zoo", "tables", "layouts", "articles")
+# The articles are there for their text. Their pictures would take seven times as long as the rest.
+SET_ARGS = dict.fromkeys(("articles", "articles-test"), ["--figures", "off", "--ocr", "off"])
 
 # ---------------------------------------------------------------------------------------------
 # Words
@@ -458,7 +464,7 @@ def printed_contents(pages: list[list[str]]) -> list[str]:
     for lines in pages[:min(40, max(10, len(pages) // 6))]:
         found = []
         for line in lines:
-            m = entry.match(line)
+            m = entry.match(re.sub(r"\s{3,}", "   ", line))   # the pattern is slow on a wide gap (two columns)
             if m:
                 found.append(re.sub(r"[\s.]+$", "", m.group("t")))
         if len(found) >= 5:
@@ -841,6 +847,11 @@ def analyse(job: dict) -> dict:
     else:
         furniture = [(a, b) for a, b, _v in furniture]
 
+    # The lines of a title stand one after the other - but in an article, which has columns, pdftotext may put
+    # text of the other column between them.
+    publisher = pdf.with_suffix(".xml")
+    is_on_page = subsequence if publisher.exists() else subsequence_run
+
     # ---- text, page by page
     text_layer = bool(pages) and sum(len(tokens(" ".join(p))) for p in pages) >= 10
     m["text_layer"] = text_layer
@@ -862,7 +873,7 @@ def analyse(job: dict) -> dict:
             hl = []
             for i, x in enumerate(hlines):
                 tk = tokens(x)
-                if i in h.page_titles.get(pno, ()) and not subsequence_run(tk, flat):
+                if i in h.page_titles.get(pno, ()) and not is_on_page(tk, flat):
                     labels += 1  # a title the converter made up (running title, "Page 3"): a label, not text
                     continue
                 hl.append(tk)
@@ -999,11 +1010,15 @@ def analyse(job: dict) -> dict:
     m["notes_ok"] = int(m["notes_figs"] == len(h.figures))
     m["htpd_bytes"] = h.size
     truth_file = pdf.with_suffix(".truth.json")
-    for k in TABLE_KEYS:
-        m[k] = None
-    for k in LAYOUT_KEYS:
-        m[k] = None
-    if truth_file.exists():
+    m.update(dict.fromkeys((*TABLE_KEYS, *LAYOUT_KEYS, *ARTICLE_KEYS)))
+    no_measure: tuple[str, ...] = ()
+    if publisher.exists():
+        numbers, found = articles.score(articles.truth(publisher.read_bytes()), h, tokens)
+        m.update(numbers)
+        if pdf.parent.name != "test":
+            d.update(found)
+        no_measure = (*ORDER_KEYS, "toc_pdf", "toc_found", "toc_missing", "toc_extra", "figs_pdf", "figs_found")
+    elif truth_file.exists():
         truth = json.loads(truth_file.read_text(encoding="utf-8"))
         if "rows" in truth:
             got = score_table(truth, h.table_blocks)
@@ -1013,12 +1028,8 @@ def analyse(job: dict) -> dict:
             got = score_layout(truth, h.units, tokens, align)
             for k in LAYOUT_KEYS:
                 m[k] = got.get(k, 0)
-            # pdftotext reads across columns: for a page made to test the reading order, the numbers that depend
-            # on its order (and the table rows it finds in its lines) are not a measure; the truth is.
-            m["order_ref_words"] = None
-            for k in ("order_words", "coverage_order", "pages_ok", "pages_text", "missing_pieces", "extra_pieces",
-                      "rows_pdf", "rows_found", "rows_stray"):
-                m[k] = None
+            no_measure = ORDER_KEYS
+    m.update(dict.fromkeys(no_measure))
     return {"m": m, "d": d}
 
 
@@ -1054,6 +1065,14 @@ TABLE_KEYS = ("tbl_cells", "tbl_cells_ok", "tbl_rows", "tbl_rows_ok", "tbl_vals"
 
 LAYOUT_KEYS = ("lay_words", "lay_order", "lay_extra", "lay_pages", "lay_pages_ok", "lay_paras", "lay_paras_ok",
                "lay_split", "lay_joined")
+
+ARTICLE_KEYS = ("art_heads", "art_heads_ok", "art_heads_false", "art_paras", "art_paras_ok", "art_cells",
+                "art_cells_ok", "art_tables", "art_tables_ok", "art_signs", "art_signs_ok", "art_signs_extra")
+
+# pdftotext reads across columns: where the truth of a page with columns is known, the numbers that depend on the
+# order of pdftotext (and the table rows it finds in its lines) are not a measure; the truth is.
+ORDER_KEYS = ("order_ref_words", "order_words", "coverage_order", "pages_ok", "pages_text", "missing_pieces",
+              "extra_pieces", "rows_pdf", "rows_found", "rows_stray")
 
 METRICS = [
     ("time_s", "time s", "time", "{:.3f}"),
@@ -1099,6 +1118,18 @@ METRICS = [
     ("lay_paras", "paragraphs in truth", "info", "{:,}"),
     ("lay_split", "paragraphs split", "down", "{:,}"),
     ("lay_joined", "blocks joined", "down", "{:,}"),
+    ("art_heads_ok", "article headings", "up", "{:,}"),
+    ("art_heads", "of", "info", "{:,}"),
+    ("art_heads_false", "false headings", "down", "{:,}"),
+    ("art_paras_ok", "article paragraphs", "up", "{:,}"),
+    ("art_paras", "of", "info", "{:,}"),
+    ("art_cells_ok", "article cells", "up", "{:,}"),
+    ("art_cells", "of", "info", "{:,}"),
+    ("art_tables_ok", "article tables", "up", "{:,}"),
+    ("art_tables", "of", "info", "{:,}"),
+    ("art_signs_ok", "article signs", "up", "{:,}"),
+    ("art_signs", "of", "info", "{:,}"),
+    ("art_signs_extra", "extra signs", "down", "{:,}"),
     ("figs_found", "figures found", "up", "{:,}"),
     ("figs_pdf", "captions in PDF", "info", "{:,}"),
     ("figs_htpd", "figures in file", "info", "{:,}"),
@@ -1171,6 +1202,12 @@ def write_markdown(rep: dict, path: Path) -> None:
               [("lay_order", "words in order"), ("lay_words", "of"), ("lay_extra", "extra words"),
                ("lay_pages_ok", "pages ok"), ("lay_pages", "of"), ("lay_paras_ok", "paragraphs whole"),
                ("lay_paras", "of"), ("lay_split", "split"), ("lay_joined", "blocks joined")])
+    if any(docs[n].get("art_heads") is not None for n in names if "error" not in docs[n]):
+        table("Articles against the text of their publisher (articles.list)",
+              [("art_heads_ok", "headings"), ("art_heads", "of"), ("art_heads_false", "false headings"),
+               ("art_paras_ok", "paragraphs whole"), ("art_paras", "of"), ("art_cells_ok", "cells in their row"),
+               ("art_cells", "of"), ("art_tables_ok", "tables 90 % right"), ("art_tables", "of"),
+               ("art_signs_ok", "signs"), ("art_signs", "of"), ("art_signs_extra", "extra signs")])
     src = [f"{n}: {docs[n].get('toc_source')}" for n in names if "error" not in docs[n]]
     L += ["Headings come from: " + ", ".join(src) + ".", "",
           "Documents without a text layer (scans) have no PDF text to compare: their text, table and figure "
@@ -1300,7 +1337,7 @@ def collect(args) -> list[tuple[str, Path]]:
             if not pdfs and s == "private" and args.set != "private":
                 continue
             if not pdfs:
-                print(f"note: set {s!r} is empty" + (" (run with --fetch)" if s in ("eval", "zoo", "tables", "layouts") else ""),
+                print(f"note: set {s!r} is empty" + (" (run with --fetch)" if s not in ("private", "data") else ""),
                       file=sys.stderr)
             found += [(s, p) for p in pdfs]
     if args.only:
@@ -1318,6 +1355,8 @@ def fetch() -> None:
         subprocess.run([sys.executable, str(HERE / "make_tables.py"), str(ROOT / "build" / "tables")], check=False)
     if not any((ROOT / "build" / "layouts").glob("*.pdf")):
         subprocess.run([sys.executable, str(HERE / "make_layouts.py"), str(ROOT / "build" / "layouts")], check=False)
+    print("get the articles that are missing (about 200 MB in all) ...", flush=True)
+    articles.fetch(articles.listed())
 
 
 def run(args) -> int:
@@ -1341,7 +1380,7 @@ def run(args) -> int:
         name = f"{s}/{pdf.stem}"
         out = work / s / f"{pdf.stem}.htpd"
         print(f"convert {name} ...", end=" ", flush=True)
-        timing[name] = convert(converter, pdf, out, args.repeat, extra)
+        timing[name] = convert(converter, pdf, out, 1 if s in SET_ARGS else args.repeat, extra + SET_ARGS.get(s, []))
         t = timing[name]
         print("FAILED: " + t["error"] if t["error"] else f"{t['time_s']:.2f} s")
         if not t["error"]:
@@ -1386,8 +1425,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folders", nargs="*", type=Path, help="folders with PDFs (default: the sets)")
     ap.add_argument("--set", default="auto",
-                    help="private, eval, zoo, data (comma list), public (= data,eval,zoo) or auto (private if any, "
-                         "then public)")
+                    help=f"a comma list of {', '.join(SETS)}; or public (= {','.join(PUBLIC)}), or auto (private if "
+                         "any, then public)")
     ap.add_argument("--only", help="regex on set/name: run only these documents")
     ap.add_argument("--tag", default="bench", help="name of the report files (default bench)")
     ap.add_argument("--out", type=Path, default=ROOT / "build" / "bench", help="folder for the reports")
@@ -1396,7 +1435,7 @@ def main() -> int:
     ap.add_argument("--repeat", type=int, default=3, help="conversions per PDF; the fastest counts (default 3)")
     ap.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1),
                     help="parallel comparisons (the conversions always run one after the other)")
-    ap.add_argument("--fetch", action="store_true", help="download the eval PDFs and make the zoo when missing")
+    ap.add_argument("--fetch", action="store_true", help="download the eval PDFs and the articles and make the zoo when missing")
     ap.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"), type=Path)
     ap.add_argument("--md", type=Path, help="with --compare: also write the comparison here")
     args = ap.parse_args()

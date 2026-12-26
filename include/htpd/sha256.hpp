@@ -14,12 +14,15 @@ namespace htpd {
 
 class Sha256 {
 public:
-    Sha256();
+    // `plain`: without the instructions that many processors have for this sum (for tests: the result is the same).
+    explicit Sha256(bool plain = false);
     void update(std::span<const std::uint8_t> data);
     std::array<std::uint8_t, 32> finish();   // call once
 
 private:
-    void compress(const std::uint8_t* block);
+    void compress(const std::uint8_t* blocks, std::size_t count);
+
+    void (*compress_)(std::array<std::uint32_t, 8>& state, const std::uint8_t* blocks, std::size_t count);
 
     std::array<std::uint32_t, 8> state_;
     std::array<std::uint8_t, 64> buffer_{};

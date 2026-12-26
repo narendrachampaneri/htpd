@@ -16,6 +16,7 @@
 #include "htpd/figures.hpp"
 #include "htpd/layout.hpp"
 #include "htpd/links.hpp"
+#include "htpd/markdown_writer.hpp"
 #include "htpd/order.hpp"
 #include "htpd/pdf_reader.hpp"
 #include "htpd/png.hpp"
@@ -26,6 +27,7 @@
 #include "htpd/structure.hpp"
 #include "htpd/styles.hpp"
 #include "htpd/text.hpp"
+#include "htpd/words.hpp"
 
 namespace htpd {
 
@@ -38,12 +40,16 @@ struct Analysis {
     std::vector<Affine> page_transforms;
     std::vector<std::vector<PageLink>> page_links;   // per page
     std::vector<FontFacts> fonts;         // indexed by Line::font
+    WholeWords words;                     // the words that stand whole (words.hpp)
     HeadingResult headings;
     StructureReport structure;
     FurnitureReport furniture;
     std::size_t outline_entries = 0;
     std::size_t skipped_rotated = 0;
+    std::size_t skipped_hidden = 0;
     std::size_t unmapped = 0;
+    SignChanges signs;                    // signs read from their shape
+    std::size_t unread = 0;               // characters without a code that could not be read
     std::size_t pages_without_text = 0;
     std::size_t table_gaps = 0;           // column gaps found from the strips rows leave free
     LatticeReport lattice;                // tables read from the rules drawn on the pages (tables.hpp)
@@ -116,6 +122,7 @@ struct AnalysisOptions {
     TagMode tags = TagMode::Auto;
     TableMode tables = TableMode::Auto;
     OrderMode order = OrderMode::Auto;
+    bool draw_figures = true;             // false: a figure keeps its place in the text, but no picture is made
 };
 
 Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptions& options) {
@@ -233,7 +240,10 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
             }
             a.page_transforms[index] = page->user_to_display;
             a.skipped_rotated += page->skipped_rotated;
+            a.skipped_hidden += page->skipped_hidden;
             a.unmapped += page->unmapped;
+            for (const auto& [change, times] : page->signs) a.signs[change] += times;
+            a.unread += page->unread;
             pages[index] = build_tagged_lines(*page, a.tags).lines;
             a.page_links[index] = std::move(page->links);
             if (options.tables == TableMode::Auto && page->rules.size() >= 4) page_rules[index] = std::move(page->rules);
@@ -247,6 +257,15 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
 
             // Draws a figure, or points at the same picture stored before.
             const auto store_figure = [&](const Figure& f, float dpi) {
+                if (!options.draw_figures) {
+                    FigureFile& place = a.figures.emplace_back();
+                    place.id = static_cast<int>(a.figures.size());
+                    place.page = p;
+                    place.kind = f.kind;
+                    place.caption = f.caption;
+                    insert_figure_mark(pages[index], f, a.figures.back().id);
+                    return;
+                }
                 // The same picture shown before (a logo, a repeated photo): stored once, not drawn again.
                 const std::size_t key = box_key(f.picture, f.box);
                 if (key != 0) {
@@ -334,7 +353,10 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
                         box.width() * box.height() < kMinPictureArea || has_text_inside(pages[index], box)) {
                         continue;
                     }
-                    if (!ocr_ready()) break;
+                    if (!ocr_ready()) {
+                        ++a.ocr.pictures_unread;
+                        break;
+                    }
                     const std::uint64_t picture = k < page->image_keys.size() ? page->image_keys[k] : 0;
                     read_picture(p, box, false, box_key(picture, box), [&]() -> std::optional<Image> {
                         auto image = doc.render(p, box, scale);
@@ -434,12 +456,19 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
         add_artifacts(a.furniture, artifacts, pages.size());
     }
 
+    // 2a. The words that stand whole: they tell what a hyphen at the end of a line stands for.
+    for (const auto& page : pages) {
+        for (const Line& l : page) a.words.add(l.text);
+    }
+
     // 2b. Tables drawn with lines: the cells the rules make; then tables set tight: their columns,
     // from the strips every row leaves free.
+    LatticeOptions lattice_options;
+    lattice_options.words = &a.words;
     std::int32_t lattice_id = kLatticeTableId;
     for (std::size_t i = 0; i < pages.size(); ++i) {
         if (page_rules[i].empty()) continue;
-        const LatticeReport r = find_lattice_tables(pages[i], page_rules[i], lattice_id);
+        const LatticeReport r = find_lattice_tables(pages[i], page_rules[i], lattice_id, lattice_options);
         a.lattice.tables += r.tables;
         a.lattice.rows += r.rows;
         a.lattice.spans += r.spans;
@@ -453,6 +482,7 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
         const std::vector<char> rows = monospace_table_rows(page, code);
         for (std::size_t i = 0; i < code.size(); ++i) code[i] = code[i] && !rows[i];
         a.table_gaps += mark_table_columns(page, code);
+        find_stored_tables(page, lattice_id, &a.words);   // the tables the PDF stores cell by cell
     }
 
     // 3c. Reading order: the pages with columns, boxes or a stored order that is clearly wrong (order.hpp). The lines
@@ -476,6 +506,8 @@ Result<Analysis> analyse(const std::filesystem::path& input, const AnalysisOptio
     for (auto& page : pages) {
         for (Line& line : page) a.lines.push_back(std::move(line));
     }
+
+    if (options.order == OrderMode::Auto) a.order.joined = join_over_breaks(a.lines, a.styles, typical_line_pitch(a.lines));
 
     // 4. Headings.
     HeadingOptions heading_options;
@@ -521,11 +553,11 @@ Result<Analysis> analyse_with_gate(const std::filesystem::path& input, const Ana
     return analyse(input, again);
 }
 
-}  // namespace
-
-Result<ConvertReport> convert(const ConvertOptions& options) {
+// The whole conversion. With `text`, the single file goes there and nothing is written.
+Result<ConvertReport> convert_to(const ConvertOptions& options, std::string* text) {
     const auto started = std::chrono::steady_clock::now();
     if (options.input.empty()) return fail("no input file given");
+    if (options.single_file && options.markdown) return fail("a single file is either an HTPD file or a Markdown file, not both");
 
     auto digest = sha256_file(options.input);
     if (!digest) return std::unexpected(digest.error());
@@ -533,16 +565,18 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     auto analysed = analyse_with_gate(options.input, {options.password, options.figures, options.figure_dpi, options.ocr,
                                             options.ocr_options,
                                             options.keep_furniture, options.margin_band, options.headings,
-                                            options.on_progress, options.tags, options.tables, options.order});
+                                            options.on_progress, options.tags, options.tables, options.order, text == nullptr});
     if (!analysed) return std::unexpected(analysed.error());
     Analysis& a = *analysed;
 
     SectionOptions section_options;
     section_options.dehyphenate = options.dehyphenate;
-    section_options.join_table_pages = options.table_pages == TablePages::Join;
+    section_options.words = &a.words;
+    section_options.join_table_pages = options.table_pages == TablePages::Join ||
+                                       (options.table_pages == TablePages::Auto && options.markdown);
     section_options.fonts = std::move(a.fonts);
     std::vector<Section> sections = build_sections(a.lines, a.headings.headings, section_options);
-    attach_links(sections, a.lines, a.page_links, a.page_transforms);
+    if (!options.markdown) attach_links(sections, a.lines, a.page_links, a.page_transforms);   // that form has no links
 
     BundleInfo info;
     info.meta = a.meta;
@@ -555,10 +589,12 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     info.body_size = a.headings.body_size;
     info.bookmarks_total = a.headings.bookmarks_total;
     info.bookmarks_located = a.headings.bookmarks_located;
+    info.captions_in_bookmarks = a.headings.captions;
     info.contents_entries = a.headings.contents_entries;
     info.contents_located = a.headings.source == HeadingSource::Contents ? a.headings.headings.size() : 0;
     info.headings_from_text = a.headings.text_added;
     info.headings_from_tags_below = a.headings.tags_added;
+    info.headings_from_styles = a.headings.styles_added;
     info.running_titles = a.structure.running_titles;
     info.page_parts = a.structure.page_parts;
     info.furniture_removed = !options.keep_furniture;
@@ -575,7 +611,10 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     info.style_notes = std::move(a.style_notes);
     for (const Heading& h : a.headings.headings) info.headings_from_tags += h.source == HeadingSource::Tags;
     info.skipped_rotated = a.skipped_rotated;
+    info.skipped_hidden = a.skipped_hidden;
     info.unmapped = a.unmapped;
+    info.signs = std::move(a.signs);
+    info.unread = a.unread;
     info.pages_without_text = a.pages_without_text;
     info.ocr = a.ocr;
     std::uintmax_t figure_bytes = 0;
@@ -585,12 +624,15 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     for (const Section& s : sections) info.links += s.links.size();
 
     std::filesystem::path out_dir = options.output_dir;
-    if (out_dir.empty()) out_dir = options.input.stem().string() + ".htpd";
+    if (out_dir.empty()) out_dir = options.input.stem().string() + (options.markdown ? ".md" : ".htpd");
 
     WriteOptions write_options;
     write_options.force = options.force;
-    auto written = options.single_file ? write_single_file(out_dir, sections, info, write_options)
-                                       : write_bundle(out_dir, sections, info, write_options);
+    if (text != nullptr) *text = single_file_text(sections, info);
+    auto written = text != nullptr       ? Result<WriteReport>(WriteReport{0, text->size()})
+                   : options.markdown    ? write_markdown_file(out_dir, sections, info, write_options)
+                   : options.single_file ? write_single_file(out_dir, sections, info, write_options)
+                                         : write_bundle(out_dir, sections, info, write_options);
     if (!written) return std::unexpected(written.error());
 
     ConvertReport report;
@@ -614,7 +656,10 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     report.order = info.order;
     report.headings_from_tags = info.headings_from_tags;
     report.skipped_rotated = a.skipped_rotated;
+    report.skipped_hidden = a.skipped_hidden;
     report.unmapped = a.unmapped;
+    for (const auto& [change, times] : info.signs) report.signs += times;
+    report.unread = a.unread;
     report.pages_without_text = a.pages_without_text;
     report.ocr = std::move(a.ocr);
     report.figures = figure_count;
@@ -624,6 +669,18 @@ Result<ConvertReport> convert(const ConvertOptions& options) {
     report.bundle_bytes = written->bytes;
     report.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return report;
+}
+
+}  // namespace
+
+Result<ConvertReport> convert(const ConvertOptions& options) { return convert_to(options, nullptr); }
+
+Result<ConvertedText> convert_in_memory(const ConvertOptions& options) {
+    ConvertedText out;
+    auto report = convert_to(options, &out.text);
+    if (!report) return std::unexpected(report.error());
+    out.report = std::move(*report);
+    return out;
 }
 
 Result<InspectReport> inspect(const std::filesystem::path& input, const std::string& password,
@@ -641,6 +698,7 @@ Result<InspectReport> inspect(const std::filesystem::path& input, const std::str
     report.furniture = std::move(a.furniture);
     report.pages_without_text = a.pages_without_text;
     report.skipped_rotated = a.skipped_rotated;
+    report.skipped_hidden = a.skipped_hidden;
     return report;
 }
 

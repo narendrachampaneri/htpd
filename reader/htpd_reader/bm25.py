@@ -26,7 +26,7 @@ class BM25:
     def scores(self, query: list[str]) -> dict[int, float]:
         out: dict[int, float] = {}
         k1, b, avg = self.k1, self.b, self.avg or 1.0
-        for term in set(query):
+        for term in dict.fromkeys(query):  # in the order of the question: a set would add up in another order every run
             posting = self.postings.get(term)
             if not posting:
                 continue

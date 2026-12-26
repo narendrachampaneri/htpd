@@ -94,6 +94,29 @@ class Problem:
         return f"{self.severity}: {where}: {self.message} [{self.code}]"
 
 
+_MERGED = re.compile(r"\s*(?:\[(>+)\])?\s*(?:\[(=+)\])?$")
+
+
+def cell_span(cell: str) -> tuple[str, int, int]:
+    """(text of a cell without its marks, columns it covers to the right, rows it covers below).
+
+    FORMAT.md 4.6: "Rates [>]" goes over one more column, "Name [=]" over one more row."""
+    m = _MERGED.search(cell)
+    if m is None or not (m.group(1) or m.group(2)):
+        return cell, 0, 0
+    return cell[: m.start()], len(m.group(1) or ""), len(m.group(2) or "")
+
+
+@dataclass(frozen=True)
+class TableRow:
+    """One row of a table block, read the way FORMAT.md 4.2 and 4.6 define it."""
+
+    text: str  # the exact line of the file
+    page: int | None  # its page: a joined table goes on over pages
+    over: str = ""  # the cells of rows above that reach into this row; the file writes them once, where they start
+    is_header: bool = False  # it names the columns
+
+
 @dataclass(frozen=True)
 class Block:
     """One piece of the text of a section.
@@ -115,10 +138,46 @@ class Block:
     target: str | None = None  # where its picture is: "../figures/F0012.png" or "#F12"
 
     def rows(self) -> list[list[str]]:
-        """The cells of a table block. Empty cells are kept as ""."""
+        """The cells of a table block. Empty cells are kept as "". The page
+        marks inside a joined table are no rows."""
+        return [row.text.split(" | ") for row in self.table_rows()]
+
+    def table_rows(self) -> list[TableRow]:
+        """The rows of a table block, each with its page and the merged cells that reach into it."""
         if self.kind != "table":
             raise ValueError("only a table block has rows")
-        return [row.split(" | ") for row in self.text.split("\n")]
+        lines: list[tuple[str, int | None]] = []
+        page = self.page
+        for line in self.text.split("\n"):
+            mark = _PAGE_MARK.match(line)
+            if mark:
+                page = int(mark.group(1))
+            else:
+                lines.append((line, page))
+        cells = [[cell_span(c) for c in line.split(" | ")] for line, _ in lines]
+        over: list[list[str]] = [[] for _ in lines]
+        for i, row in enumerate(cells):
+            for text, _, down in row:
+                for below in over[i + 1 : i + 1 + down] if text else ():
+                    below.append(text)
+        names = _header_rows(cells)
+        return [TableRow(line, pg, " | ".join(over[i]), i < names) for i, (line, pg) in enumerate(lines)]
+
+    @property
+    def words(self) -> str:
+        """The text without the page marks inside a joined table."""
+        if self.kind != "table" or "<!-- page " not in self.text:
+            return self.text
+        return "\n".join(line for line in self.text.split("\n") if not _PAGE_MARK.match(line))
+
+    @property
+    def pages(self) -> list[int]:
+        """The pages of the block: more than one only for a joined table."""
+        if self.page is None:
+            return []
+        if self.kind != "table" or "<!-- page " not in self.text:
+            return [self.page]
+        return [self.page] + [int(m.group(1)) for m in map(_PAGE_MARK.match, self.text.split("\n")) if m]
 
     @property
     def caption(self) -> str:
@@ -130,6 +189,18 @@ class Block:
         if self.figure:
             d["figure"] = self.figure
         return d
+
+
+def _header_rows(cells: list[list[tuple[str, int, int]]]) -> int:
+    """How many rows at the top name the columns. One; more when a cell of the
+    first row goes over several columns: their own names stand below it."""
+    if len(cells) < 2:
+        return 0
+    wide = [(j, right) for j, (text, right, _) in enumerate(cells[0]) if text and right]
+    if not wide or not any(sum(1 for c in cells[1][j : j + right + 1] if c[0]) > 1 for j, right in wide):
+        return 1
+    names = 1 + max(1, max(down for _, _, down in cells[0]))
+    return names if names < len(cells) else 1
 
 
 @dataclass
@@ -237,15 +308,14 @@ class Node:
         """The pages that hold text of this node, in order, without repeats."""
         seen: list[int] = []
         for b in self.blocks:
-            if b.page is not None and b.page not in seen:
-                seen.append(b.page)
+            seen += [p for p in b.pages if p not in seen]
         return seen
 
     @property
     def text(self) -> str:
         """All blocks of text, one empty line between them. Exact text, no page
         marks. A figure is no text (its caption stands in the text as well)."""
-        return "\n\n".join(b.text for b in self.blocks if b.kind != "figure")
+        return "\n\n".join(b.words for b in self.blocks if b.kind != "figure")
 
     @property
     def figures(self) -> list[Block]:

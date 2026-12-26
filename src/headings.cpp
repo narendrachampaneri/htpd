@@ -96,10 +96,14 @@ bool read_dotted_tail(std::string_view& s, std::vector<int>& parts) {
 }
 
 // After the number: an optional dot, then at least one blank, then the title.
+// Some publishers set a bar before it: "1 | INTRODUCTION". A second bar makes it a row of a table.
 bool read_title_after_number(std::string_view s, std::string_view& rest) {
     if (!s.empty() && s[0] == '.') s.remove_prefix(1);
     if (s.empty() || !is_blank(s[0])) return false;
     rest = skip_blanks(s);
+    if (rest.size() > 2 && rest[0] == '|' && is_blank(rest[1]) && !rest.substr(1).contains('|')) {
+        rest = skip_blanks(rest.substr(1));
+    }
     return !rest.empty();
 }
 
@@ -195,9 +199,20 @@ bool plausible_numbered_title(std::string_view rest, const Line& line, bool emph
     return !(last == '.' && words > 10);
 }
 
+// A web address, a DOI, or the end of a bracket that the line does not open: a piece of a reference.
+bool piece_of_reference(std::string_view s) {
+    if (s.contains("://") || text::to_lower_ascii(s).contains("doi:")) return true;
+    int open = 0;
+    for (const char c : s) {
+        if (c == '[') ++open;
+        if (c == ']' && open-- == 0) return true;
+    }
+    return false;
+}
+
 bool plausible_unnumbered_title(const Line& line) {
     const std::string_view s = line.text;
-    if (s.size() > 120 || line.gaps.size() >= 2 || has_dot_leaders(s)) return false;
+    if (s.size() > 120 || line.gaps.size() >= 2 || has_dot_leaders(s) || piece_of_reference(s)) return false;
     if (text::letter_count(s) < 3 || text::word_count(s) > 14) return false;
     const char last = s.back();
     return last != '.' && last != ',' && last != ';' && last != ':';
@@ -261,6 +276,39 @@ void drop_contents_blocks(std::vector<Candidate>& numbered, std::span<const Line
         begin = end;
     }
     numbered = std::move(kept);
+}
+
+// The entries of a list of references are numbered like headings ("1. Smith J, Jones K."), and there
+// are more of them than of headings. A numbered line below the title "References" at the end of a
+// document is an entry - unless it is set like that title or like a numbered heading before it, or
+// the list has none and the number of the title goes on ("8 References", "9 Contact").
+void drop_reference_entries(std::vector<Candidate>& numbered, std::span<const Line> lines) {
+    constexpr std::array<std::string_view, 4> kTitles = {"references", "bibliography", "literaturecited",
+                                                         "referencesandnotes"};
+    const auto last_title = std::ranges::find_last_if(lines.subspan(lines.size() * 3 / 10), [&](const Line& line) {
+        std::string title = text::skeleton(line.text);
+        title.erase(0, title.find_first_not_of("0123456789"));
+        return std::ranges::contains(kTitles, title);
+    });
+    if (last_title.empty()) return;
+    const auto title = static_cast<std::size_t>(last_title.begin() - lines.begin());
+
+    const auto below = [&](const Candidate& c) {
+        return c.line > title && !c.number->keyword && c.number->parts.size() == 1;
+    };
+    std::string_view rest;
+    const auto number = parse_section_number(lines[title].text, rest);
+    const auto first = std::ranges::find_if(numbered, below);
+    if (first == numbered.end() || (number && is_successor(number->parts, first->number->parts))) return;
+
+    std::vector<std::int64_t> heading_styles = {style_key(lines[title])};
+    const auto emphasised = [](const Candidate& c) { return c.styled && !c.font_only; };
+    for (const Candidate& c : numbered) {
+        if (c.line < title && emphasised(c)) heading_styles.push_back(style_key(lines[c.line]));
+    }
+    std::erase_if(numbered, [&](const Candidate& c) {
+        return below(c) && !(emphasised(c) && std::ranges::contains(heading_styles, style_key(lines[c.line])));
+    });
 }
 
 // Removes numbered candidates that break an otherwise consistent sequence,
@@ -421,6 +469,7 @@ HeadingResult detect_from_text(std::span<const Line> lines, const StyleSheet* st
         }
     }
     drop_contents_blocks(numbered, lines);
+    drop_reference_entries(numbered, lines);
 
     // A note, a quotation or a table cell may be set in another font as a
     // whole, numbered list included. A heading stands alone: the line before
@@ -710,8 +759,11 @@ struct Match {
 // 17); among lines of about the same size (less than 1.3 times apart) one
 // that equals the whole bookmark title beats one that only matches without
 // its section number, then the larger and the bold one.
+//
+// A title of more than three lines in small print is the citation of the
+// article, not its title.
 std::optional<Match> find_title(std::span<const Line> lines, std::span<const std::string> skeletons,
-                                std::size_t begin, std::size_t end, std::string_view title_sk) {
+                                std::size_t begin, std::size_t end, std::string_view title_sk, float body_size) {
     if (title_sk.size() < 2) return std::nullopt;
     struct Found {
         Match match;
@@ -720,10 +772,11 @@ std::optional<Match> find_title(std::span<const Line> lines, std::span<const std
     std::vector<Found> found;
     for (std::size_t i = begin; i < end; ++i) {
         std::string joined;
-        for (std::size_t k = 0; k < 3 && i + k < end; ++k) {
+        for (std::size_t k = 0; k < 8 && i + k < end; ++k) {   // narrow columns wrap a long title often
             joined += skeletons[i + k];
             const bool exact = joined == title_sk;
             if (exact || titles_match(joined, title_sk)) {
+                if (k >= 3 && lines[i].size < 0.95f * body_size) break;
                 found.push_back({Match{i, k + 1}, exact});
                 break;
             }
@@ -778,23 +831,28 @@ HeadingResult detect_from_bookmarks(std::span<const Line> lines,
         const std::size_t page_begin = first_line[page];
         const std::size_t page_end = first_line[page + 1];
         const std::size_t ordered_begin = std::clamp(cursor, page_begin, page_end);
-        const std::string title_sk = text::skeleton(entry.title);
 
         Heading h;
         h.level = std::max(entry.level, 1);
         h.page = entry.page;
         h.source = HeadingSource::Bookmark;
 
-        auto match = find_title(lines, skeletons, ordered_begin, page_end, title_sk);
-        if (!match && ordered_begin > page_begin) {
-            match = find_title(lines, skeletons, page_begin, page_end, title_sk);
-        }
-        // A bookmark that points at the end of a page whose heading stands at
-        // the top of the next one.
-        if (!match && page + 1 < page_count) {
-            const std::size_t next_end = std::min(first_line[page + 1] + 3, first_line[page + 2]);
-            match = find_title(lines, skeletons, std::max(first_line[page + 1], ordered_begin), next_end, title_sk);
-        }
+        const auto locate = [&](std::string_view title) {
+            const std::string title_sk = text::skeleton(title);
+            auto found = find_title(lines, skeletons, ordered_begin, page_end, title_sk, result.body_size);
+            if (!found && ordered_begin > page_begin) {
+                found = find_title(lines, skeletons, page_begin, page_end, title_sk, result.body_size);
+            }
+            // A bookmark that points at the end of a page whose heading stands at
+            // the top of the next one.
+            if (!found && page + 1 < page_count) {
+                const std::size_t next_end = std::min(first_line[page + 1] + 3, first_line[page + 2]);
+                found = find_title(lines, skeletons, std::max(first_line[page + 1], ordered_begin), next_end, title_sk, result.body_size);
+            }
+            return found;
+        };
+        auto match = locate(entry.title);
+        if (!match && entry.title.contains('&')) match = locate(text::without_html_codes(entry.title));
         if (match && taken[match->line]) match.reset();   // two bookmarks, one line
 
         if (match) {
@@ -827,6 +885,25 @@ HeadingResult detect_from_bookmarks(std::span<const Line> lines,
 
     std::ranges::stable_sort(result.headings, {}, &Heading::line_index);
     return result;
+}
+
+// Some PDFs list their figures and tables in the bookmarks too. The text after a figure goes on with the
+// section the figure stands in, so its caption starts no section and stays text. Where half of the bookmarks
+// or more are captions, the document is a list of tables: there they are its structure.
+void drop_captions(HeadingResult& result, std::span<const Line> lines) {
+    const auto caption = [&](const Heading& h) {
+        if (!starts_like_caption(h.title)) return false;
+        const std::string title = text::skeleton(h.title);
+        return std::ranges::any_of(lines, [&](const Line& line) {   // its first line must stand in the text
+            if (line.page != h.page || !starts_like_caption(line.text)) return false;
+            const std::string words = text::skeleton(line.text);
+            return words.starts_with(title) || title.starts_with(words);
+        });
+    };
+    const auto captions = static_cast<std::size_t>(std::ranges::count_if(result.headings, caption));
+    if (2 * captions >= result.headings.size()) return;
+    std::erase_if(result.headings, caption);
+    result.captions = captions;
 }
 
 // Adds the numbered headings found in the text below the bookmarks they
@@ -917,6 +994,48 @@ void refine_with_tag_headings(HeadingResult& result, const HeadingResult& from_t
         added.push_back(std::move(h));
     }
     result.tags_added = added.size();
+    result.headings.insert(result.headings.end(), std::make_move_iterator(added.begin()),
+                           std::make_move_iterator(added.end()));
+    std::ranges::stable_sort(result.headings, {}, &Heading::line_index);
+}
+
+// Adds the headings that the bookmarks leave out: some programs write bookmarks for a few headings only. Where three
+// bookmarks or more lead to lines of one heading style, the headings in this style that stand below the first of them
+// are taken as well, with the level that most of these bookmarks have. What stands above it belongs to the title of the
+// document ("Review", the authors), and a title that comes three times or more is a label ("Note"). The printed table of
+// contents is no section.
+void refine_with_styled_headings(HeadingResult& result, const HeadingResult& from_text, std::span<const Line> lines,
+                                 const StyleSheet* styles) {
+    if (styles == nullptr) return;
+    std::vector<bool> taken(lines.size(), false);
+    struct Known {
+        std::size_t first_line;
+        std::vector<int> levels;
+    };
+    std::map<int, Known> known;   // heading style: what its bookmarks say; they are sorted by line
+    for (const Heading& h : result.headings) {
+        for (std::size_t k = 0; k < h.line_count; ++k) taken[h.line_index + k] = true;
+        if (h.source == HeadingSource::Bookmark && h.line_count > 0 && styles->heading_level(lines[h.line_index]) > 0) {
+            known.try_emplace(styles->find(lines[h.line_index]), Known{h.line_index, {}}).first->second.levels.push_back(h.level);
+        }
+    }
+    std::map<std::string, std::size_t> times;
+    for (const Heading& t : from_text.headings) ++times[text::skeleton(t.title)];
+    std::vector<Heading> added;
+    for (const Heading& t : from_text.headings) {
+        const auto style = known.find(styles->find(lines[t.line_index]));
+        const std::string title = text::skeleton(t.title);
+        if (style == known.end() || times[title] >= 3 || title == "contents" || title == "tableofcontents") continue;
+        if (std::ranges::contains(taken | std::views::drop(t.line_index) | std::views::take(t.line_count), true)) continue;
+        const auto& [first_line, levels] = style->second;
+        if (levels.size() < 3 || t.line_index < first_line) continue;
+        // "CHAPTER" and below it "TWO": the number of the chapter whose title comes next.
+        if (t.line_index > 0 && std::ranges::contains(kKeywords, text::skeleton(lines[t.line_index - 1].text))) continue;
+        Heading h = t;
+        h.level = std::ranges::max(levels, {}, [&](int level) { return std::ranges::count(levels, level); });
+        added.push_back(std::move(h));
+    }
+    result.styles_added = added.size();
     result.headings.insert(result.headings.end(), std::make_move_iterator(added.begin()),
                            std::make_move_iterator(added.end()));
     std::ranges::stable_sort(result.headings, {}, &Heading::line_index);
@@ -1356,8 +1475,11 @@ HeadingResult detect_headings(std::span<const Line> lines, std::span<const Outli
 
     HeadingResult result = detect_from_bookmarks(lines, outline, page_transforms);
     if (options.mode == HeadingMode::Auto) {
-        refine_with_text_headings(result, detect_from_text(lines, options.styles, options.producer), lines.size());
+        drop_captions(result, lines);
+        const HeadingResult from_text = detect_from_text(lines, options.styles, options.producer);
+        refine_with_text_headings(result, from_text, lines.size());
         refine_with_tag_headings(result, detect_from_tags(lines), lines, options.styles);
+        refine_with_styled_headings(result, from_text, lines, options.styles);
     }
     return result;
 }

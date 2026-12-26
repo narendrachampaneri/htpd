@@ -1,5 +1,8 @@
 #include "htpd/text.hpp"
 
+#include <algorithm>
+#include <array>
+#include <charconv>
 #include <cstdint>
 #include <format>
 
@@ -116,6 +119,12 @@ std::string sanitize_utf8(std::string_view s) {
     return out;
 }
 
+std::size_t cut_at(std::string_view s, std::size_t most) {
+    if (s.size() <= most) return s.size();
+    while (most > 0 && (static_cast<unsigned char>(s[most]) & 0xC0) == 0x80) --most;
+    return most;
+}
+
 std::string to_lower_ascii(std::string_view s) {
     std::string out(s);
     for (char& c : out) c = lower(c);
@@ -207,6 +216,69 @@ std::string md_link_text(std::string_view s) {
     return out;
 }
 
+namespace {
+
+// True when a paragraph that starts like `text` would be read as another
+// kind of Markdown block: a heading, a quotation, a code fence, a rule, an
+// HTML block (a comment could pass for a page marker) or a link definition.
+// List items are not in this list: "- item" is a list item in the PDF too.
+// A backslash at the start counts as well, so that the rule for readers is
+// simple: a backslash at the start of a paragraph is never part of the text.
+bool starts_markdown_block(std::string_view text) {
+    if (text.empty()) return false;
+    const char first = text.front();
+    if (first == '#' || first == '>' || first == '\\') return true;
+    if (text.starts_with("```") || text.starts_with("~~~")) return true;
+    if (first == '<' && text.size() > 1) {
+        const char next = text[1];
+        return is_ascii_alpha(next) || next == '/' || next == '!' || next == '?';
+    }
+    if (first == '[') {
+        const std::size_t close = text.find(']');
+        return close != std::string_view::npos && close + 1 < text.size() && text[close + 1] == ':';
+    }
+    if (first == '-' || first == '*' || first == '_') {
+        // A rule: three or more of one character and nothing else but spaces.
+        std::size_t marks = 0;
+        for (const char c : text) {
+            if (c == first) ++marks;
+            else if (c != ' ') return false;
+        }
+        return marks >= 3;
+    }
+    return false;
+}
+
+std::size_t longest_backtick_run(std::string_view text) {
+    std::size_t longest = 0, run = 0;
+    for (const char c : text) {
+        run = c == '`' ? run + 1 : 0;
+        longest = std::max(longest, run);
+    }
+    return longest;
+}
+
+}  // namespace
+
+std::string md_paragraph(std::string_view s) {
+    std::string out;
+    out.reserve(s.size() + 1);
+    if (starts_markdown_block(s)) out.push_back('\\');
+    out += s;
+    return out;
+}
+
+std::string md_fence(std::string_view s) {
+    return std::string(std::max<std::size_t>(3, longest_backtick_run(s) + 1), '`');
+}
+
+std::string md_code_span(std::string_view s) {
+    const std::size_t run = longest_backtick_run(s);
+    if (run == 0) return std::format("`{}`", s);
+    const std::string ticks(run + 1, '`');
+    return std::format("{} {} {}", ticks, s, ticks);
+}
+
 bool is_all_digits(std::string_view s) {
     if (s.empty()) return false;
     for (char c : s) {
@@ -229,13 +301,40 @@ std::size_t word_count(std::string_view s) {
     return n;
 }
 
+bool is_letter(char32_t c) { return c < 0x80 ? is_ascii_alpha(static_cast<char>(c)) : !is_unicode_punct(c); }
+
 std::size_t letter_count(std::string_view s) {
     std::size_t n = 0;
-    for (std::size_t i = 0; i < s.size();) {
-        const char32_t cp = decode_utf8(s, i);
-        if (cp < 0x80 ? is_ascii_alpha(static_cast<char>(cp)) : !is_unicode_punct(cp)) ++n;
-    }
+    for (std::size_t i = 0; i < s.size();) n += is_letter(decode_utf8(s, i));
     return n;
+}
+
+std::string without_html_codes(std::string_view title) {
+    static constexpr std::array<std::string_view, 25> kGreek = {
+        "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu",
+        "xi", "omicron", "pi", "rho", "sigmaf", "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega"};
+    std::string out;
+    while (!title.empty()) {
+        const std::size_t end = title[0] == '&' ? title.substr(0, 12).find(';') : std::string_view::npos;
+        if (end == std::string_view::npos) {
+            out += title[0];
+            title.remove_prefix(1);
+            continue;
+        }
+        const std::string_view name = title.substr(1, end - 1);
+        const std::string lower = to_lower_ascii(name);
+        if (const auto greek = std::ranges::find(kGreek, lower); greek != kGreek.end()) {
+            append_utf8(out, (name[0] < 'a' ? U'\u0391' : U'\u03B1') + static_cast<char32_t>(greek - kGreek.begin()));
+        } else if (lower.starts_with('#')) {
+            const bool hex = lower.starts_with("#x");
+            unsigned code = 0;
+            const char* const last = lower.data() + lower.size();
+            const auto read = std::from_chars(lower.data() + (hex ? 2 : 1), last, code, hex ? 16 : 10);
+            if (read.ec == std::errc{} && read.ptr == last && code > 0) append_utf8(out, static_cast<char32_t>(code));
+        }
+        title.remove_prefix(end + 1);
+    }
+    return out;
 }
 
 bool ends_with_sentence_punct(std::string_view s) {

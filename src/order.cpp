@@ -824,7 +824,85 @@ std::size_t join_interrupted(const Ctx& c, std::vector<Block>& blocks, std::vect
     return moved;
 }
 
+// A line of running text: as large as the text of the document, and no part of a table, a listing or a figure. (Its
+// font or its colour may be another one: a line full of names or links.)
+bool is_running_text(const Line& l, const StyleSheet& styles) {
+    if (l.figure > 0 || l.text.empty() || l.table || l.continues != 0 || !l.cells.empty() || l.gaps.size() > 1) return false;
+    if (l.tag != 0 || l.ocr != Line::Ocr::None) return false;   // placed by the tags; a scanned page
+    const Role role = styles.role_of(l);
+    return role != Role::Heading && role != Role::Caption && role != Role::Code &&
+           std::fabs(l.size - styles.body_size) <= 0.05f * styles.body_size;
+}
+
 }  // namespace
+
+std::size_t join_over_breaks(std::vector<Line>& lines, const StyleSheet& styles, float line_pitch) {
+    // `b` stands right below `a`, as the next line of a paragraph does.
+    const auto below = [&](const Line& a, const Line& b) {
+        const float step = b.baseline - a.baseline, size = std::max(a.size, 1.0f);
+        return a.page == b.page && step > 0 && step <= line_pitch * 1.35f * size && std::fabs(a.x0 - b.x0) <= 4.0f * size;
+    };
+    // The next line of running text begins a paragraph: set in after a full stop, or after a gap; in the next column
+    // after a full stop. A paragraph is only followed on its own page.
+    const auto begins = [&](const Line& a, const Line& b) {
+        const bool full_stop = text::ends_with_sentence_punct(a.text);
+        if (below(a, b)) return full_stop && b.x0 > a.x0 + 0.6f * a.size;
+        return full_stop || a.page != b.page || b.baseline > a.baseline;
+    };
+    // `b` belongs to the paragraph of `a`: also a line full of links or names, in the middle of a sentence.
+    const auto goes_on = [&](const Line& a, const Line& b) {
+        return below(a, b) && !text::ends_with_sentence_punct(a.text) && std::fabs(a.size - b.size) <= 0.05f * a.size;
+    };
+    std::vector<char> text(lines.size());
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        text[i] = is_running_text(lines[i], styles);
+        if (!text[i] || !starts_like_caption(lines[i].text) || (i > 0 && text[i - 1] && below(lines[i - 1], lines[i]))) continue;
+        text[i] = 0;   // a caption that is set like the text, with all its lines
+        while (i + 1 < lines.size() && is_running_text(lines[i + 1], styles) && below(lines[i], lines[i + 1])) text[++i] = 0;
+    }
+    const auto rotate = [&](std::size_t first, std::size_t middle, std::size_t last) {
+        const auto at = [](std::size_t k) { return static_cast<std::ptrdiff_t>(k); };
+        std::rotate(lines.begin() + at(first), lines.begin() + at(middle), lines.begin() + at(last));
+        std::rotate(text.begin() + at(first), text.begin() + at(middle), text.begin() + at(last));
+    };
+
+    std::size_t joined = 0;
+    for (std::size_t i = 1; i + 2 < lines.size(); ++i) {
+        // The last line of a column of running text, in the middle of a sentence ...
+        const Line& end = lines[i];
+        if (!text[i] || !text[i - 1] || text[i + 1] || !below(lines[i - 1], end) || below(end, lines[i + 1])) continue;
+        if (text::ends_with_sentence_punct(end.text) || text::word_count(end.text) < 4) continue;
+        // ... the next running text begins in lower case, at the top of a block, and no heading stands between ...
+        std::size_t next = i + 1;
+        while (next < lines.size() && !text[next] && styles.role_of(lines[next]) != Role::Heading) ++next;
+        if (next == lines.size() || !text[next] || lines[next].page > end.page + 1 || below(lines[next - 1], lines[next])) continue;
+        const std::string_view rest = lines[next].text;
+        if (!starts_lower(rest) || std::ispunct(static_cast<unsigned char>(rest.front() == '(' ? 'a' : rest.front())) != 0) continue;
+        // ... and the line is full: its paragraph, or the column where it goes on, shows that the next word had no room.
+        float edge = end.x1;
+        for (std::size_t k = i; k > 0 && k + 8 > i && text[k - 1] && below(lines[k - 1], lines[k]); --k) edge = std::max(edge, lines[k - 1].x1);
+        if (next + 1 < lines.size() && below(lines[next], lines[next + 1])) edge = std::max(edge, end.x0 + lines[next].x1 - lines[next].x0);
+        const auto word = static_cast<float>(std::min(rest.find(' '), rest.size()));
+        if (edge - end.x1 > 0.6f * end.size * (word + 1.0f)) continue;
+
+        // What stands between, on the page where the text goes on: behind the end of the paragraph.
+        const int page = end.page;
+        std::size_t first = i + 1;
+        while (lines[first].page != lines[next].page) ++first;
+        std::size_t stop = next + 1;
+        while (stop < lines.size() && (text[stop] || goes_on(lines[stop - 1], lines[stop])) && !begins(lines[stop - 1], lines[stop])) ++stop;
+        rotate(first, next, stop);
+        // What stands below the text on its own page: before the paragraph - unless that came over a page break, too.
+        std::size_t begin = i;
+        while (begin > 0 && (text[begin - 1] || goes_on(lines[begin - 1], lines[begin])) && !begins(lines[begin - 1], lines[begin])) --begin;
+        const bool came_over = begin > 0 && text[begin - 1] && lines[begin - 1].page != page &&
+                               !text::ends_with_sentence_punct(lines[begin - 1].text);
+        if (!came_over) rotate(begin, i + 1, first);
+        ++joined;
+        i = first + (stop - next) - 1;
+    }
+    return joined;
+}
 
 bool order_page(std::vector<Line>& lines, const OrderOptions& options, OrderReport& report) {
     if (lines.size() < kMinLines || lines.size() > kMaxLines) return false;

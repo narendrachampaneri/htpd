@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 824 507" role="img" aria-label="htpd ask prints the lines of a PDF that answer a question, with their pages">
+<rect width="824" height="507" rx="10" fill="#0f172a"/>
+<path d="M0 38V10A10 10 0 0 1 10 0H814A10 10 0 0 1 824 10V38Z" fill="#1e293b"/>
+<circle cx="22" cy="19" r="6" fill="#ed6a5e"/>
+<circle cx="42" cy="19" r="6" fill="#f5bf4f"/>
+<circle cx="62" cy="19" r="6" fill="#62c554"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="14">
+<text x="24" y="66" fill="#60a5fa">$</text>
+<text x="41" y="66" fill="#f8fafc" xml:space="preserve">htpd ask beaglebone.pdf &quot;Can I connect a 5 V signal to a pin?&quot;</text>
+<text x="24" y="87" fill="#5eead4" xml:space="preserve">[p 64 | 7.1 Expansion Connectors]</text>
+<text x="24" y="108" fill="#cbd5e1" xml:space="preserve">The expansion interface on the board is comprised of two 46 pin connectors. All signals on</text>
+<text x="24" y="129" fill="#cbd5e1" xml:space="preserve">the expansion headers are 3.3V unless otherwise indicated.</text>
+<text x="24" y="150" fill="#cbd5e1" xml:space="preserve">NOTE: Do not connect 5V logic level signals to these pins or the board will be damaged. &#x27;&#x27;&#x27;</text>
+<text x="24" y="192" fill="#5eead4" xml:space="preserve">[p 67 | 7.1.2 Connector P9]</text>
+<text x="24" y="213" fill="#cbd5e1" xml:space="preserve">PWR_BUT is a 5V level as pulled up internally by the TPS65217C. It is activated by pulling</text>
+<text x="24" y="234" fill="#cbd5e1" xml:space="preserve">the signal to GND.</text>
+<text x="24" y="255" fill="#94a3b8" xml:space="preserve">...</text>
+<text x="24" y="297" fill="#60a5fa">$</text>
+<text x="41" y="297" fill="#f8fafc" xml:space="preserve">htpd ask beaglebone.pdf &quot;Which power supply do I need?&quot;</text>
+<text x="24" y="318" fill="#5eead4" xml:space="preserve">[p 69 | 7.2 Power Jack]</text>
+<text x="24" y="339" fill="#cbd5e1" xml:space="preserve">The board requires a regulated 5VDC +/-.25V supply at 1A. A higher current rating may be</text>
+<text x="24" y="360" fill="#cbd5e1" xml:space="preserve">needed if capes are plugged into the expansion headers. Using a higher current power supply</text>
+<text x="24" y="381" fill="#cbd5e1" xml:space="preserve">will not damage the board.</text>
+<text x="24" y="423" fill="#5eead4" xml:space="preserve">[p 29 | 5.8 Power Sources]</text>
+<text x="24" y="444" fill="#cbd5e1" xml:space="preserve">The board can be powered from four different sources:</text>
+<text x="24" y="465" fill="#cbd5e1" xml:space="preserve">• A USB port on a PC</text>
+<text x="24" y="486" fill="#94a3b8" xml:space="preserve">...</text>
+</g>
+</svg>

@@ -40,11 +40,19 @@ struct OrderOptions {
 struct OrderReport {
     std::size_t pages = 0;                // pages whose order changed
     std::size_t lines_split = 0;          // lines of two columns stored as one, cut into their columns
+    std::size_t joined = 0;               // paragraphs that go on past a table or a note at the end of a column or page
     std::vector<int> page_numbers;        // 0-based, the first few
 };
 
 // Puts the lines of one page (display space, stored order) into reading order. Returns true when the
 // order changed; `report` counts what was done.
 bool order_page(std::vector<Line>& lines, const OrderOptions& options, OrderReport& report);
+
+// A paragraph that the end of a column or a page cuts in the middle of a sentence, with a table, a figure or a note
+// before the place where it goes on: the paragraph is read to its end first. What stands between them at the top of the
+// new page or column comes behind it; what stands below it on its own page (a footnote, a table at the bottom) comes
+// before it. `lines` are those of the whole document, in reading order. No line leaves its page. Returns how many
+// paragraphs were put together.
+std::size_t join_over_breaks(std::vector<Line>& lines, const StyleSheet& styles, float line_pitch);
 
 }  // namespace htpd

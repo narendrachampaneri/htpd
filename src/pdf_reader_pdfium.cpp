@@ -6,11 +6,15 @@
 #include "htpd/pdf_reader.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <format>
 #include <functional>
+#include <map>
 #include <memory>
+#include <set>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
@@ -20,8 +24,10 @@
 #include <fpdf_edit.h>
 #include <fpdf_structtree.h>
 #include <fpdf_text.h>
+#include <fpdf_transformpage.h>
 #include <fpdfview.h>
 
+#include "htpd/signs.hpp"
 #include "htpd/text.hpp"
 
 namespace htpd {
@@ -44,8 +50,12 @@ struct PageCloser {
 struct TextPageCloser {
     void operator()(FPDF_TEXTPAGE p) const { FPDFText_ClosePage(p); }
 };
+struct BitmapCloser {
+    void operator()(FPDF_BITMAP p) const { FPDFBitmap_Destroy(p); }
+};
 using PagePtr = std::unique_ptr<std::remove_pointer_t<FPDF_PAGE>, PageCloser>;
 using TextPagePtr = std::unique_ptr<std::remove_pointer_t<FPDF_TEXTPAGE>, TextPageCloser>;
+using BitmapPtr = std::unique_ptr<std::remove_pointer_t<FPDF_BITMAP>, BitmapCloser>;
 
 std::string last_error_text() {
     switch (FPDF_GetLastError()) {
@@ -196,6 +206,12 @@ constexpr bool is_space_like(char32_t cp) {
 
 constexpr bool is_invisible(char32_t cp) {
     return cp == 0x00AD || (cp >= 0x200B && cp <= 0x200F) || cp == 0x2060 || cp == 0xFEFF;
+}
+
+// An accent set by itself over or under a letter: ` ¨ ¯ ´ ¸ ˆ ˇ ˘ ˙ ˚ ˛ ˜ ˝ and the combining marks.
+constexpr bool is_accent(char32_t cp) {
+    return cp == U'`' || cp == 0x00A8 || cp == 0x00AF || cp == 0x00B4 || cp == 0x00B8 || (cp >= 0x02C6 && cp <= 0x02DD) ||
+           (cp >= 0x0300 && cp <= 0x036F);
 }
 
 std::string meta_text(FPDF_DOCUMENT doc, const char* tag) {
@@ -457,6 +473,10 @@ PageTags read_tags(FPDF_PAGE page) {
     return tags;
 }
 
+Box common_part(const Box& a, const Box& b) {
+    return {std::max(a.x0, b.x0), std::max(a.y0, b.y0), std::min(a.x1, b.x1), std::min(a.y1, b.y1)};
+}
+
 // What the marks of a text object say: its marked-content ID and whether it is
 // an /Artifact (content that is not part of the document: header, footer, page
 // number, watermark). PDFium does not give the value of a name in a mark's
@@ -485,10 +505,358 @@ ObjectMarks object_marks(FPDF_PAGEOBJECT object) {
     return marks;
 }
 
+// The crops of a form (a picture placed on the page), in display space: for each text object in it what is
+// left of `area` inside the clip paths around it (their bounding boxes: a path is never larger than its box).
+void find_crops(FPDF_PAGEOBJECT object, const Affine& to_display, Box area,
+                std::unordered_map<FPDF_PAGEOBJECT, Box>& crops) {
+    const int type = FPDFPageObj_GetType(object);
+    if (type != FPDF_PAGEOBJ_TEXT && type != FPDF_PAGEOBJ_FORM) return;
+    const FPDF_CLIPPATH clip = FPDFPageObj_GetClipPath(object);
+    const int paths = FPDFClipPath_CountPaths(clip);
+    for (int p = 0; p < paths; ++p) {
+        Box box{INFINITY, INFINITY, -INFINITY, -INFINITY};
+        const int segments = FPDFClipPath_CountPathSegments(clip, p);
+        for (int s = 0; s < segments; ++s) {
+            float x = 0, y = 0, dx = 0, dy = 0;
+            if (!FPDFPathSegment_GetPoint(FPDFClipPath_GetPathSegment(clip, p, s), &x, &y)) continue;
+            to_display.apply(x, y, dx, dy);
+            box = {std::min(box.x0, dx), std::min(box.y0, dy), std::max(box.x1, dx), std::max(box.y1, dy)};
+        }
+        if (box.x0 <= box.x1) area = common_part(area, box);
+    }
+    if (type == FPDF_PAGEOBJ_TEXT) {
+        crops.emplace(object, area);
+        return;
+    }
+    FS_MATRIX m{1, 0, 0, 1, 0, 0};
+    FPDFPageObj_GetMatrix(object, &m);
+    const Affine inside = then(Affine{m.a, m.b, m.c, m.d, m.e, m.f}, to_display);
+    const int objects = FPDFFormObj_CountObjects(object);
+    for (int i = 0; i < objects; ++i) {
+        find_crops(FPDFFormObj_GetObject(object, static_cast<unsigned long>(i)), inside, area, crops);
+    }
+}
+
+// Which characters nobody can see because a picture was cropped: it often still holds the whole page of an
+// older version of the document. They are judged in pieces - a line, or the part of it that has one crop: a
+// piece of which anything can be seen stays whole. Everything else stays too: text outside the page or under
+// a frame of the page itself, and all of a page that shows no text (there the text lies in the wrong place).
+std::vector<bool> hidden_characters(FPDF_PAGE page, FPDF_TEXTPAGE tp, int count, const Affine& to_display) {
+    constexpr Box kNoCrop{-INFINITY, -INFINITY, INFINITY, INFINITY};
+    std::vector<bool> hidden(static_cast<std::size_t>(std::max(count, 0)), false);
+    std::unordered_map<FPDF_PAGEOBJECT, Box> crops;
+    const int objects = FPDFPage_CountObjects(page);
+    for (int i = 0; i < objects; ++i) {
+        const FPDF_PAGEOBJECT object = FPDFPage_GetObject(page, i);
+        if (FPDFPageObj_GetType(object) == FPDF_PAGEOBJ_FORM) find_crops(object, to_display, kNoCrop, crops);
+    }
+    const auto display_box = [&](double xa, double ya, double xb, double yb) {
+        float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        to_display.apply(static_cast<float>(xa), static_cast<float>(ya), x0, y0);
+        to_display.apply(static_cast<float>(xb), static_cast<float>(yb), x1, y1);
+        return Box{std::min(x0, x1), std::min(y0, y1), std::max(x0, x1), std::max(y0, y1)};
+    };
+    // A form that shows on more than three quarters of the page is no cropped picture but the page itself.
+    FS_RECTF edges{};
+    FPDF_GetPageBoundingBox(page, &edges);
+    const Box whole = display_box(edges.left, edges.bottom, edges.right, edges.top);
+    std::erase_if(crops, [&](const auto& entry) {
+        const Box seen = common_part(entry.second, whole);
+        return seen.width() > 0 && seen.height() > 0 &&
+               seen.width() * seen.height() > 0.75f * whole.width() * whole.height();
+    });
+    if (crops.empty()) return hidden;
+
+    bool page_shows_text = false;
+    Box crop = kNoCrop;        // of the piece
+    int begin = 0;             // its first character
+    bool has_text = false, seen = false;
+    const auto end_piece = [&](int end) {
+        if (has_text && !seen) std::fill(hidden.begin() + begin, hidden.begin() + end, true);
+        page_shows_text |= seen;
+        begin = end;
+        has_text = seen = false;
+    };
+    for (int i = 0; i < count; ++i) {
+        const char32_t cp = FPDFText_GetUnicode(tp, i);
+        if (cp == U'\r' || cp == U'\n') end_piece(i);
+        if (cp <= 0x20 || is_space_like(cp) || FPDFText_IsGenerated(tp, i) == 1) continue;
+        const auto it = crops.find(FPDFText_GetTextObject(tp, i));
+        const Box& own = it != crops.end() ? it->second : kNoCrop;
+        if (own != crop) {
+            end_piece(i);
+            crop = own;
+        }
+        has_text = true;
+        double left = 0, right = 0, bottom = 0, top = 0, origin_x = 0, origin_y = 0;
+        if (!FPDFText_GetCharBox(tp, i, &left, &right, &bottom, &top) ||
+            !FPDFText_GetCharOrigin(tp, i, &origin_x, &origin_y)) {
+            seen = true;   // its place is not known
+            continue;
+        }
+        const auto cut_away = [&](const Box& b) {
+            return b.x1 <= crop.x0 || b.x0 >= crop.x1 || b.y1 <= crop.y0 || b.y0 >= crop.y1;
+        };
+        // Its box and the point where it starts: some fonts give a wrong box.
+        seen |= !cut_away(display_box(left, bottom, right, top)) ||
+                !cut_away(display_box(origin_x, origin_y, origin_x, origin_y));
+    }
+    end_piece(count);
+    if (!page_shows_text) std::ranges::fill(hidden, false);
+    return hidden;
+}
+
+// The text matrix `m` turns the text on the page: a vertical label, a watermark.
+bool is_rotated(const FS_MATRIX& m, const Affine& to_display) {
+    const float dx = to_display.a * m.a + to_display.c * m.b;
+    const float dy = to_display.b * m.a + to_display.d * m.b;
+    return (dx != 0 || dy != 0) && std::fabs(std::atan2(dy, dx)) > kMaxTilt;
+}
+
+// A code without a meaning: the PDF says nothing about what the character is.
+constexpr bool is_no_character(char32_t cp) {
+    return cp < 0x20 || (cp >= 0x7F && cp < 0xA0) || signs::is_private(cp) || (cp >= 0xFFF0 && cp <= 0xFFFF);
+}
+
+// What single characters of a page look like, cut out of the drawing of their text.
+class CharacterPictures {
+public:
+    CharacterPictures(FPDF_DOCUMENT doc, FPDF_PAGE page, FPDF_TEXTPAGE tp) : doc_(doc), page_(page), tp_(tp) {}
+
+    struct Look {
+        std::array<int, 4> box{};   // in 1/50 of the font size, from the point where the character starts
+        bool seen = false;          // it draws something (without its picture: it has a box)
+        bool whole = false;         // ... and all of it is in the picture
+        signs::Picture picture{};
+    };
+
+    // Of the character i of PDFium's list. Without its picture: only the box, which is much faster.
+    Look look(int i, bool with_picture);
+
+private:
+    // On one page no more than this many pixels are drawn, and a character that is looked at counts as so many: a
+    // page made to be slow is not read to its end. Of 1,359 pages of articles none needs a tenth of it.
+    static constexpr double kMostWork = 4e7, kWorkOfLook = 2e4;
+
+    struct Drawing {
+        FPDF_PAGEOBJECT object = nullptr;      // a piece of text
+        BitmapPtr bitmap;
+        double left = 0, top = 0, scale = 0;   // its corner in the space of the object; pixels per unit
+    };
+    const Drawing& drawing_of(FPDF_PAGEOBJECT object, const FS_MATRIX& place, float size);
+
+    FPDF_DOCUMENT doc_;
+    FPDF_PAGE page_;
+    FPDF_TEXTPAGE tp_;
+    Drawing drawing_;   // the last one: the characters come piece by piece
+    double work_ = 0;
+};
+
+constexpr int kFine = signs::kSide * 3;   // a place of the picture is measured at 3 x 3 points
+
+const CharacterPictures::Drawing& CharacterPictures::drawing_of(FPDF_PAGEOBJECT object, const FS_MATRIX& place, float size) {
+    Drawing& d = drawing_;
+    if (d.object == object) return d;
+    d = {};
+    d.object = object;
+    float left = 0, bottom = 0, right = 0, top = 0;
+    if (!FPDFPageObj_GetBounds(object, &left, &bottom, &right, &top)) return d;
+    d.left = left;
+    d.top = top;
+    d.scale = kFine / (signs::kSpan * std::fabs(size) * std::hypot(place.c, place.d));
+    constexpr double kMaxPixels = 4e6;
+    const double pixels = (right - left) * d.scale * (top - bottom) * d.scale;
+    if (pixels > kMaxPixels || (work_ += pixels) > kMostWork) return d;
+    d.bitmap.reset(FPDFTextObj_GetRenderedBitmap(doc_, page_, object, static_cast<float>(d.scale)));
+    return d;
+}
+
+CharacterPictures::Look CharacterPictures::look(int i, bool with_picture) {
+    Look result;
+    const FPDF_PAGEOBJECT object = FPDFText_GetTextObject(tp_, i);
+    FS_MATRIX m{}, place{};   // of the text on the page, and in the space of its object (the form it stands in)
+    float size = 0;
+    double x = 0, y = 0, left = 0, right = 0, bottom = 0, top = 0;
+    if (object == nullptr || !FPDFText_GetMatrix(tp_, i, &m) || !FPDFPageObj_GetMatrix(object, &place) ||
+        !FPDFTextObj_GetFontSize(object, &size) || !FPDFText_GetCharOrigin(tp_, i, &x, &y) ||
+        !FPDFText_GetCharBox(tp_, i, &left, &right, &bottom, &top)) {
+        return result;
+    }
+    const double turn = static_cast<double>(m.a) * m.d - static_cast<double>(m.b) * m.c;
+    const double turn_in_object = static_cast<double>(place.a) * place.d - static_cast<double>(place.b) * place.c;
+    if (size == 0 || std::fabs(turn) < 1e-9 || std::fabs(turn_in_object) < 1e-9) return result;
+    // Back from the page to the text: how far a point is from the start of the character, in font sizes.
+    const auto from_start = [&](double px, double py) {
+        const double dx = px - x, dy = py - y;
+        return std::pair{(m.d * dx - m.c * dy) / turn / size, (m.a * dy - m.b * dx) / turn / size};
+    };
+    double u0 = INFINITY, u1 = -INFINITY, v0 = INFINITY, v1 = -INFINITY;
+    for (const auto& [px, py] : {std::pair{left, bottom}, {left, top}, {right, bottom}, {right, top}}) {
+        const auto [u, v] = from_start(px, py);
+        u0 = std::min(u0, u);
+        u1 = std::max(u1, u);
+        v0 = std::min(v0, v);
+        v1 = std::max(v1, v);
+    }
+    const auto rounded = [](double v) { return static_cast<int>(std::lround(std::clamp(v, -9.0, 9.0) * 50)); };
+    result.box = {rounded(u0), rounded(u1), rounded(v0), rounded(v1)};
+    result.seen = u1 - u0 >= 0.01 && v1 - v0 >= 0.01;   // a space has no box
+    if (!with_picture || !result.seen || (work_ += kWorkOfLook) > kMostWork) return result;
+    constexpr double kLeft = -signs::kLeft, kRight = kLeft + signs::kSpan, kTop = signs::kAbove, kBottom = kTop - signs::kSpan;
+    constexpr double kOver = 0.05;
+    const bool fits = u0 > kLeft - kOver && u1 < kRight + kOver && v0 > kBottom - kOver && v1 < kTop + kOver;
+
+    const Drawing& d = drawing_of(object, place, size);
+    if (!d.bitmap) return result;   // it was too large to be drawn, or it could not be
+    // The start of the character in the space of the object.
+    const double tx = (m.d * (x - m.e) - m.c * (y - m.f)) / turn, ty = (m.a * (y - m.f) - m.b * (x - m.e)) / turn;
+    const auto* pixels = static_cast<const std::uint8_t*>(FPDFBitmap_GetBuffer(d.bitmap.get()));
+    const int width = FPDFBitmap_GetWidth(d.bitmap.get()), height = FPDFBitmap_GetHeight(d.bitmap.get());
+    const int stride = FPDFBitmap_GetStride(d.bitmap.get());
+    std::array<int, signs::kSide * signs::kSide> ink{};
+    for (int row = 0; row < kFine; ++row) {
+        const double v = kTop - (row + 0.5) * signs::kSpan / kFine;
+        for (int column = 0; column < kFine; ++column) {
+            const double u = kLeft + (column + 0.5) * signs::kSpan / kFine;
+            constexpr double kNextTo = 0.03;
+            if (u < u0 - kNextTo || u > u1 + kNextTo) continue;   // of the character before or after it
+            const double px = place.a * (tx + u * size) + place.c * (ty + v * size) + place.e;
+            const double py = place.b * (tx + u * size) + place.d * (ty + v * size) + place.f;
+            const int across = static_cast<int>(std::floor((px - d.left) * d.scale));
+            const int down = static_cast<int>(std::floor((d.top - py) * d.scale));
+            if (across < 0 || down < 0 || across >= width || down >= height) continue;
+            const std::uint8_t coverage = pixels[static_cast<std::ptrdiff_t>(down) * stride + 4 * across + 3];
+            ink[static_cast<std::size_t>(row / 3 * signs::kSide + column / 3)] += coverage;
+        }
+    }
+    const int most = std::ranges::max(ink);
+    result.seen = most >= 9 * 40;
+    result.whole = result.seen && fits;
+    if (result.whole) {
+        std::ranges::transform(ink, result.picture.begin(), [&](int v) { return static_cast<std::uint8_t>(v * 255 / most); });
+    }
+    return result;
+}
+
+// One glyph for two characters ("=" and the stroke through it): PDFium gives each of them the box of the glyph.
+bool is_part_of_glyph(FPDF_TEXTPAGE tp, int i, int count) {
+    const auto box = [&](int k) {
+        std::array<double, 4> b{};
+        FPDFText_GetCharBox(tp, k, &b[0], &b[1], &b[2], &b[3]);
+        return b;
+    };
+    const auto same = [&](int k) {
+        return k >= 0 && k < count && FPDFText_GetTextObject(tp, k) == FPDFText_GetTextObject(tp, i) && box(k) == box(i);
+    };
+    return same(i - 1) || same(i + 1);
+}
+
+// With the tag of the subset ("ABCDEF+Name").
+std::string font_name(FPDF_FONT font) {
+    std::string name(FPDFFont_GetBaseFontName(font, nullptr, 0), '\0');
+    FPDFFont_GetBaseFontName(font, name.data(), name.size());
+    while (name.ends_with('\0')) name.pop_back();
+    return name;
+}
+
+// What the pages read so far have shown of a font, for its signs.
+struct SignFont {
+    bool text = false;   // a font of text: what the PDF says about its characters is believed
+    std::map<std::pair<char32_t, std::array<int, 4>>, signs::Reading> seen;   // by code and box
+};
+using SignFonts = std::unordered_map<std::string, SignFont>;   // by name
+
+// Signs that the PDF gives a wrong code or none, read from what they look like (signs.hpp): position in PDFium's
+// list -> the sign, or 0 for a character without a code that is not certain.
+//
+// Wrong codes stand in fonts that hold only a few signs. In a font of text the PDF is believed: one that shows a word
+// (three letters or digits side by side, not all the same) or 20 different characters on a page, or a letter or digit
+// that is what the PDF says and that no sign looks like.
+std::unordered_map<int, char32_t> read_signs(FPDF_DOCUMENT doc, FPDF_PAGE page, FPDF_TEXTPAGE tp, int count,
+                                             const Affine& to_display, SignFonts& fonts) {
+    constexpr std::size_t kCharactersOfText = 20, kLettersOfWord = 3;
+    struct OnPage {
+        SignFont* font = nullptr;
+        std::set<char32_t> codes;
+    };
+    struct Character {
+        int i;
+        char32_t code;   // 0: without a meaning
+        SignFont* font;
+        signs::Reading reading;
+    };
+    std::unordered_map<FPDF_FONT, OnPage> on_page;
+    std::vector<Character> characters;
+    FPDF_PAGEOBJECT object = nullptr;   // the text around the character
+    OnPage* used = nullptr;             // its font
+    std::u32string word;                // letters and digits of the font side by side
+    for (int i = 0; i < count; ++i) {
+        const FPDF_PAGEOBJECT own = FPDFText_GetTextObject(tp, i);
+        const char32_t cp = FPDFText_GetUnicode(tp, i);
+        const bool letter = cp < 0x80 && std::isalnum(static_cast<int>(cp));
+        if (own == nullptr || !letter) word.clear();
+        if (own == nullptr) continue;
+        if (own != object) {
+            object = own;
+            const FPDF_FONT pdf_font = FPDFTextObj_GetFont(object);
+            const OnPage* const before = used;
+            used = &on_page[pdf_font];
+            if (used != before) word.clear();
+            if (used->font == nullptr) used->font = &fonts[font_name(pdf_font)];
+        }
+        if (letter) word += cp;
+        used->font->text |= word.size() >= kLettersOfWord && word.find_first_not_of(word.front()) != word.npos;
+        const bool no_code = is_no_character(cp);
+        if ((used->font->text && !no_code) || is_space_like(cp) || FPDFText_IsHyphen(tp, i) == 1 ||
+            is_part_of_glyph(tp, i, count)) {
+            continue;
+        }
+        if (!signs::is_private(cp)) used->codes.insert(cp);
+        used->font->text |= used->codes.size() >= kCharactersOfText;
+        characters.push_back({i, no_code && !signs::is_private(cp) ? U'\0' : cp, used->font, {}});
+    }
+
+    CharacterPictures pictures(doc, page, tp);
+    std::vector<Character> wrong;   // when their font is no font of text
+    for (Character& c : characters) {
+        FS_MATRIX m{};
+        if ((c.font->text && c.code != 0) || !FPDFText_GetMatrix(tp, c.i, &m) || is_rotated(m, to_display)) continue;
+        CharacterPictures::Look look = pictures.look(c.i, c.code == 0 && !c.font->text);
+        if (c.code == 0) {
+            if (!look.seen) continue;
+            if (look.whole) c.reading = signs::read(look.picture, 0);
+        } else {
+            auto known = c.font->seen.find({c.code, look.box});
+            if (known == c.font->seen.end()) {
+                look = pictures.look(c.i, true);
+                if (!look.whole) continue;
+                known = c.font->seen.emplace(std::pair{c.code, look.box}, signs::read(look.picture, c.code)).first;
+            }
+            c.reading = known->second;
+        }
+        c.font->text |= c.reading.letter;
+        if (c.code == 0 || c.reading.sign != 0) wrong.push_back(c);
+    }
+
+    std::unordered_map<int, char32_t> signs;
+    for (const Character& c : wrong) {
+        char32_t sign = c.font->text ? U'\0' : c.reading.sign;
+        if (c.code != 0 && sign != 0) {
+            // Two signs of a font can have the same code and the same box: each is judged by its own picture.
+            const CharacterPictures::Look look = pictures.look(c.i, true);
+            sign = look.whole ? signs::read(look.picture, c.code).sign : U'\0';
+        }
+        if (c.code == 0 || sign != 0) signs.emplace(c.i, sign);
+    }
+    return signs;
+}
+
 }  // namespace
 
 struct PdfDocument::Impl {
     FPDF_DOCUMENT doc = nullptr;
+    SignFonts sign_fonts;
+    std::set<std::tuple<std::string, char32_t, std::array<int, 4>>> drawn;   // by drawn_characters()
     // Font name -> position in `fonts`, filled while pages are read. Position
     // 0 stands for "unknown font". Fonts are often embedded as subsets named
     // "ABCDEF+Name"; the tag before '+' is dropped so that all subsets of one
@@ -504,7 +872,7 @@ struct PdfDocument::Impl {
             if (fonts.size() >= 0xFFFF) return 0;   // absurd number of fonts: treat as unknown
             it->second = static_cast<std::uint16_t>(fonts.size());
             FontState& font = fonts.emplace_back();
-            font.name = std::string(name);
+            font.name = text::sanitize_utf8(name);   // a PDF may store the name in any encoding
             font.italic = italic_flag || name_says_italic(name);
             font.monospace = fixed_pitch_flag || name_says_monospace(name);
         }
@@ -604,6 +972,33 @@ Result<Image> PdfDocument::render(int index, const Box& region, float scale, boo
         }
     }
     return image;
+}
+
+Result<std::vector<DrawnCharacter>> PdfDocument::drawn_characters(int index) const {
+    const PagePtr page(FPDF_LoadPage(impl_->doc, index));
+    const TextPagePtr text_page(page ? FPDFText_LoadPage(page.get()) : nullptr);
+    if (!text_page) return fail(std::format("cannot load page {}: {}", index + 1, last_error_text()));
+    const FPDF_TEXTPAGE tp = text_page.get();
+    CharacterPictures pictures(impl_->doc, page.get(), tp);
+    std::vector<DrawnCharacter> characters;
+    for (int i = 0; i < FPDFText_CountChars(tp); ++i) {
+        const FPDF_PAGEOBJECT object = FPDFText_GetTextObject(tp, i);
+        const char32_t cp = FPDFText_GetUnicode(tp, i);
+        if (object == nullptr || is_space_like(cp) || FPDFText_IsGenerated(tp, i) == 1) continue;
+        DrawnCharacter& c = characters.emplace_back();
+        c.font = font_name(FPDFTextObj_GetFont(object));
+        if (FPDFText_IsHyphen(tp, i) == 1) {
+            c.code = U'-';   // at the end of a line: PDFium marks it with a code of its own
+        } else if (!is_no_character(cp) || signs::is_private(cp)) {
+            c.code = cp;
+        }
+        c.box = pictures.look(i, false).box;
+        if (impl_->drawn.insert({c.font, c.code, c.box}).second || c.code == 0) {
+            const CharacterPictures::Look look = pictures.look(i, true);
+            if (look.whole) c.picture = look.picture;
+        }
+    }
+    return characters;
 }
 
 // The straight lines of a path object, in display space: its horizontal and vertical segments
@@ -730,13 +1125,9 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
 
     PageText out;
     out.index = index;
-    out.width = FPDF_GetPageWidthF(page.get());
+    out.width = FPDF_GetPageWidthF(page.get());   // as the page is shown, after /Rotate
     out.height = FPDF_GetPageHeightF(page.get());
     out.user_to_display = page_affine(page.get(), out.width, out.height);
-    // The size above is the size before /Rotate; a quarter turn swaps it.
-    if (std::fabs(out.user_to_display.a) < 0.5f && std::fabs(out.user_to_display.b) > 0.5f) {
-        std::swap(out.width, out.height);
-    }
 
     // Picture objects, in display space as the page is drawn (before any turn
     // of the text below): the places where OCR may find text.
@@ -794,6 +1185,9 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
     }
     const Affine& to_display = out.user_to_display;
     if (count > 0) out.glyphs.reserve(static_cast<std::size_t>(count));
+    const std::vector<bool> hidden = hidden_characters(page.get(), tp, count, to_display);
+    const std::unordered_map<int, char32_t> signs =
+        read_signs(impl_->doc, page.get(), tp, count, to_display, impl_->sign_fonts);
 
     // The last character that was kept, for measuring the fonts.
     struct Previous {
@@ -863,6 +1257,10 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
     for (int i = 0; i < count; ++i) {
         const int first_index = i;
         char32_t cp = FPDFText_GetUnicode(tp, i);
+        if (hidden[static_cast<std::size_t>(i)]) {
+            out.skipped_hidden += cp > 0x20 && !is_space_like(cp);
+            continue;
+        }
         bool from_span = false;
         if (i >= span_end) {
             span_text.clear();
@@ -922,6 +1320,17 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
             from_span = true;
             cp = span_text[span_next];
         }
+        bool from_shape = false;
+        if (const auto sign = signs.find(i); sign != signs.end() && !from_span) {
+            const bool no_code = is_no_character(cp);
+            from_shape = sign->second != 0;
+            if (from_shape) {
+                ++out.signs[{no_code ? U'\0' : cp, sign->second}];
+                cp = sign->second;
+            } else if (cp < 0x20 || cp == 0x7F || cp > 0xFFFD) {
+                ++out.unread;   // left out below
+            }
+        }
 
         // PDFium may report UTF-16 units; join a surrogate pair into one code point.
         if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < count) {
@@ -938,7 +1347,9 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
             // A space PDFium adds itself, placed back inside the glyph before it,
             // where the next glyph follows with almost no gap: no space of the
             // text, but a split between glyphs that make one word together
-            // (Gujarati, Hindi). A real space leaves a gap of a fifth of the font size.
+            // (Gujarati, Hindi, an accent set by itself), or a glyph set back to the
+            // left (an index below another). A real space leaves a gap of a fifth of the
+            // font size - but not always behind an italic f, which leans over the gap.
             if (FPDFText_IsGenerated(tp, i) == 1 && !out.glyphs.empty() && !out.glyphs.back().is_space && i > 0 &&
                 i + 1 < count) {
                 double l = 0, r = 0, b = 0, t = 0, pl = 0, pr = 0, pb = 0, pt = 0, nl = 0, nr = 0, nb = 0, nt = 0;
@@ -949,7 +1360,9 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
                     to_display.apply(static_cast<float>(pr), static_cast<float>(pb), px, py);
                     to_display.apply(static_cast<float>(nl), static_cast<float>(nb), nx, ny);
                     const float size_here = out.glyphs.back().size;
-                    if (x < px - 0.5f && std::fabs(ny - py) < size_here && nx - px < 0.2f * size_here) continue;
+                    const char32_t before = out.glyphs.back().cp;
+                    const bool one_word = text::is_indic(before) || is_accent(before) || nx < x;
+                    if (one_word && x < px - 0.5f && std::fabs(ny - py) < size_here && nx - px < 0.2f * size_here) continue;
                 }
             }
             Glyph space;
@@ -961,7 +1374,7 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
         // Line breaks are rebuilt from geometry, so PDFium's are dropped, as
         // are other control and zero-width characters.
         if (cp < 0x20 || cp == 0x7F || cp == 0xFFFE || cp == 0xFFFF || is_invisible(cp)) continue;
-        if (FPDFText_HasUnicodeMapError(tp, i) == 1) ++out.unmapped;
+        if (FPDFText_HasUnicodeMapError(tp, i) == 1 && !from_shape) ++out.unmapped;
 
         double left = 0, right = 0, bottom = 0, top = 0, origin_x = 0, origin_y = 0;
         const bool has_box = FPDFText_GetCharBox(tp, i, &left, &right, &bottom, &top) != 0;
@@ -984,10 +1397,7 @@ Result<PageText> PdfDocument::read_page(int index, bool with_tags) const {
         if (FPDFText_GetMatrix(tp, i, &m)) {
             const float vertical_scale = std::hypot(m.c, m.d);
             if (vertical_scale > 0) size *= vertical_scale;
-
-            const float dx = to_display.a * m.a + to_display.c * m.b;
-            const float dy = to_display.b * m.a + to_display.d * m.b;
-            if ((dx != 0 || dy != 0) && std::fabs(std::atan2(dy, dx)) > kMaxTilt) {
+            if (is_rotated(m, to_display)) {
                 ++out.skipped_rotated;
                 continue;
             }

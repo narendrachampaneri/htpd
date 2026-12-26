@@ -113,7 +113,7 @@ Fields of HTPD (under `htpd:`):
 | `order` | Position in the document, starting at 1. |
 | `number` | The section number as printed: `"3.1"`, `"A.1"`; for "Appendix B" it is `"B"`. Missing when the heading has no number. |
 | `level` | Depth of the heading: 1 = chapter, 2 = section below a chapter, ... |
-| `heading_from` | How the heading was found: `bookmark` (a bookmark of the PDF), `numbering` (a numbered heading found in the text), `font-size` (a large line without a number), `contents` (an entry of a table of contents printed in the document, found as a title in the text; its number comes from the contents, also where the text shows the title without it), `running-title` (a document with few headings: the running header of the pages changes here, and its text is the title), `pages` (a part of a long stretch of text, cut by pages: see 3.3), `tags` (a heading of the PDF's own structure tree, H or H1-H6, with the level the tags give: see 4.6), `none` (no heading: text before the first heading, or one page of a document without headings). For `running-title` and `pages` the title is not in the text of the page. |
+| `heading_from` | How the heading was found: `bookmark` (a bookmark of the PDF), `numbering` (a numbered heading found in the text), `font-size` (a line without a number that stands out: it is larger, or it has a style of its own, like the other headings), `contents` (an entry of a table of contents printed in the document, found as a title in the text; its number comes from the contents, also where the text shows the title without it), `running-title` (a document with few headings: the running header of the pages changes here, and its text is the title), `pages` (a part of a long stretch of text, cut by pages: see 3.3), `tags` (a heading of the PDF's own structure tree, H or H1-H6, with the level the tags give: see 4.6), `none` (no heading: text before the first heading, or one page of a document without headings). For `running-title` and `pages` the title is not in the text of the page. |
 | `page_start`, `page_end` | First and last page of the text of this section itself. Pages count from 1, as a PDF viewer shows them. |
 | `span_page_end` | Last page of this section **including all its subsections**. |
 | `ocr_pages` | Only when some of its text was read from pictures by OCR (section 8): the pages of its own text that hold such text, e.g. `[5, 6]`. A word on these pages may be misread. |
@@ -139,7 +139,9 @@ The same OKF fields (`type: Document`, `tags: [htpd, document]`), and under
 | `body_font_size` | Font size of the ordinary text in points. |
 | `children` | IDs of the top-level sections, in order. |
 
-The `title` of the document is the title stored in the PDF. When the PDF
+The `title` of the document is the title stored in the PDF. When the codes of a
+web page stand in it (`&gamma;`) and the first page prints the same title
+without them, the printed one is taken. When the PDF
 has none (or only "untitled" or "(anonymous)"), it is the text of the `Title`
 element of the PDF's tags (when the tags were read, section 4.6), then the
 title printed on the first page - its line or lines in the largest font,
@@ -167,8 +169,9 @@ The body of `document.md` has two parts:
   their roles (`heading 2: Arial Bold 12 pt, 84 lines`; one line for body
   text, each heading level, captions, table text, code, header/footer,
   footnotes), which header and footer lines were removed, how many rotated
-  characters were skipped, how many pages have no text, which pages were put
-  into reading order (section 7, "Order"). These lines are for
+  and hidden characters were skipped, which signs were read from their shape
+  (section 7, "Signs"), how many pages have no text, which
+  pages were put into reading order (section 7, "Order"). These lines are for
   a person or an AI to read; no field of the format depends on them.
 
 ### 3.3 Two special sections
@@ -278,6 +281,8 @@ How the converter decides:
   cells is written as a plain paragraph. (A table that the tags of the PDF
   describe is the exception: section 4.6.) A line of justified text - every
   space wide, all about equally wide, mostly ordinary words - is not a row.
+  Between rows whose columns are certain a gap may be narrower: where the
+  rows leave the same strip of the page free, or wider than 1.2 font sizes.
 * **A table drawn with lines** (the page draws a grid of horizontal and vertical rules, or thin bars as
   borders): the cells are the boxes the lines make. A row has one entry per column of the grid; a cell
   that spans columns or rows is written in the cell it starts in with the same marks as for tags
@@ -296,7 +301,20 @@ How the converter decides:
 * **A cell with several lines** stays one cell: a line right under a row
   that starts in a column after the first, and whose pieces each stay in
   one column, is the rest of a cell and is joined to it with one space.
-* **A table stored cell by cell** (the name, then every line of a long
+* **A table whose cells wrap, read in the order the PDF stores it**: many PDFs store a table one cell after
+  the other - the lines of a cell go down one under the other, the next cell begins to the right of it, back
+  up when the cell before has several lines, and a row begins further left, below the row before. Then this
+  order tells which lines are one cell, also where the rows stand as close as the lines of a cell. It is used
+  when a cell begins back up beside one of several lines (or a cell of several lines follows one that stands in
+  the middle beside it), three rows or more fill three columns or more, and at most one row in five does not
+  keep to the columns. Each row has one entry per column; an empty cell is empty, also the first one
+  (` | Men | 7`). A line above the first line of a row, in its first cell, is a title and a row of its own
+  (`Gender |  | ` over `Men | 52.3 | 51.9`). Rows stored as one block, column by column, are one row for each
+  line, unless two of the cells hold running text (four words or more in a line): the columns of a page. Two columns set tight are split where the space between them is wider than one between words and at
+  least as many rows have it there as words stand across it. Text that runs over several columns stays whole,
+  in the column it begins in. The table ends before a
+  caption, a figure, a larger line (a heading) and a paragraph across the columns.
+* **Another table stored cell by cell** (the name, then every line of a long
   description, then the short cells beside it) is put together by the
   positions on the page: after a header row with three or more cells, the
   lines that stay inside the columns belong to the table. A header printed
@@ -523,15 +541,36 @@ changes:
   lists what was removed and from how many pages. (`--keep-headers` keeps
   them.)
 * **The heading line** is not repeated in the text; it is the `title`.
-* **Lines are joined** to paragraphs with one space. A word that the PDF
-  breaks at a hyphen keeps the hyphen: `inter-` + `rupt` becomes
-  `inter-rupt`, and `RS-` + `485` becomes `RS-485`. So no character is
-  lost, at the cost of some extra hyphens. (`--dehyphenate` gives
-  `interrupt`, for lower-case words only.)
+* **Lines are joined** to paragraphs with one space, and so are the lines of
+  a table cell. A word that the PDF breaks at a hyphen keeps the hyphen:
+  `inter-` + `rupt` becomes `inter-rupt`, and `RS-` + `485` becomes `RS-485`.
+  So no character is lost, at the cost of some extra hyphens. The hyphen is
+  left out only where the document itself shows that it belongs to the end of
+  the line: `interrupt`, when this word stands whole in another place and
+  `inter-rupt` stands inside no line. Over a page break it always stays.
+  (`--dehyphenate` leaves it out of every lower-case word of a paragraph.)
+* **A paragraph begins** below a larger space, at a list item, where the size
+  of the letters changes, and at the top of a page or a column when a sentence
+  ended before it. Many journals and books print no space between their
+  paragraphs and set the first line of each in: there a paragraph begins at
+  such a line, when a sentence ended before it. In a list whose later lines are
+  set in (literature), such a line goes on the entry.
 * **Spaces**: any kind of space becomes one ordinary space, and several
-  spaces become one. In monospace blocks the spaces are kept as they are.
+  spaces become one. A gap between two words that the PDF stores without a
+  space becomes a space, too. In monospace blocks the spaces are kept as they
+  are.
 * **Ligatures** are written as letters (`ﬁ` becomes `fi`). Soft hyphens and
   characters without width are dropped.
+* **Signs** that the PDF stores wrongly are read from their shape. Many
+  scientific PDFs print `±`, `°`, `μ`, `≤` or a Greek letter with a font of
+  its own and store it as another character or without a code: a person sees
+  `5.0 ± 0.3`, the PDF says `5.0 6 0.3`. The converter looks at the drawn
+  character. It writes a sign only when the shape shows it clearly and cannot
+  be the character that the PDF says. It never writes a letter of the Latin
+  alphabet or a digit in this way, and it changes nothing in a font that
+  also holds ordinary text. The notes list every change and how often it was
+  made: ``6` as `±` (194)`. A character without a code that is not certain is
+  left out, as nobody knows what to write; the notes give their number.
 * **Raised and lowered characters** stay in their line. A raised or
   lowered group of digits (with signs, brackets, or a raised n or i) is
   written in Unicode superscript or subscript characters, as it stands in
@@ -545,6 +584,12 @@ changes:
 * **Rotated text** that runs another way than the main text of its page (turned
   by more than 30 degrees: labels at the side, "DRAFT" across the page) is
   left out. The notes give the number of characters.
+* **Hidden text** is left out: text that was cut away when a picture on the
+  page was cropped. The PDF often still holds it: the whole page of an older
+  version around a figure, with other words and numbers than the document. A
+  line of which anything can be seen is kept as a whole. Text that only runs
+  over the edge of the page is kept, and so is all text of a page that shows
+  no text at all. The notes give the number of characters.
 * **Order**: the text is kept in the order in which the PDF stores it,
   which is the reading order in almost all PDFs. Only a page that is
   stored from bottom to top, or in no order at all, is sorted from top to
@@ -555,10 +600,14 @@ changes:
   stands in the middle of a sentence or beside a paragraph is read after that
   paragraph, which is one paragraph; a caption or a box stored far from its
   place is where the page shows it; on a page of columns the footnotes are
-  read last. A page in good order - one column, columns stored column by
+  read last. A paragraph that the end of a column or a page cuts in the
+  middle of a sentence is read to its end before the table, the figure or the
+  note that stands there: what stands at the top of the new column or page
+  comes behind the paragraph, what stands below it on its own page comes
+  before it. Nothing leaves its page. A page in good order - one column, columns stored column by
   column, a table, a tagged or scanned page - is not touched. The
-  conversion notes count the pages that were put in order (`--order stored`
-  keeps the order of the PDF).
+  conversion notes count the pages that were put in order and the paragraphs
+  that were put together (`--order stored` keeps the order of the PDF).
 * **One backslash** may be added at the start of a paragraph (section 4.3).
 
 ## 8. What is not in a bundle
@@ -695,3 +744,114 @@ Path: 4 Electrical characteristics > 4.1 Chip-level conditions > 4.1.5 ... - pag
   and a block ` ```base64 ` with the PNG in base64, 76 characters per line.
   The pictures stand at the very end so that the text comes first: a model
   that reads only the start of a long file still gets all of the text.
+
+## 12. The Markdown form
+
+`htpd convert manual.pdf --md` writes the same document as **one lean Markdown
+file**, `manual.md`, for any AI. It is made to be uploaded to a chat, where
+every token is paid for: it holds the text and what is needed to read it, and
+nothing else. There are no fields, no IDs, no path lines, no lists of links
+and no contents of our own. The reader (`htpd-read`) works with the other two
+forms, not with this one.
+
+The pictures of the figures stand beside it in the folder `manual_figures/`
+(`F1.png`, `F2.png`, ...; the name is that of the Markdown file). `--figures
+off` stores none.
+
+```
+# ACME DC Charger Controller Reference Manual
+
+Text of "sample.pdf" (5 pages), made by HTPD. [p N] marks the start of page N. Give the page of every fact. If the answer is not in this text, say so.
+
+[p 1] ACME DC Charger Controller
+
+[p 2]
+# 1 Introduction
+The controller supervises the power stage and the vehicle interface. It samples ...
+
+## 1.2 Terms
+- EVSE: electric vehicle supply equipment.
+- CCS: combined charging system.
+
+### 2.1.1 Limits
+Parameter | Min | Typ | Max | Unit
+-|-|-|-|-
+Logic supply voltage | 3.0 | 3.3 | 3.6 | V
+Output current | 0 | | 200 | A
+```
+
+* **Start.** The title of the document (section 3.2), and one paragraph that
+  tells the AI what the file is. When the first heading of the document is
+  this title, it is not written a second time.
+* **Headings.** `#` for level 1, `##` for level 2, ... (six at most), and the
+  title as it is printed. What the converter only made up is no heading:
+  "Front matter", "Page 5" and the parts "... - pages 12-13" of a long text
+  (when the running header gives such a part a topic, the topic is its
+  heading). A first paragraph that only repeats its heading is left out.
+* **Page marks.** `[p 27]` stands where page 27 begins: everything behind it
+  is on page 27, until the next mark. It stands
+  * at the start of a line of text: `[p 27] The contactor opens.` - also when
+    a paragraph goes on over the page break: then the new page starts a line
+    inside the paragraph;
+  * behind the sign of a list item: `- [p 27] The fan runs on.`;
+  * in the first cell of a table row: `[p 27] P004 | Bolt | 4`;
+  * on a line of its own before a heading or a listing, when the page begins
+    with it. So a heading is on the page of the mark above it, too.
+
+  `[p 27, OCR]` is a page with words that were read from a picture. A page
+  without text has no mark. A paragraph of the PDF that begins like a mark
+  gets a backslash (section 4.3).
+* **Tables** are tables of GitHub Markdown with the fewest signs. The first
+  row is the head, a row of `-|-|-` follows, one row stands on each line with
+  ` | ` between two cells. There is no bar at the ends of a row, except where
+  Markdown needs one: before an empty first cell, before a first cell that
+  would begin another block (`#`, `- `, `1. `, `>`), and behind an empty last
+  cell of the head. Empty cells at the end of any other row are not written:
+  Markdown adds them. A bar inside a cell is `\|`. `[>]` and `[=]` stand for
+  wide and tall cells (section 4.6).
+  * One row alone is a line of text: it has no names over its cells.
+  * Rows with different numbers of cells are no Markdown table. The converter
+    was not sure of their columns (section 4.2), and Markdown would put the
+    cells under the wrong names. They stand line by line in a block with
+    ` ``` `.
+  * A table that goes on over a page break is one table where it is certain
+    (the rules of `--table-pages join`, section 4.2). A head that is printed
+    again on the next page is left out.
+* **Listings** stand between two lines of ` ``` ` as in section 4.2.
+* **Lists.** Every bullet (`•`, `◦`, `▪`, `●` ...) becomes `- `. A bullet that
+  first appears right behind an item is one level deeper: two blanks more in
+  front. A dash, a middle dot or a square counts as a bullet only when the
+  next or the last item has the same sign. Numbers stay, and so does `*`: it
+  is as often the sign of a note.
+* **Nothing is escaped** inside the text: `abstractcs_busy` stays as it is.
+  The one backslash of section 4.3 is the only one.
+* **Figures** are a link at their place: `![F3](manual_figures/F3.png)`. The
+  caption is not repeated in it, because it stands in the text. Only a
+  description that no page shows (from the tags of the PDF, or "picture of the
+  whole page") is written into the link: `![F4: A pump with two valves](...)`.
+* **Printed lists of contents.** A table of contents, or a list of figures or
+  tables, that the PDF prints itself is left out, and a line stands in its
+  place:
+  `[Contents of the document on pages 2-5 left out: the same titles are the headings below.]`
+  This is done entry by entry, and only where it is certain: the title must be
+  a heading (or a caption) of the text, and its page number must fit - the
+  distance between the printed number and the page of the PDF is the same for
+  the entries of the list, at least five of them. The entries that are not
+  certain stay, and the line ends with `; its other entries:`. When less than
+  half of a list is certain, all of it stays. The dots between a title and its
+  page number become one space in every list (three such lines or more on a
+  page); all other dots stay, such as those of the bits `31 . . . . 26`.
+* **End.** When there is something to know, one paragraph in square brackets
+  says it: the text of the running header and footer that was taken out (one
+  example of each; not page numbers, and not a header that names the chapter),
+  characters and words that are missing, the pages without text, and that
+  words read by OCR may be wrong.
+
+What a program must know to read such a file: the second block of the file
+holds `made by HTPD. [p N] marks the start of page N.`; outside of blocks a
+page mark is `[p `, a number, perhaps `, OCR`, and `]` at the start of a line,
+of a list item or of a table row; a backslash at the start of a paragraph is
+not part of the text.
+
+`tests/bench/check_markdown.py` compares this form with the single file, word
+by word and page by page.

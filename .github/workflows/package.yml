@@ -1,0 +1,90 @@
+name: package
+
+# Builds the ready program for Linux, tries it on an old system, and puts it on the release page when a
+# release is published. It is built on an old Linux, so that it runs on every one from 2019 on.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (Linux ${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+            image: quay.io/pypa/manylinux_2_28_x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            image: quay.io/pypa/manylinux_2_28_aarch64
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get PDFium
+        run: ./scripts/get_pdfium.sh
+      - name: Build
+        run: make -j"$(nproc)"
+      - name: Test
+        run: make test
+      - name: Pack
+        run: scripts/package.sh dist | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: htpd-linux-${{ matrix.arch }}
+          path: dist/
+
+  try:
+    name: Try it (${{ matrix.system }}, ${{ matrix.arch }})
+    needs: build
+    strategy:
+      matrix:
+        system: ["ubuntu:20.04", "debian:11", "fedora:latest"]
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: htpd-linux-${{ matrix.arch }}
+          path: dist/
+      - name: Ask a PDF
+        run: |
+          (cd dist && sha256sum -c *.sha256 && tar xzf *.tar.gz)
+          docker run --rm --network none -v "$PWD:/w:ro" "${{ matrix.system }}" \
+            /w/dist/htpd-linux-${{ matrix.arch }}/htpd ask /w/tests/data/sample.pdf "How hot may it get?" --no-cache | tee answer.txt
+          grep -q "exceeds 85 °C" answer.txt
+
+  release:
+    name: Put it on the release page
+    if: github.event_name == 'release'
+    needs: try
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist/
+          merge-multiple: true
+      - name: Upload
+        run: gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+      - name: The plugin knows these packages
+        run: |
+          for file in dist/*.sha256; do
+            grep -q "$(cut -d' ' -f1 "$file")" skills/convert/scripts/convert.sh ||
+              { echo "::error::Put the SHA-256 of $(basename "$file" .sha256) into skills/convert/scripts/convert.sh: $(cat "$file")"; exit 1; }
+          done

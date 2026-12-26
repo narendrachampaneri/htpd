@@ -15,10 +15,12 @@ stands. HTPD gives the AI the document in a form made for it:
   tree of headings, the links between sections, its figures as pictures
   with their captions, and the text inside pictures read by OCR. It never
   summarises or rewrites.
-* **The reader** finds, for a question, the few sections that answer it and
-  hands exactly that text, with its pages, to any AI - or says "Not found
-  in this file." with the reason. It also comes as an MCP server for AI
-  agents and as a skill for AI apps.
+* **The search** (`htpd ask`, `htpd mcp`) finds, for a question, the few
+  passages that answer it and hands exactly that text, with its pages, to
+  any AI. It takes the PDF as it is.
+* **The reader** in Python does this for `.htpd` files, for people who want
+  to use HTPD in their own code or cannot run the program. It answers from
+  the file or says "Not found in this file." with the reason.
 
 A single `.htpd` file also works with no tool at all: it starts with
 reading rules that tell any AI how to use it.
@@ -31,15 +33,26 @@ reading rules that tell any AI how to use it.
   page. Nothing is summarised, rewritten or guessed - not by the converter,
   not by OCR (unsure words are left out), not by the reader.
 * **Local, free and light.** Everything runs on a normal PC, offline,
-  without a GPU and without any model download. The converter is C++23
-  with PDFium; OCR uses the free Tesseract program when it is installed.
-  The reader is plain Python. Large language models were considered for
-  the reader and dropped: they need a GPU to train and are slow on a CPU.
-  The reader's one learned part, the re-ranker, is a few kilobytes of
-  weights.
-* **Measured, not promised.** Every claim about the reader comes from the
-  evaluation harness on public test documents (`eval/report.md`). Test
-  documents are never used for tuning or training.
+  without a graphics card and without any download of a model. The program
+  is C++23 with PDFium; OCR uses the free Tesseract program when it is
+  installed. The reader is plain Python. Large language models were
+  considered and dropped: they are slow on a normal processor, and they
+  write text of their own.
+* **A small neural network inside the program.** The first search compared
+  words. It was good at questions that use the words of the document and
+  poor at those of people who have not read it: "how hot may it get" shares
+  no word with "maximum junction temperature". So `htpd ask` has a network
+  that reads the question together with the passage. It is a part of the
+  program, about 28 MB, and it chooses text, it never writes any
+  ([`model/search/README.md`](../model/search/README.md)).
+* **No false "not found".** The older reader says "Not found in this file."
+  when a word of the question is missing. For questions in people's own
+  words that was wrong far too often. `htpd ask` always gives the closest
+  passages, and whoever reads them sees whether they answer.
+* **Measured, not promised.** Every number comes from a program in this
+  repository: for the reader the evaluation harness (`eval/report.md`), for
+  the search network its model card, for the text of the PDF the benchmark
+  (`docs/BENCHMARK.md`). Test documents are never used for tuning or training.
 * **Private documents stay private.** They are never committed, uploaded or
   put into a prompt for a cloud model.
 
@@ -53,6 +66,7 @@ reading rules that tell any AI how to use it.
 * Code listings need their spacing, so monospace fonts are measured from
   their character widths. Empty table cells are only marked when the
   columns are certain. Raised numbers stay raised (`2³¹`, not `231`).
-* A question in the user's words is the hard case for "not found": the
-  rule "the document never mentions this word" must allow other forms of a
-  word and short forms used in tables.
+* A question in the user's words is the hard case, for the search and for
+  "not found". Questions written by someone who has just read the page use
+  its words, so a test made of them looks far too good. The tests now hold
+  questions of both kinds.

@@ -68,6 +68,10 @@ std::vector<Figure> find_figures(int page, float width, float height, std::span<
 
 // ---- building blocks, exposed for testing --------------------------------
 
+// Puts boxes that touch, or lie closer together than `gap`, into one group: for each box the index of the
+// first box of its group. Fast on pages with hundreds of thousands of shapes (a plot with every point drawn).
+std::vector<std::size_t> group_boxes(std::span<const Box> boxes, float gap);
+
 // "Figure 3-2. Clock tree", "Fig. 4 ...", "FIGURE A.1 ..." - not "Figures 3
 // and 4 show" or a sentence that only names a figure later in the line.
 bool is_figure_caption(std::string_view line);
