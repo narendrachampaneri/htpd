@@ -78,6 +78,8 @@ All ran on 4 processors (Intel(R) Xeon(R) Processor @ 2.30GHz), no graphics card
 
 <!-- made by tests/bench/compare_tools.py: end -->
 
+This HTPD became release 0.2.0: the release writes the same files for the 65 articles, byte for byte.
+
 ## How it was measured
 
 **The truth.** PubMed Central has every article twice: as the PDF of the
