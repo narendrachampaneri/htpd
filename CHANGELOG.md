@@ -4,7 +4,7 @@ All changes that a user notices. The newest version is on the
 [release page](https://github.com/narendrachampaneri/htpd/releases). Before version 1.0
 the file format may still change ([`docs/FORMAT.md`](docs/FORMAT.md), section 10).
 
-## Unreleased
+## 0.2.0 - 2026-12-26
 
 ### Added
 

@@ -250,6 +250,20 @@ printf '%s\\n' "$@" > "{self.args}"
         self.assertEqual(len(urls), 1)
         self.assertRegex(urls[0], r"^https://github\.com/narendrachampaneri/htpd/releases/download/v[0-9.]+/htpd-.*linux-x64\.tar\.gz$")
 
+    def test_on_arm_it_takes_the_package_for_arm(self) -> None:
+        tools, _ = self.with_download("aarch64")
+        r = self.ask_with(tools)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertRegex((self.t / "urls").read_text(), r"/htpd-linux-arm64\.tar\.gz$")
+
+    def test_a_system_without_a_package_is_told_how_to_build(self) -> None:
+        tools, _ = self.with_download("x86_64")
+        (tools / "uname").write_text('#!/bin/sh\n[ "$1" = -m ] && echo riscv64 || echo Linux\n')
+        r = self.ask_with(tools)
+        self.assertEqual(r.returncode, 3)
+        page, part = re.search(r"https://github\.com/narendrachampaneri/htpd/blob/main/(\S+)#(\S+)", r.stderr).groups()
+        self.assertIn(f"\n## {part}\n", (ROOT / page).read_text(encoding="utf-8").lower())
+
     def test_a_download_that_is_not_the_package_is_refused(self) -> None:
         tools, packed = self.with_download("x86_64")
         packed.write_bytes(packed.read_bytes() + b"x")

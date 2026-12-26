@@ -19,6 +19,6 @@ body:
     id: version
     attributes:
       label: Version and system
-      placeholder: htpd 0.1.2, Ubuntu 24.04
+      placeholder: htpd 0.2.0, Ubuntu 24.04
     validations:
       required: true
