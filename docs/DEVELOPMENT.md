@@ -75,4 +75,4 @@ The maintainer publishes releases.
    months old, take the newest one first (`docker pull quay.io/pypa/manylinux_2_28_x86_64` shows it).
 3. **Publish.** Merge, and publish a release on GitHub with the tag `v<version>`. `package.yml` builds the packages
    again - the same program gives the same package, byte for byte - and puts them and `htpd-skill.zip` on the release
-   page. That takes about a quarter of an hour. `publish.yml` puts the reader on PyPI and lists its MCP server.
+   page. That takes a few minutes. `publish.yml` puts the reader on PyPI and lists its MCP server.
